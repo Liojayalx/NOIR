@@ -1,0 +1,120 @@
+# What NOIR does while a fullscreen game runs: as little as possible, and nothing in front of it.
+param([ValidateSet("quiet", "busy", "settings", "keys", "cover")][string]$Part, [string]$Exe = "out\NOIR.exe", [switch]$Without)
+$ErrorActionPreference = "Stop"
+Add-Type @"
+using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading;
+public static class G {
+  delegate IntPtr Proc(IntPtr h, int m, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct WNDCLASS { public int Style; public Proc Run; public int A, B; public IntPtr Instance, Icon, Cursor, Brush; public string Menu, Name; }
+  struct MSG { public IntPtr H; public int M; public IntPtr W, L; public int T, X, Y; }
+  public struct RECT { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern ushort RegisterClass(ref WNDCLASS c);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr CreateWindowEx(int ex, string c, string t, int style, int x, int y, int w, int h, IntPtr p, IntPtr menu, IntPtr i, IntPtr l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr DefWindowProc(IntPtr h, int m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetMessage(out MSG m, IntPtr h, int a, int b);
+  [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int ChangeDisplaySettings(byte[] mode, int flags);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool EnumDisplaySettings(string d, int n, byte[] mode);
+  static readonly Proc run = On;
+  public static volatile int Told; // Settings changes the game heard of; each one can make it stop and look.
+  static IntPtr On(IntPtr h, int m, IntPtr w, IntPtr l) { if (m == 0x1A) Told++; return DefWindowProc(h, m, w, l); }
+  static IntPtr Make(int ex, string title, int x, int y, int w, int h) {
+    var c = new WNDCLASS { Run = run, Name = "NoirGame", Brush = (IntPtr)5 }; RegisterClass(ref c);
+    return CreateWindowEx(ex, "NoirGame", title, unchecked((int)0x90000000), x, y, w, h, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+  }
+  public static IntPtr Show(int ex, string title, int x, int y, int w, int h) {
+    var made = IntPtr.Zero; var ready = new ManualResetEvent(false);
+    var t = new Thread(() => { made = Make(ex, title, x, y, w, h); ready.Set(); MSG m; while (GetMessage(out m, IntPtr.Zero, 0, 0)) DispatchMessage(ref m); }) { IsBackground = true };
+    t.SetApartmentState(ApartmentState.STA); t.Start(); ready.WaitOne(); Front(made); return made;
+  }
+  public static void Front(IntPtr h) { keybd_event(0x87, 0, 0, IntPtr.Zero); keybd_event(0x87, 0, 2, IntPtr.Zero); SetForegroundWindow(h); }
+  public static IntPtr Game() { return Show(0, "Game", 0, 0, GetSystemMetrics(0), GetSystemMetrics(1)); }
+  // Small windows that come and go, as overlays, tooltips and chat programs make them.
+  public static void Churn(int seconds) {
+    var t = Stopwatch.StartNew();
+    while (t.ElapsedMilliseconds < seconds * 1000) { var h = Make(0x08000080, "", 5, 5, 20, 20); Thread.Sleep(60); DestroyWindow(h); Thread.Sleep(60); }
+  }
+  public static string Shown() {
+    var v = new List<string>(); var h = IntPtr.Zero;
+    foreach (var n in new[] { "NOIR Bar", "NOIR Dock" }) if ((h = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "NOIR", n)) != IntPtr.Zero && IsWindowVisible(h)) v.Add(n);
+    return string.Join(", ", v.ToArray());
+  }
+  // How long each key takes to get through, in ms, while every core is busy: middle, slowest twentieth, slowest.
+  public static double[] Keys(int count) {
+    var stop = false; var all = new List<Thread>();
+    for (int i = 0; i < Environment.ProcessorCount * 3; i++) { var t = new Thread(() => { while (!stop) Thread.SpinWait(1000); }) { IsBackground = true }; t.Start(); all.Add(t); }
+    Thread.CurrentThread.Priority = ThreadPriority.Highest;
+    var ms = new List<double>();
+    for (int i = 0; i < count; i++) { var w = Stopwatch.StartNew(); keybd_event(0x87, 0, i % 2 * 2, IntPtr.Zero); ms.Add(w.Elapsed.TotalMilliseconds); Thread.Sleep(20); }
+    stop = true; Thread.CurrentThread.Priority = ThreadPriority.Normal;
+    foreach (var t in all) t.Join();
+    ms.Sort(); return new[] { Math.Round(ms[count / 2], 2), Math.Round(ms[count * 95 / 100], 2), Math.Round(ms[count - 1], 2) };
+  }
+  public static int Resolution(int w, int h) {
+    if (w == 0) return ChangeDisplaySettings(null, 0);
+    var m = new byte[220]; m[68] = 220;
+    for (int n = 0; EnumDisplaySettings(null, n, m); n++)
+      if (BitConverter.ToInt32(m, 172) == w && BitConverter.ToInt32(m, 176) == h) return ChangeDisplaySettings(m, 4);
+    return 99;
+  }
+}
+"@
+$failed = $false
+function Check($what, $ok) {
+  if ($ok) { Write-Output "::notice title=game $Part::ok: $what" } else { Write-Output "::error title=game $Part::FAILED: $what"; $script:failed = $true }
+}
+# Processor time and how often NOIR woke up, per second.
+function Look($seconds, [scriptblock]$during) {
+  function One {
+    $p = @(Get-Process NOIR, noir-shell -ErrorAction Ignore)
+    $n = 0; foreach ($x in $p) { Get-CimInstance Win32_PerfRawData_PerfProc_Thread -Filter "IDProcess=$($x.Id)" | ForEach-Object { $n += $_.ContextSwitchesPersec } }
+    $ms = @{ "noir-shell" = 0.0; "NOIR" = 0.0 }; $p | ForEach-Object { $ms[$_.ProcessName] += $_.TotalProcessorTime.TotalMilliseconds }
+    @{ Shell = $ms["noir-shell"]; App = $ms["NOIR"]; Wakes = $n }
+  }
+  $told = [G]::Told; $a = One; $t = [Diagnostics.Stopwatch]::StartNew()
+  if ($during) { & $during } else { Start-Sleep $seconds }
+  $s = $t.Elapsed.TotalSeconds; $b = One
+  $r = @{ Shell = [math]::Round(($b.Shell - $a.Shell) / $s, 1); App = [math]::Round(($b.App - $a.App) / $s, 1); Wakes = [math]::Round(($b.Wakes - $a.Wakes) / $s, 1); Told = [G]::Told - $told }
+  $r.Text = "desktop $($r.Shell) ms and drawer/settings $($r.App) ms of processor time a second, $($r.Wakes) wake-ups a second, $($r.Told) settings changes sent to the game"
+  $r
+}
+if (-not $Without) { Start-Process $Exe; Start-Sleep 9 }
+
+if ($Part -eq "quiet") {
+  $r = Look 10; Write-Output "::notice title=game $Part::desktop in use: $($r.Text)"
+  $game = [G]::Game(); Start-Sleep 3
+  Check "bar and dock are away" ([G]::Shown() -eq "")
+  $r = Look 15; Check "a game in front: $($r.Text)" ($r.Shell -le 1 -and $r.App -le 1 -and $r.Wakes -le 15 -and $r.Told -eq 0)
+}
+if ($Part -eq "busy") {
+  $game = [G]::Game(); Start-Sleep 3
+  $r = Look 15 { [G]::Churn(15) }; Check "a game, and small windows that come and go: $($r.Text)" ($r.Shell -le 3 -and $r.App -le 1 -and $r.Told -eq 0)
+}
+if ($Part -eq "settings") {
+  Start-Process $Exe settings; Start-Sleep 12
+  $r = Look 8; Write-Output "::notice title=game $Part::Settings in use: $($r.Text)"
+  $game = [G]::Game(); Start-Sleep 3
+  $r = Look 15; Check "Settings left open behind a game: $($r.Text)" ($r.App -le 2)
+}
+if ($Part -eq "keys") {
+  $game = [G]::Game(); Start-Sleep 2
+  $k = [G]::Keys(300); Check "keys while every core is busy: usually $($k[0]) ms, slowest twentieth $($k[1]) ms, slowest $($k[2]) ms" ($k[1] -le 5)
+}
+if ($Part -eq "cover") {
+  $game = [G]::Game(); Start-Sleep 2
+  $other = [G]::Show(0x80, "", 300, 300, 200, 100); Start-Sleep 2
+  Check "an overlay has the focus: bar and dock stay away from the game, shown: '$([G]::Shown())'" ([G]::GetForegroundWindow() -eq $other -and [G]::Shown() -eq "")
+  [G]::Front($game); Start-Sleep 1
+  $told = [G]::Told; $r = [G]::Resolution(1280, 720); Start-Sleep 10
+  Write-Output "::notice title=game $Part::a game changes the resolution ($r): $([G]::Told - $told) settings changes sent to it in 10 s, shown: '$([G]::Shown())'"
+  [void][G]::Resolution(0, 0); Start-Sleep 1
+}
+if (-not $Without) { Start-Process $Exe exit; Start-Sleep 4 }
+if ($failed) { exit 1 }
