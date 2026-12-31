@@ -886,13 +886,6 @@ thread_local! {
     static HEARD: Cell<bool> = const { Cell::new(false) };
 }
 
-thread_local! { static DROP: Cell<bool> = const { Cell::new(false) }; }
-fn log(s: &str) {
-    use std::io::Write;
-    let f = std::fs::OpenOptions::new().append(true).create(true).open(std::env::temp_dir().join("noir-hook.txt"));
-    _ = f.map(|mut f| writeln!(f, "{} {s}", unsafe { GetTickCount64() }));
-}
-
 /// The hook gets its own thread so a busy shell can never delay typing.
 fn keyboard_thread() {
     unsafe {
@@ -912,18 +905,11 @@ fn keyboard_thread() {
             if pressed && !HEARD.get()
                 && let Ok(new) = set()
             {
-                log("set again");
                 if let Ok(old) = std::mem::replace(&mut hook, Ok(new)) {
                     _ = UnhookWindowsHookEx(old);
                 }
             }
             HEARD.set(false);
-            if DROP.replace(false) {
-                if let Ok(old) = std::mem::replace(&mut hook, Err(Error::empty())) {
-                    _ = UnhookWindowsHookEx(old);
-                }
-                log("dropped");
-            }
         }
     }
 }
@@ -946,9 +932,6 @@ extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         let ours =
             code >= 0 && k.dwExtraInfo != OURS && swallow(VIRTUAL_KEY(k.vkCode as u16), k.flags.0 & LLKHF_UP.0 == 0);
         HEARD.set(true);
-        if k.vkCode == 0x86 {
-            DROP.set(true);
-        }
         if ours { LRESULT(1) } else { CallNextHookEx(None, code, w, l) }
     }
 }
