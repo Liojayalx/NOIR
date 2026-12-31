@@ -1,5 +1,5 @@
 # What NOIR does while a fullscreen game runs: as little as possible, and nothing in front of it.
-param([ValidateSet("quiet", "busy", "settings", "keys", "cover")][string]$Part, [string]$Exe = "out\NOIR.exe", [switch]$Without)
+param([ValidateSet("quiet", "busy", "settings", "keys", "cover", "area", "hook1", "hook2")][string]$Part, [string]$Exe = "out\NOIR.exe", [switch]$Without)
 $ErrorActionPreference = "Stop"
 Add-Type @"
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading;
@@ -104,7 +104,49 @@ function Look($seconds, [scriptblock]$during) {
   $r.Text = "desktop $($r.Shell) ms and drawer/settings $($r.App) ms of processor time a second, $($r.Told) settings changes sent to the game"
   $r
 }
-if (-not $Without) { Start-Process $Exe; Start-Sleep 9 }
+if ($Part -eq "area") { [G]::Watch(); Start-Sleep 1; Start-Process $Exe; Start-Sleep 12; [G]::Log("=== an app opens"); Start-Process notepad; Start-Sleep 6; Write-Output ([G]::What) }
+elseif ($Part -like "hook*") { }
+elseif (-not $Without) { Start-Process $Exe; Start-Sleep 9 }
+
+if ($Part -like "hook*") {
+  Add-Type @"
+using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading;
+public static class H {
+  delegate IntPtr Hook(int c, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, Hook f, IntPtr m, int t);
+  [DllImport("user32.dll")] static extern int GetMessage(byte[] m, IntPtr h, int a, int b);
+  [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int c, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
+  [DllImport("kernel32.dll")] static extern int GetCurrentThreadId();
+  [DllImport("kernel32.dll")] static extern IntPtr OpenThread(int a, bool i, int id);
+  [DllImport("kernel32.dll")] static extern int SuspendThread(IntPtr h);
+  [DllImport("kernel32.dll")] static extern int ResumeThread(IntPtr h);
+  static volatile int seen, late; static volatile int slow; static int tid; static Hook f = On;
+  static IntPtr On(int c, IntPtr w, IntPtr l) {
+    seen++; int t = Marshal.ReadInt32(l, 12); if (Environment.TickCount - t > 200) late++;
+    if (slow > 0) Thread.Sleep(slow);
+    return CallNextHookEx(IntPtr.Zero, c, w, l);
+  }
+  static void Key() { keybd_event(0x87, 0, 0, IntPtr.Zero); keybd_event(0x87, 0, 2, IntPtr.Zero); }
+  public static string Run(int keys, int slowMs) {
+    seen = late = 0; slow = 0;
+    var th = new Thread(() => { tid = GetCurrentThreadId(); SetWindowsHookEx(13, f, IntPtr.Zero, 0); var m = new byte[64]; while (GetMessage(m, IntPtr.Zero, 0, 0) > 0) ; }) { IsBackground = true };
+    th.Start(); Thread.Sleep(500);
+    Key(); Thread.Sleep(200); int before = seen;
+    var h = OpenThread(2, false, tid); var t = Stopwatch.StartNew();
+    if (slowMs > 0) slow = slowMs; else SuspendThread(h);
+    for (int i = 0; i < keys; i++) Key();
+    long sent = t.ElapsedMilliseconds;
+    if (slowMs == 0) ResumeThread(h);
+    Thread.Sleep(slowMs > 0 ? 3000 : 1500); slow = 0; Thread.Sleep(slowMs); int mid = seen, midLate = late;
+    Key(); Thread.Sleep(300);
+    return keys + " keys, slow " + slowMs + ": " + before + " before, sent in " + sent + " ms, " + (mid - before) + " arrived (" + midLate + " late), afterwards " + (seen - mid) + " of 2";
+  }
+}
+"@
+  if ($Part -eq "hook1") { Write-Output "::notice title=probe::$([H]::Run(5, 0))"; Write-Output "::notice title=probe::$([H]::Run(20, 0))"; Write-Output "::notice title=probe::$([H]::Run(60, 0))" }
+  if ($Part -eq "hook2") { Write-Output "::notice title=probe::$([H]::Run(5, 500))"; Write-Output "::notice title=probe::$([H]::Run(20, 500))"; Write-Output "::notice title=probe::$([H]::Run(20, 1500))" }
+}
 
 if ($Part -eq "quiet") {
   $r = Look 10; Write-Output "::notice title=game $Part::desktop in use: $($r.Text)"
@@ -131,13 +173,16 @@ if ($Part -eq "cover") {
   $other = [G]::Show(0x80, "", 300, 300, 200, 100); Start-Sleep 2
   Check "an overlay has the focus: bar and dock stay away from the game, shown: '$([G]::Shown())'" ([G]::GetForegroundWindow() -eq $other -and [G]::Shown() -eq "")
   [G]::Front($game); Start-Sleep 1
-  [G]::Watch(); Start-Sleep 1
-  foreach ($round in 1..3) {
-    [G]::Log("=== switch $round"); $told = [G]::Told; $r = [G]::Resolution(1280, 720); [G]::Log("done $r"); Start-Sleep 6
-    Write-Output "::notice title=probe::round $($round): $([G]::Told - $told) messages"
-    [G]::Log("=== back"); [void][G]::Resolution(0, 0); Start-Sleep 3
+  $app = [G]::Show(0, "Ordinary", 200, 200, 300, 200)
+  [G]::Watch(); $counts = @()
+  foreach ($round in 1..12) {
+    [G]::Front($app); Start-Sleep -Milliseconds 2500; [G]::Front($game); Start-Sleep 2
+    [G]::What = ""; $told = [G]::Told; $r = [G]::Resolution(1280, 720); [G]::Log("done $r"); Start-Sleep 9
+    $n = [G]::Told - $told; $counts += $n
+    if ($n -gt 4) { Write-Output "ROUND $round"; Write-Output ([G]::What) }
+    [void][G]::Resolution(0, 0); Start-Sleep 2
   }
-  Write-Output ([G]::What)
+  Write-Output "::notice title=probe::messages per round: $counts"
   [void][G]::Resolution(0, 0); Start-Sleep 1
 }
 if (-not $Without) { Start-Process $Exe exit; Start-Sleep 4 }
