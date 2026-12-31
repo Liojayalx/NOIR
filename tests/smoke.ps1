@@ -39,6 +39,11 @@ Check "taskbar still hidden while hovering its edge" (-not [W]::IsWindowVisible(
 Start-Sleep 2
 Check "taskbar hidden again after being forced to show" (-not [W]::IsWindowVisible($bar))
 Check "taskbar has an empty region" ([W]::GetWindowRgn($bar, [W]::CreateRectRgn(0,0,0,0)) -eq 1)
+Add-Type -AssemblyName System.Windows.Forms
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen
+$before = "$($screen.Bounds) work $($screen.WorkingArea)"
+Check "maximised windows leave room for bar and dock: $before" ($screen.WorkingArea.Top -eq 28 -and $screen.WorkingArea.Bottom -eq $screen.Bounds.Height - 60)
+Check "NOIR still running" (-not $noir.HasExited)
 Stop-Process -Id $noir.Id -Force
 Start-Sleep 3
 Check "taskbar visible again after NOIR is killed" ([W]::IsWindowVisible($bar))

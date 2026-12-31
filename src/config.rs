@@ -64,6 +64,7 @@ pub fn update(f: impl FnOnce(&mut Config)) {
     for h in noir_windows() {
         unsafe { _ = PostMessageW(Some(h), M_CONFIG, WPARAM(0), LPARAM(0)) };
     }
+    crate::shell::post(crate::shell::Cmd::Config, 0);
 }
 
 pub fn get_bin(key: &str, name: &str, kind: REG_ROUTINE_FLAGS) -> Option<Vec<u8>> {
