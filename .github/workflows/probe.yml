@@ -1,0 +1,17 @@
+name: probe
+on: [push]
+permissions:
+  contents: read
+jobs:
+  probe:
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        what: [taskband, flash, thumb, toast, media, dock]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: tests\probe.ps1 ${{ matrix.what }}
+        shell: powershell
