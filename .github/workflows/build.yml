@@ -37,10 +37,12 @@ jobs:
           - tests\smoke.ps1
           - tests\launch\smoke.ps1
           - tests\settings\smoke.ps1
-          - tests\settings\pages.ps1 -Part 0 -Parts 4
-          - tests\settings\pages.ps1 -Part 1 -Parts 4
-          - tests\settings\pages.ps1 -Part 2 -Parts 4
-          - tests\settings\pages.ps1 -Part 3 -Parts 4
+          - tests\settings\pages.ps1 -Part 0 -Parts 6
+          - tests\settings\pages.ps1 -Part 1 -Parts 6
+          - tests\settings\pages.ps1 -Part 2 -Parts 6
+          - tests\settings\pages.ps1 -Part 3 -Parts 6
+          - tests\settings\pages.ps1 -Part 4 -Parts 6
+          - tests\settings\pages.ps1 -Part 5 -Parts 6
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
