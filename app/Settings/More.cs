@@ -503,6 +503,7 @@ static partial class Pages
             new("\uE790", "Dark app windows", "Dark title bars in other programs, for as long as NOIR runs", Control: Flag(Noir, "Theming", 1, 0, true, NoirChanged)),
             new("\uE76F", "Top bar", "Clock, tray icons, and status", Control: Flag(Noir, "Bar", 1, 0, true, NoirChanged)),
             new("\uE90E", "Dock", "Your apps at the bottom", Control: Flag(Noir, "Dock", 1, 0, true, NoirChanged)),
+            new("\uEA8F", "Notifications in NOIR style", "Below the top bar, in place of Windows' own", Control: Flag(Noir, "Notes", 1, 0, true, NoirChanged)),
             new("\uE7E8", "Start with Windows", "NOIR starts when you sign in", Control: new Toggle(() => Win.Text(NoirRun, "NOIR") == NoirStart, on =>
             {
                 using var run = Registry.CurrentUser.CreateSubKey(NoirRun[18..]);

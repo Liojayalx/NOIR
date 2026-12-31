@@ -62,9 +62,20 @@ impl View for Bar {
         ui.cfg.borders = borders;
         ui.fill((0., h - 1., w, 1.), a(WHITE, 0.05), 0.);
 
+        let s = sys::stats();
+        let cw = ui.measure(&s.clock, 11.5, 600) + 24.;
+        let clock = ((w - cw) / 2., 3., cw, h - 6.);
+        ui.button(clock, CLOCK, 4.);
+        ui.text(clock, &s.clock, 11.5, 600, a(WHITE, 0.95), Align::Center);
+        ui.tip(CLOCK, sys::date(&unsafe { GetLocalTime() }, PCWSTR::null()));
+
         let (count, now) = self.desktops;
-        for i in 0..count.max(3) {
-            let r = (12. + i as f32 * 27., 4., 24., h - 8.);
+        // Of a great many desktops, those up to the current one.
+        let fit = ((clock.0 - 20.) / 27.).max(1.) as usize;
+        let shown = count.max(3).min(fit);
+        let first = (now + 1).saturating_sub(fit);
+        for (n, i) in (first..first + shown).enumerate() {
+            let r = (12. + n as f32 * 27., 4., 24., h - 8.);
             ui.button(r, DESKTOP + i, 4.);
             let on = ui.anim(DESKTOP + i + 1_000_000, (i == now) as u32 as f32);
             ui.fill(r, a(ui.accent(), 0.22 * on), 4.);
@@ -74,14 +85,7 @@ impl View for Bar {
             ui.tip(DESKTOP + i, format!("{what} {}", i + 1));
         }
 
-        let s = sys::stats();
-        let cw = ui.measure(&s.clock, 11.5, 600) + 24.;
-        let clock = ((w - cw) / 2., 3., cw, h - 6.);
-        ui.button(clock, CLOCK, 4.);
-        ui.text(clock, &s.clock, 11.5, 600, a(WHITE, 0.95), Align::Center);
-        ui.tip(CLOCK, sys::date(&unsafe { GetLocalTime() }, PCWSTR::null()));
-
-        let left = 22. + count.max(3) as f32 * 27.;
+        let left = 22. + shown as f32 * 27.;
         if let Some(t) = media::now().filter(|_| clock.0 - left > 140.) {
             let both = if t.artist.is_empty() { t.title } else { format!("{}  •  {}", t.title, t.artist) };
             let tw = (ui.measure(&both, 11., 400) + 14.).min(clock.0 - left - 40.).min(320.);
@@ -93,43 +97,55 @@ impl View for Bar {
             ui.tip(TRACK, both);
         }
 
-        // Status, laid out from the right edge.
-        let mut x = w - 10.;
-        let mut item = |ui: &mut Ui, id: usize, glyph: char, label: &str, tip: String, divider: bool| {
-            let tw = if label.is_empty() { 0. } else { ui.measure(label, 11., 400) + 5. };
-            let iw = 27. + tw;
-            x -= iw;
-            ui.button((x, 3., iw, h - 6.), id, 4.);
-            ui.icon((x + 5., 0., 16., h), glyph, 12., a(WHITE, 0.85));
-            ui.text((x + 25., 0., tw + 4., h), label, 11., 400, a(WHITE, 0.85), Align::Left);
-            ui.tip(id, tip);
-            if divider {
-                ui.fill((x - 4., 9., 1., h - 18.), a(WHITE, 0.16), 0.);
-            }
-            x -= 7.;
-        };
-        item(ui, GEAR, '\u{e713}', "", "NOIR Suite".into(), true);
+        // Status, from the right edge.
+        let mut items: Vec<(usize, char, String, String, bool)> = vec![];
+        let mut item = |id, glyph, label: String, tip: String, divider| items.push((id, glyph, label, tip, divider));
+        item(GEAR, '\u{e713}', String::new(), "NOIR Suite".into(), true);
         if let Some((p, mains)) = s.battery {
             let left = s.lasts.map(|m| format!(", {} h {} min left", m / 60, m % 60)).unwrap_or_default();
             let tip = if mains { "Battery, plugged in".into() } else { format!("Battery{left}") };
-            item(ui, BATTERY, battery_glyph(p, mains), &format!("{p}%"), tip, true);
+            item(BATTERY, battery_glyph(p, mains), format!("{p}%"), tip, true);
         }
         let vol = s.volume.map_or("No audio".into(), |(v, mute)| if mute { "Muted".into() } else { format!("{v}%") });
-        item(ui, VOLUME, volume_glyph(s.volume), &vol, "Sound. Scroll to change the volume".into(), true);
+        item(VOLUME, volume_glyph(s.volume), vol, "Sound. Scroll to change the volume".into(), true);
         let (glyph, net) = match s.net {
             Net::Wifi => ('\u{e701}', "Wi-Fi"),
             Net::Ethernet => ('\u{e839}', "Ethernet"),
             Net::Offline => ('\u{f384}', "Offline"),
         };
-        item(ui, NETWORK, glyph, net, "Network settings".into(), true);
+        item(NETWORK, glyph, net.into(), "Network settings".into(), true);
         if !s.layout.is_empty() {
-            item(ui, LAYOUT, '\u{e765}', &s.layout, "Keyboard layout. Click for the next one".into(), true);
+            item(LAYOUT, '\u{e765}', s.layout, "Keyboard layout. Click for the next one".into(), true);
         }
         let load = format!("CPU {}%  •  RAM {}%", s.cpu, s.ram);
-        item(ui, LOAD, '\u{e950}', &load, "Task Manager".into(), false);
+        item(LOAD, '\u{e950}', load, "Task Manager".into(), false);
         let count = notes::count().filter(|&n| n > 0);
         let tip = count.map_or("Notifications".into(), |n| format!("{n} notification{}", if n == 1 { "" } else { "s" }));
-        item(ui, BELL, '\u{ea8f}', &count.map(|n| n.to_string()).unwrap_or_default(), tip, false);
+        item(BELL, '\u{ea8f}', count.map(|n| n.to_string()).unwrap_or_default(), tip, false);
+
+        // On a narrow screen some keep only their icon, so that a few tray icons still fit next to the clock.
+        let wide = |ui: &Ui, label: &str| if label.is_empty() { 27. } else { ui.measure(label, 11., 400) + 32. };
+        let room = w - 10. - clock.0 - clock.2 - 8. - ICON * 3.;
+        for id in [NETWORK, LOAD, VOLUME] {
+            if items.iter().map(|i| wide(ui, &i.2) + 7.).sum::<f32>() > room {
+                for i in items.iter_mut().filter(|i| i.0 == id) {
+                    i.3 = format!("{}. {}", std::mem::take(&mut i.2), i.3);
+                }
+            }
+        }
+        let mut x = w - 10.;
+        for (id, glyph, label, tip, divider) in items {
+            let iw = wide(ui, &label);
+            x -= iw;
+            ui.button((x, 3., iw, h - 6.), id, 4.);
+            ui.icon((x + 5., 0., 16., h), glyph, 12., a(WHITE, 0.85));
+            ui.text((x + 25., 0., iw - 23., h), &label, 11., 400, a(WHITE, 0.85), Align::Left);
+            ui.tip(id, tip);
+            if divider {
+                ui.fill((x - 4., 9., 1., h - 18.), a(WHITE, 0.16), 0.);
+            }
+            x -= 7.;
+        }
 
         // As many tray icons as fit next to the clock.
         let mut icons = tray::shown();

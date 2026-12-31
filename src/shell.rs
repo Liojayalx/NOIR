@@ -251,12 +251,17 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
             M_CMD => with(|s| command(s, CMDS[w.0], l.0)),
             M_RELOAD => config::announce(),
             WM_COPYDATA => {
-                // The drawer has something for the dock.
+                // The drawer has something for the dock, or the settings for the panel with the switches.
                 let d = &*(l.0 as *const COPYDATASTRUCT);
                 if !d.lpData.is_null() {
                     let text = std::slice::from_raw_parts(d.lpData as *const u16, d.cbData as usize / 2);
-                    if let Some(key) = String::from_utf16_lossy(text).strip_prefix("pin ") {
-                        dock::pin(key.into(), usize::MAX);
+                    match String::from_utf16_lossy(text).split_once(' ') {
+                        Some(("pin", key)) => dock::pin(key.into(), usize::MAX),
+                        Some(("quick", all)) => {
+                            note_views::set_quick(all);
+                            with(|s| poke(s.notes, 1));
+                        }
+                        _ => {}
                     }
                 }
                 return LRESULT(1);
@@ -459,9 +464,7 @@ fn command(s: &Surfaces, c: Cmd, arg: isize) {
         Cmd::Suite => toggle(s.suite),
         Cmd::Calendar => toggle(s.calendar),
         Cmd::Sound => toggle(s.sound),
-        // Without leave to read them, Windows shows its own list.
-        Cmd::Notes if notes::count().is_some() => toggle(s.notes),
-        Cmd::Notes => send_keys(&[(VK_LWIN, true), (VK_A, true), (VK_A, false), (VK_LWIN, false)]),
+        Cmd::Notes => toggle(s.notes),
         Cmd::More => toggle(s.more),
         Cmd::Clipboard => toggle(s.clip),
         Cmd::Layouts => toggle(s.layouts),

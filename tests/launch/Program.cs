@@ -82,3 +82,16 @@ try
     Check(Scan.Epic(dir).Select(f => f.App.Name).SequenceEqual(["Some Game"]), "installed Epic games, without add-ons");
 }
 finally { Directory.Delete(dir, true); }
+
+// Sums, in a country with a decimal point and in one with a decimal comma.
+string Says(string text) => Sum.Of(text) is { } v ? Sum.Show(v) : "-";
+void Sums(string country, params (string Text, string Result)[] all)
+{
+    System.Globalization.CultureInfo.CurrentCulture = new(country);
+    var wrong = all.Where(s => Says(s.Text) != s.Result).Select(s => $"{s.Text} gave {Says(s.Text)}, not {s.Result}").ToList();
+    Check(wrong.Count == 0, $"sums in {country}: {(wrong.Count == 0 ? $"all {all.Length}" : string.Join("; ", wrong))}");
+}
+Sums("en-US", ("2+2*2", "6"), ("(2+2)*2", "8"), ("0.1+0.2", "0.3"), ("10/4", "2.5"), ("2^10", "1024"), ("2^3^2", "512"), ("-2^2", "-4"), ("-3+5", "2"), ("2*-3", "-6"), ("200*15%", "30"),
+    ("1,000*3", "3000"), ("50000*50000", "2500000000"), ("sqrt(2)^2", "2"), ("2*pi", "6.2831853072"), ("7 \u00D7 6", "42"), ("9 \u00F7 3", "3"), (".5+.5", "1"), ("1e3+1", "-"),
+    ("1/0", "-"), ("7", "-"), ("-7", "-"), ("7-Zip", "-"), ("3D-Coat", "-"), ("(2+3", "-"), ("2+", "-"), ("2 3", "-"), ("", "-"), ("+", "-"), ("()", "-"), ("notepad++", "-"), ("pi", "-"), (new string('(', 900), "-"));
+Sums("de-DE", ("2,5*2", "5"), ("10/4", "2,5"), ("1,5+1.5", "3"));

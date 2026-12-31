@@ -367,15 +367,13 @@ pub fn recent(program: &str) -> Vec<std::path::PathBuf> {
         .collect();
     links.sort_by(|a, b| b.cmp(a));
     let mut known = std::collections::HashMap::new();
-    let mut opens = |link: &Path| {
-        let kind = Path::new(link.file_stem()?).extension()?.to_string_lossy().to_lowercase();
+    let mut opens = |file: &Path| {
+        let kind = file.extension()?.to_string_lossy().to_lowercase();
         Some(*known.entry(kind).or_insert_with_key(|k| opened_by(k, program)))
     };
-    let mine = links.iter().filter(|l| opens(&l.1) == Some(true)).take(12);
-    mine.filter_map(|l| link_target(&l.1.to_string_lossy()).map(Into::into))
-        .filter(|f: &std::path::PathBuf| f.is_file())
-        .take(6)
-        .collect()
+    // Most links do not have the file's extension in their name.
+    let files = links.iter().take(80).filter_map(|l| link_target(&l.1.to_string_lossy()).map(std::path::PathBuf::from));
+    files.filter(|f| opens(f) == Some(true) && f.is_file()).take(6).collect()
 }
 
 fn opened_by(extension: &str, program: &str) -> bool {
@@ -501,7 +499,8 @@ pub fn app() -> std::path::PathBuf {
     std::env::var_os("NOIR_APP").map_or_else(|| std::env::current_exe().unwrap_or_default(), Into::into)
 }
 
-/// Asks NOIR.exe for "launcher", "settings", "settings <page>" or "exit", and starts it if it is not running.
+/// Asks NOIR.exe for "launcher", "settings", "settings <page>", "quick", "quick <switch> <value>" or "exit", and starts it
+/// if it is not running.
 pub fn tell(ask: &str) {
     unsafe {
         let Ok(h) = FindWindowExW(Some(HWND_MESSAGE), None, None, w!("NOIR.App")) else {
@@ -510,10 +509,12 @@ pub fn tell(ask: &str) {
             }
             return;
         };
-        // Windows only lets the process behind the latest input pass on the right to come to the front.
-        let nudge = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
-        SendInput(&[nudge], size_of::<INPUT>() as i32);
-        _ = AllowSetForegroundWindow(ASFW_ANY);
+        if !ask.starts_with("quick") {
+            // Windows only lets the process behind the latest input pass on the right to come to the front.
+            let nudge = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
+            SendInput(&[nudge], size_of::<INPUT>() as i32);
+            _ = AllowSetForegroundWindow(ASFW_ANY);
+        }
         let text: Vec<u16> = ask.encode_utf16().collect();
         let data = COPYDATASTRUCT { dwData: 0, cbData: text.len() as u32 * 2, lpData: text.as_ptr() as _ };
         SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&data as *const _ as isize), SMTO_ABORTIFHUNG, 1000, None);

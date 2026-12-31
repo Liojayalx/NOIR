@@ -9,7 +9,8 @@ use crate::{
 };
 use std::{
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, mpsc::channel},
+    time::Duration,
 };
 use windows::Win32::{
     Foundation::*,
@@ -368,9 +369,12 @@ impl View for Dock {
                     self.menu_at.y = r.top - (6. * scale(h)) as i32;
                 }
                 let (key, h) = (it.exe().unwrap_or(&it.key).to_string(), h.0 as isize);
+                let (tx, rx) = channel();
+                std::thread::spawn(move || tx.send(apps::with_com(|| apps::recent(&key))));
                 std::thread::spawn(move || {
-                    let found = apps::with_com(|| apps::recent(&key));
-                    *FILES_LATELY.lock().unwrap() = found;
+                    // Files on a server that is away take long to miss. The menu does not wait for that.
+                    let found = rx.recv_timeout(Duration::from_millis(400));
+                    *FILES_LATELY.lock().unwrap() = found.unwrap_or_default();
                     shell::poke(apps::hwnd(h), MENU);
                 });
             }

@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Interop;
+using Windows.Devices.Radios;
 using Forms = System.Windows.Forms;
 
 namespace Noir;
@@ -21,6 +23,7 @@ public partial class App : Application
     Forms.NotifyIcon? tray;
     NoirLaunch.MainWindow? drawer;
     NoirSettings.MainWindow? settings;
+    bool switcher;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -65,10 +68,43 @@ public partial class App : Application
             case "settings":
                 OpenSettings(words.ElementAtOrDefault(1));
                 break;
+            case "quick":
+                Quick(words.ElementAtOrDefault(1) ?? "");
+                break;
             case "exit":
                 Shutdown();
                 break;
         }
+    }
+
+    static readonly BlockingCollection<string> switching = [];
+
+    /// <summary>The switches in the desktop's panel: sets one if asked to, then tells how all of them are. Those this PC lacks are left out.</summary>
+    void Quick(string order)
+    {
+        switching.Add(order);
+        if (switcher) return;
+        switcher = true;
+        (string Name, Func<int?> Get, Action<int> Set)[] all =
+        [
+            ("wifi", () => Bit(NoirSettings.Win.RadioOn(RadioKind.WiFi)), v => NoirSettings.Win.SetRadio(RadioKind.WiFi, v != 0)),
+            ("bluetooth", () => Bit(NoirSettings.Win.RadioOn(RadioKind.Bluetooth)), v => NoirSettings.Win.SetRadio(RadioKind.Bluetooth, v != 0)),
+            ("focus", () => NoirSettings.Win.Focus()?.Item2, NoirSettings.Win.SetFocus),
+            ("night", () => Bit(NoirSettings.Display.NightLight()), v => NoirSettings.Display.SetNightLight(v != 0)),
+            ("brightness", NoirSettings.Win.Brightness, NoirSettings.Win.SetBrightness),
+        ];
+        NoirSettings.Win.Run(() =>
+        {
+            foreach (var next in switching.GetConsumingEnumerable())
+            {
+                // A slider sends more than the screen can follow: only where it is now counts.
+                if (next.StartsWith("brightness") && switching.Any(o => o.StartsWith("brightness"))) continue;
+                if (next.Split(' ') is [var name, var value] && int.TryParse(value, out int v))
+                    NoirSettings.Win.Try(() => { all.Single(q => q.Name == name).Set(v); return true; });
+                if (switching.Count == 0) TellDesktop("quick" + string.Concat(all.Select(q => NoirSettings.Win.Try(q.Get) is { } now ? $" {q.Name}={now}" : "")));
+            }
+        });
+        static int? Bit(bool? on) => on switch { true => 1, false => 0, _ => null };
     }
 
     static void Say(Action work)
