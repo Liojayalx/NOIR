@@ -36,6 +36,7 @@ jobs:
         run:
           - tests\smoke.ps1
           - tests\freeze.ps1
+          - tests\recover.ps1
           - tests\launch\smoke.ps1
           - tests\settings\smoke.ps1
           - tests\settings\pages.ps1 -Part 0 -Parts 6
