@@ -2,18 +2,27 @@ name: probe
 on: [push]
 permissions:
   contents: read
-  actions: read
 jobs:
-  keys:
-    timeout-minutes: 6
+  build:
     runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo build --release --locked
+      - run: dotnet publish app -c Release -o out
+      - uses: actions/upload-artifact@v7
+        with: { name: noir-probe, path: out/NOIR.exe }
+  keys:
+    needs: build
+    timeout-minutes: 5
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6]
+        os: [windows-2022, windows-2025]
+        n: [1, 2]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
-        with: { name: noir, path: out, run-id: 53015291450, github-token: '${{ github.token }}' }
+        with: { name: noir-probe, path: out }
       - run: tests\probe.ps1
         shell: powershell
