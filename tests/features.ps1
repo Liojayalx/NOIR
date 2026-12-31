@@ -92,6 +92,8 @@ public static class F {
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern IntPtr GetModuleHandle(string n);
   static Hook hears = (n, w, l) => CallNextHookEx(IntPtr.Zero, n, w, l);
   public static void Listen() { var t = new Thread(() => { SetWindowsHookEx(13, hears, GetModuleHandle(null), 0); Application.Run(); }); t.IsBackground = true; t.Start(); Thread.Sleep(500); }
+  // A mouse that reports every millisecond, as gaming mice do.
+  public static void Rush(int x, int y, int ms) { var t = new Thread(() => { var w = System.Diagnostics.Stopwatch.StartNew(); long next = 0; for (int i = 0; w.ElapsedMilliseconds < ms;) if (w.ElapsedMilliseconds >= next) { next++; SetCursorPos(x + i++ % 20, y); } }); t.IsBackground = true; t.Start(); }
   [DllImport("shell32.dll", CharSet=CharSet.Unicode)] public static extern void SHAddToRecentDocs(int kind, string path);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int ChangeDisplaySettings(byte[] mode, int flags);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool EnumDisplaySettings(string d, int n, byte[] mode);
@@ -178,7 +180,10 @@ if ($Part -eq "bar") {
 }
 if ($Part -eq "dock") {
   Check "the dock's names: $(Names 'NOIR Dock')" ((Names "NOIR Dock") -like "*Notepad*Character Map*Recycle Bin*")
-  $one = Notepad "first"; $two = Notepad "second"; Start-Sleep 2; $icon = Thing "NOIR Dock" "Notepad, 2 windows"
+  function Shot($r) { $b = New-Object Drawing.Bitmap 40, 40; [Drawing.Graphics]::FromImage($b).CopyFromScreen([int]$r.X + 2, [int]$r.Y + 2, 0, 0, $b.Size); $b }
+  $t = Thing "NOIR Dock" "Character Map"; [F]::Move(20, 400); Start-Sleep 1; $x = Shot $t.Rect; [F]::Rush([int]$t.Rect.X + 10, [int]$t.Rect.Y + 20, 1500); Start-Sleep -Milliseconds 700; $y = Shot $t.Rect; Start-Sleep 1
+  $n = 0; foreach ($i in 0..39) { foreach ($j in 0..39) { if ([math]::Abs($x.GetPixel($i, $j).G - $y.GetPixel($i, $j).G) -gt 6) { $n++ } } }; Check "an app stands out while a mouse that reports every millisecond moves on it: $n points" ($n -gt 200)
+  [F]::Move(20, 400); $one = Notepad "first"; $two = Notepad "second"; Start-Sleep 2; $icon = Thing "NOIR Dock" "Notepad, 2 windows"
   Check "two windows of a pinned program share its place" ($null -ne $icon)
   Point $icon; Check "previews: $(if (Until 4 { [F]::Shown('NOIR Preview') }) { Start-Sleep 1; Names 'NOIR Preview' })" ((Names "NOIR Preview") -like "*first*second*" -or (Names "NOIR Preview") -like "*second*first*")
   $r = [F]::Rect([F]::Noir("NOIR Preview")); Check "above the dock: $r" ($r.Bottom -le $icon.Rect.Y + 4 -and $r.Bottom -gt $icon.Rect.Y - 60)
@@ -288,6 +293,8 @@ if ($Part -eq "keys") {
   Check "a maximised one too: $r" (-not [F]::IsZoomed($two.MainWindowHandle) -and [math]::Abs($r.Left) -le 2 -and [math]::Abs($r.Right - 512) -le 2 -and [math]::Abs($r.Top - 28) -le 2)
   [F]::Front($two.MainWindowHandle); [F]::Keys(0x5B, 0x11, 0x54); $seen = Until 3 { (Names "NOIR Volume") -like "*on top*" }; Check "Win+Ctrl+T keeps a window on top, and says so: $(Names 'NOIR Volume')" ($seen -and [F]::Topmost($two.MainWindowHandle) -and (Names "NOIR Volume") -like "*Always on top*")
   [F]::Keys(0x5B, 0x11, 0x54); Start-Sleep 1; Check "and again lets it go" (-not [F]::Topmost($two.MainWindowHandle))
+  [F]::Front($two.MainWindowHandle); [F]::Hold(0x5B); $all = 1..25 | ForEach-Object { [F]::Hold(0x5A); [F]::Shown("NOIR Layouts") }; [F]::Release(0x5A); [F]::Release(0x5B); Start-Sleep 1
+  Check "a shortcut that is held opens its panel once: $(($all | ForEach-Object { [int]$_ }) -join '')" ([F]::Shown("NOIR Layouts") -and ($all -join "") -notmatch "TrueFalse"); [F]::Keys(0x1B); Start-Sleep 1
   [F]::Listen(); $d = [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR // LAUNCH"); $t = [Diagnostics.Stopwatch]::StartNew(); [F]::Keys(0x5B); $seen = Until 5 { [F]::IsWindowVisible($d) }
   Check "with another program listening to the keyboard, the Windows key still opens the drawer: $($t.ElapsedMilliseconds) ms" ($seen -and $t.ElapsedMilliseconds -lt 1500); [F]::Keys(0x1B); Start-Sleep 1
   [F]::Hold(0x5B); [F]::Keys(0x5A); [F]::Release(0x5B); Check "and shortcuts work" (Until 3 { [F]::Shown("NOIR Layouts") }); [F]::Keys(0x1B)
