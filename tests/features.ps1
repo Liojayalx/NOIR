@@ -4,7 +4,7 @@ $ErrorActionPreference = "Stop"
 # They change what is pinned, the clipboard history, the keyboard layouts and more.
 if (-not $env:CI -and $env:USERNAME -ne "WDAGUtilityAccount") { throw "These tests change settings, so they only run in Windows Sandbox: open tests\sandbox.cmd." }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
-Add-Type -IgnoreWarnings -ReferencedAssemblies System.Windows.Forms, System.Drawing @"
+Add-Type -IgnoreWarnings -ReferencedAssemblies System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes @"
 using System; using System.Collections.Generic; using System.Drawing; using System.Runtime.InteropServices; using System.Text; using System.Threading; using System.Windows.Forms;
 public static class F {
   public struct RECT { public int Left, Top, Right, Bottom; public override string ToString() { return Left + "," + Top + "," + Right + "," + Bottom; } }
@@ -85,6 +85,9 @@ public static class F {
     plain.Add(new Plain(hidden ? "Hidden owner" : "Empty owner", 0x10CF0000, 300, o.Handle));
   }
   public static void NoneOwned() { plain.Reverse(); foreach (var w in plain) w.DestroyHandle(); plain.Clear(); }
+  // What a screen reader hears when the focus moves.
+  public static List<string> Heard = new List<string>();
+  public static void Hear() { System.Windows.Automation.Automation.AddAutomationFocusChangedEventHandler((s, e) => { try { var n = ((System.Windows.Automation.AutomationElement)s).Current.Name; lock (Heard) Heard.Add(n); } catch { } }); }
   // Another program that listens to the keyboard, as many do.
   delegate IntPtr Hook(int n, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, Hook p, IntPtr m, int t);
@@ -165,6 +168,8 @@ if ($Part -eq "bar") {
   Check "next month" ((Names "NOIR Calendar") -like "*$((Get-Date -Day 1).AddMonths(1).ToString('MMMM yyyy'))*")
   [F]::Keys(0x22); [F]::Keys(0x22); Start-Sleep 1
   Check "Page Down goes two months on" ((Names "NOIR Calendar") -like "*$((Get-Date -Day 1).AddMonths(3).ToString('MMMM yyyy'))*")
+  [F]::Hear(); Start-Sleep 1; $slow = 0; 1..12 | ForEach-Object { $t = [Diagnostics.Stopwatch]::StartNew(); [F]::Keys(0x09); [void](Names "NOIR Calendar"); $slow = [math]::Max($slow, $t.ElapsedMilliseconds) }; Start-Sleep 1
+  Check "a screen reader hears where Tab goes, the slowest after $slow ms: $([F]::Heard -join ', ')" (([F]::Heard -contains "Next month") -and ([F]::Heard -contains "Previous month") -and $slow -lt 1000)
   [F]::Keys(0x1B); Check "Esc closes it, and Notepad has the focus again" ((Until 3 { -not [F]::Shown("NOIR Calendar") }) -and [F]::GetForegroundWindow() -eq $pad.MainWindowHandle)
   [void](Press "NOIR Bar" "*$((Get-Date).Year)*"); [void](Until 4 { [F]::Shown("NOIR Calendar") }); [F]::Move(300, 500); [F]::Click(2)
   Check "a click elsewhere closes it too" (Until 3 { -not [F]::Shown("NOIR Calendar") })

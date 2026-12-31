@@ -1,0 +1,20 @@
+name: probe
+on: [push]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with: { name: noir, path: out, run-id: 53041012220, github-token: "${{ github.token }}" }
+      - run: tests\features.ps1 bar
+        shell: powershell
