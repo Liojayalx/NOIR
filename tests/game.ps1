@@ -103,6 +103,7 @@ if ($Part -eq "quiet") {
   $r = Look 15; Check "a game in front: $($r.Text)" ($r.Shell -le 1 -and $r.App -le 1 -and $r.Told -eq 0)
 }
 if ($Part -eq "busy") {
+  $r = Look 8 { [G]::Churn(8) }; Check "a game in a window, and small windows that come and go: $($r.Text)" ($r.Shell -le 15)
   $game = [G]::Game(); Start-Sleep 3
   $r = Look 15 { [G]::Churn(15) }; Check "a game, and small windows that come and go: $($r.Text)" ($r.Shell -le 10 -and $r.App -le 1 -and $r.Told -eq 0)
 }
