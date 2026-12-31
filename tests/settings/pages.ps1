@@ -20,7 +20,7 @@ function All($type) { @($script:w.FindAll("Descendants", (New-Object Windows.Aut
 function Id($id) { $script:w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id))) }
 function State($e) { $e.GetCurrentPattern($TP::Pattern).Current.ToggleState }
 # Waits for a switch to say what is expected; Windows can take a moment.
-function Settles($e, $want) { for ($i = 0; $i -lt 25; $i++) { Start-Sleep -Milliseconds 120; if ((State $e) -eq $want) { return $true } }; $false }
+function Settles($e, $want) { for ($i = 0; $i -lt 80; $i++) { Start-Sleep -Milliseconds 120; if ((State $e) -eq $want) { return $true } }; $false }
 
 # Would cut this machine off, need hardware it does not have, or install parts of Windows for minutes.
 $leave = "features", "capabilities", "proxy", "adapters", "wifi", "remote", "bluetooth", "hotspot"

@@ -26,9 +26,10 @@ if (-not $Exe) { $Exe = "$repo\NOIR.exe", "$repo\out\NOIR.exe" | Where-Object { 
 if (-not $Exe) { throw "Put NOIR.exe next to the folder 'tests' first." }
 $box = "$env:LOCALAPPDATA\Temp\noir-sandbox" # $env:TEMP can hold a shortened path.
 if (Test-Path $box) { Remove-Item $box -Recurse -Force }
-[void](New-Item "$box\out", "$box\results" -ItemType Directory)
+[void](New-Item "$box\out", "$box\results", "$box\app\Settings" -ItemType Directory)
 Copy-Item $Exe "$box\out\NOIR.exe"
 Copy-Item $PSScriptRoot "$box\tests" -Recurse
+Copy-Item "$repo\app\Settings\More.cs" "$box\app\Settings" # Lists the pages.
 # The same tests as on GitHub.
 Select-String "^\s+- tests\\(.+?)\s*$" "$repo\.github\workflows\build.yml" | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique | Set-Content "$box\list.txt"
 $count = @(Get-Content "$box\list.txt").Count

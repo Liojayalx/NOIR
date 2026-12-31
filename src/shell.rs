@@ -462,6 +462,9 @@ extern "system" fn on_window_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
                 _ => {}
             }
         }
+        if ev == EVENT_OBJECT_CREATE {
+            return; // Nobody sees it yet, and many are never shown.
+        }
         // Tooltips and overlays come and go all the time, and never show in the dock.
         let ex = WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32);
         let small = !ex.contains(WS_EX_APPWINDOW) && (ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_NOACTIVATE));
