@@ -71,8 +71,6 @@ const M_CMD: u32 = WM_APP + 50;
 const M_RELOAD: u32 = WM_APP + 51;
 /// Explorer is ready (1) or gone (0).
 const M_EXPLORER: u32 = WM_APP + 52;
-/// To the keyboard thread: set the hook again.
-const M_HOOK: u32 = WM_APP + 53;
 const T_SECOND: usize = 1;
 const T_WINDOWS: usize = 2;
 /// Marks input NOIR injected itself, so its own keyboard hook lets it through.
@@ -884,6 +882,8 @@ thread_local! {
     /// Win is held and nothing else has been pressed with it.
     static LONE_WIN: Cell<bool> = const { Cell::new(false) };
     static ALT_TAB: Cell<bool> = const { Cell::new(false) };
+    /// The hook got a key since the last look.
+    static HEARD: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The hook gets its own thread so a busy shell can never delay typing.
@@ -895,15 +895,21 @@ fn keyboard_thread() {
         // shortcut: not called while an elevated window has focus, needs a signed uiAccess build to cover those.
         let set = || SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(inst.into()), 0);
         let mut hook = set();
+        SetTimer(None, 0, 1000, None);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
-            if m.message == M_HOOK
+            // Windows may remove a hook that answers too late, and does not say so. Setting it again for no reason
+            // would take keys from a remote desktop window, which hooks the keyboard after NOIR.
+            // Every key, as asking resets it.
+            let pressed = (0x08..0xff).filter(|&k| GetAsyncKeyState(k) & 1 != 0).count() > 0;
+            if pressed && !HEARD.get()
                 && let Ok(new) = set()
             {
                 if let Ok(old) = std::mem::replace(&mut hook, Ok(new)) {
                     _ = UnhookWindowsHookEx(old);
                 }
             }
+            HEARD.set(false);
         }
     }
 }
@@ -925,11 +931,7 @@ extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
         let ours =
             code >= 0 && k.dwExtraInfo != OURS && swallow(VIRTUAL_KEY(k.vkCode as u16), k.flags.0 & LLKHF_UP.0 == 0);
-        // Windows may remove a hook that takes longer than a second, and does not say so. Setting it again on a timer
-        // would take keys from a remote desktop window, which hooks the keyboard after NOIR.
-        if (900..u32::MAX / 2).contains(&GetTickCount().wrapping_sub(k.time)) {
-            _ = PostThreadMessageW(GetCurrentThreadId(), M_HOOK, WPARAM(0), LPARAM(0));
-        }
+        HEARD.set(true);
         if ours { LRESULT(1) } else { CallNextHookEx(None, code, w, l) }
     }
 }
