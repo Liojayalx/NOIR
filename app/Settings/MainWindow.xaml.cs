@@ -201,12 +201,12 @@ public partial class MainWindow : Window
 
     // ---- Window -------------------------------------------------------------------------------------------------------
 
-    /// <summary>Nothing is measured while the window is minimised or shows a page without meters.</summary>
+    /// <summary>Nothing is measured while the window is not in use, as asking the graphics card slows a game, or shows a page without meters.</summary>
     void Tick()
     {
         if (WindowState == WindowState.Minimized) return;
         Live.Now.Tick();
-        if (sampling || page.Id is not ("home" or "system" or "network")) return;
+        if (sampling || !IsActive || page.Id is not ("home" or "system" or "network")) return;
         sampling = true;
         Task.Run(() =>
         {

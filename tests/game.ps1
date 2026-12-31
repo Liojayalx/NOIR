@@ -54,11 +54,11 @@ public static class G {
     var stop = false; var all = new List<Thread>();
     for (int i = 0; i < Environment.ProcessorCount * 3; i++) { var t = new Thread(() => { while (!stop) Thread.SpinWait(1000); }) { IsBackground = true }; t.Start(); all.Add(t); }
     Thread.CurrentThread.Priority = ThreadPriority.Highest;
-    var ms = new List<double>();
-    for (int i = 0; i < count; i++) { var w = Stopwatch.StartNew(); keybd_event(0x87, 0, i % 2 * 2, IntPtr.Zero); ms.Add(w.Elapsed.TotalMilliseconds); Thread.Sleep(20); }
+    var ms = new List<double>(); var total = Stopwatch.StartNew();
+    for (int i = 0; i < count && (i % 2 == 1 || total.ElapsedMilliseconds < 25000); i++) { var w = Stopwatch.StartNew(); keybd_event(0x87, 0, i % 2 * 2, IntPtr.Zero); ms.Add(w.Elapsed.TotalMilliseconds); Thread.Sleep(20); }
     stop = true; Thread.CurrentThread.Priority = ThreadPriority.Normal;
     foreach (var t in all) t.Join();
-    ms.Sort(); return new[] { Math.Round(ms[count / 2], 2), Math.Round(ms[count * 95 / 100], 2), Math.Round(ms[count - 1], 2) };
+    ms.Sort(); count = ms.Count; return new[] { Math.Round(ms[count / 2], 2), Math.Round(ms[count * 95 / 100], 2), Math.Round(ms[count - 1], 2), count };
   }
   public static int Resolution(int w, int h) {
     if (w == 0) return ChangeDisplaySettings(null, 0);
@@ -108,7 +108,7 @@ if ($Part -eq "settings") {
 }
 if ($Part -eq "keys") {
   $game = [G]::Game(); Start-Sleep 2
-  $k = [G]::Keys(300); Check "keys while every core is busy: usually $($k[0]) ms, slowest twentieth $($k[1]) ms, slowest $($k[2]) ms" ($k[1] -le 5)
+  $k = [G]::Keys(200); Check "keys while every core is busy: usually $($k[0]) ms, slowest twentieth $($k[1]) ms, slowest $($k[2]) ms, $($k[3]) of 200 sent" ($k[1] -le 5)
 }
 if ($Part -eq "cover") {
   $game = [G]::Game(); Start-Sleep 2

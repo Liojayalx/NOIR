@@ -14,7 +14,7 @@ use std::{
     cell::{Cell, OnceCell},
     sync::{
         OnceLock,
-        atomic::{AtomicIsize, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed},
         mpsc::*,
     },
 };
@@ -86,6 +86,8 @@ static TRAY: AtomicIsize = AtomicIsize::new(0);
 /// The event that the desktop sets every second, for the guard.
 static ALIVE: AtomicIsize = AtomicIsize::new(0);
 const ALIVE_NAME: PCWSTR = w!("NOIR.Alive");
+/// A fullscreen game or video hides the bar and dock, so NOIR does as little as it can until it is gone.
+static QUIET: AtomicBool = AtomicBool::new(false);
 /// Wakes the worker that keeps Windows' own desktop away.
 static ENFORCE: OnceLock<SyncSender<()>> = OnceLock::new();
 
@@ -99,8 +101,14 @@ struct Surfaces {
 thread_local! {
     static SURFACES: OnceCell<Surfaces> = const { OnceCell::new() };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
+    /// The fullscreen window that had the focus last.
+    static FULL: Cell<isize> = const { Cell::new(0) };
     /// Explorer did not answer in time; it is left alone until the next second.
     static EXPLORER_SLOW: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn quiet() -> bool {
+    QUIET.load(Relaxed)
 }
 
 /// Sends a command to the shell from any thread. Does nothing in a NOIR Files process.
@@ -200,18 +208,24 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
             WM_CLOSE => PostQuitMessage(0), // The rest of NOIR is closing.
             WM_TIMER if w.0 == T_SECOND => {
                 _ = SetEvent(HANDLE(ALIVE.load(Relaxed) as _));
-                enforce();
-                let icons = tray::prune();
+                // A window that only changes its size causes no event.
+                if fullscreen_app() != quiet() {
+                    windows_changed();
+                }
                 EXPLORER_SLOW.set(false);
                 with(|s| {
-                    if icons {
-                        redraw(s.bar);
-                    }
-                    stay_in_front(s);
                     // In case the Alt key went up where the hook could not see it, such as on the lock screen.
                     if gfx::visible(s.switcher) && GetAsyncKeyState(VK_MENU.0 as i32) >= 0 {
                         poke(s.switcher, switcher::COMMIT);
                     }
+                    if quiet() {
+                        return;
+                    }
+                    enforce();
+                    if tray::prune() {
+                        redraw(s.bar);
+                    }
+                    stay_in_front(s);
                 });
             }
             WM_TIMER => {
@@ -219,7 +233,8 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
                 windows_changed();
             }
             M_EXPLORER => stand_in(w.0 != 0),
-            WM_DISPLAYCHANGE => apply_config(),
+            // A moment later, as a game may be about to cover the new screen.
+            WM_DISPLAYCHANGE => _ = SetTimer(Some(h), T_WINDOWS, 50, None),
             _ if msg == TASKBAR_CREATED.get() && msg != 0 => enforce(), // Explorer restarted.
             _ => return DefWindowProcW(h, msg, w, l),
         }
@@ -314,7 +329,12 @@ fn command(s: &Surfaces, c: Cmd, arg: isize) {
         Cmd::Settings => apps::launch(apps::SETTINGS),
         Cmd::Files => apps::launch(apps::FILES),
         Cmd::Suite => toggle(s.suite),
-        Cmd::Dock => poke(s.dock, 1 + arg as usize),
+        Cmd::Dock => {
+            if quiet() {
+                poke(s.dock, 0); // It has not looked at the open windows for a while.
+            }
+            poke(s.dock, 1 + arg as usize)
+        }
         Cmd::Switch => poke(s.switcher, if arg > 0 { switcher::NEXT } else { switcher::PREV }),
         Cmd::Commit => poke(s.switcher, switcher::COMMIT),
         Cmd::Cancel => poke(s.switcher, switcher::CANCEL),
@@ -338,19 +358,25 @@ fn command(s: &Surfaces, c: Cmd, arg: isize) {
 fn apply_config() {
     let c = cfg();
     if c.theming { theme_apps() } else { restore_theme() }
-    enforce();
     windows_changed();
 }
 
 fn windows_changed() {
     let c = cfg();
     let full = fullscreen_app();
+    QUIET.store(full, Relaxed);
+    if !full {
+        enforce();
+    }
     with(|s| {
         for (h, on) in [(s.bar, c.bar), (s.dock, c.dock)] {
             let want = on && !full;
             if want != gfx::visible(h) {
                 if want { gfx::show(h, false) } else { gfx::fade_out(h) }
             }
+        }
+        if full {
+            return;
         }
         poke(s.bar, 0);
         poke(s.dock, 0);
@@ -373,11 +399,31 @@ fn stay_in_front(s: &Surfaces) {
     }
 }
 
+/// Whether something covers the main screen. It still does while a window on another screen, or an overlay, has the
+/// focus.
 fn fullscreen_app() -> bool {
     unsafe {
         let h = GetForegroundWindow();
+        if covers_screen(h) {
+            FULL.set(h.0 as isize);
+            return true;
+        }
+        let full = apps::hwnd(FULL.get());
+        let screen = |h| MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        // The drawer and the suite are for use together with the bar and dock.
+        let in_front = apps::title(h).starts_with("NOIR") || (apps::is_app_window(h) && screen(h) == screen(full));
+        let still = covers_screen(full) && !in_front;
+        if !still {
+            FULL.set(0);
+        }
+        still
+    }
+}
+
+fn covers_screen(h: HWND) -> bool {
+    unsafe {
         let mut r = RECT::default();
-        if h.is_invalid() || GetWindowRect(h, &mut r).is_err() {
+        if h.is_invalid() || !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || GetWindowRect(h, &mut r).is_err() {
             return false;
         }
         let (w, hh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
@@ -517,6 +563,9 @@ fn take_over() {
         let tray = apps::hwnd(TRAY.load(Relaxed));
         if !tray.is_invalid() && FindWindowW(w!("Shell_TrayWnd"), None).is_ok_and(|h| h != tray) {
             _ = SetWindowPos(tray, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+        if quiet() {
+            return; // A new work area is announced to every window, and a game may stop to look.
         }
         let c = cfg();
         let k = gfx::scale(apps::hwnd(HUB.load(Relaxed)));
@@ -806,6 +855,8 @@ thread_local! {
 fn keyboard_thread() {
     unsafe {
         let inst = GetModuleHandleW(None).unwrap_or_default();
+        // Every key in every program waits for this thread, also while a game keeps all cores busy.
+        _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
         // shortcut: not called while an elevated window has focus, needs a signed uiAccess build to cover those.
         let set = || SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(inst.into()), 0);
         let mut hook = set();

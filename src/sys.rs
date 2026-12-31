@@ -1,5 +1,5 @@
 //! Clock, CPU, memory, network, battery and volume.
-use crate::shell::{Cmd, post};
+use crate::shell::{Cmd, post, quiet};
 use std::{
     cell::Cell,
     sync::{LazyLock, Mutex, OnceLock, mpsc::*},
@@ -53,6 +53,7 @@ pub fn watch() {
         loop {
             let changed = match step {
                 Some((s, _)) => set_volume(s),
+                None if quiet() => false,
                 None => refresh(),
             };
             let overlay = step.is_some_and(|(_, o)| o);
