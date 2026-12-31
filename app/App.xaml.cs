@@ -152,6 +152,16 @@ public partial class App : Application
         else if (page != null) settings.Go(page);
         if (settings.WindowState == WindowState.Minimized) settings.WindowState = WindowState.Normal;
         settings.Activate();
+        Front(new WindowInteropHelper(settings).Handle);
+    }
+
+    /// <summary>Brings a window of NOIR to the front. Only the program behind the latest input may do that, and a key of the shortcut
+    /// that asked for the window can go up after it asked. So this adds an input of its own: a mouse that does not move.</summary>
+    public static void Front(IntPtr h)
+    {
+        var nudge = new INPUT();
+        SendInput(1, ref nudge, Marshal.SizeOf<INPUT>());
+        SetForegroundWindow(h);
     }
 
     // ---- Desktop ------------------------------------------------------------------------------------------------------
@@ -227,6 +237,10 @@ public partial class App : Application
     [StructLayout(LayoutKind.Sequential)] struct COPYDATA { public IntPtr Kind; public int Size; public IntPtr Text; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "FindWindowExW")] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? kind, string? title);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int process);
+    [StructLayout(LayoutKind.Sequential)] struct INPUT { public int Kind; public MOUSEINPUT Mouse; }
+    [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int X, Y, Data, Flags, Time; public IntPtr Extra; }
+    [DllImport("user32.dll")] static extern int SendInput(int count, ref INPUT input, int size);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll", EntryPoint = "PostMessageW")] public static extern bool PostMessage(IntPtr h, int message, IntPtr w, IntPtr l);
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendMessageTimeout(IntPtr h, int message, IntPtr w, ref COPYDATA l, int flags, int wait, out IntPtr result);
 }

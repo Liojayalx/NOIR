@@ -139,7 +139,8 @@ static class Shell
             dynamic index = Activator.CreateInstance(Type.GetTypeFromProgID("ADODB.Connection")!)!;
             index.Open("Provider=Search.CollatorDSO;Extended Properties='Application=Windows';");
             dynamic rows = index.Execute($"SELECT TOP 8 System.ItemPathDisplay FROM SystemIndex WHERE SCOPE='file:' AND CONTAINS(System.FileName, '{string.Join(" AND ", words)}') ORDER BY System.DateModified DESC");
-            for (; !rows.EOF; rows.MoveNext()) found.Add((string)rows.Fields.Item(0).Value);
+            for (; !rows.EOF; rows.MoveNext())
+                if (rows.Fields.Item(0).Value is string path) found.Add(path);
             index.Close();
         }
         catch (Exception e) { Debug.WriteLine(e); }

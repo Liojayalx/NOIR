@@ -1,9 +1,11 @@
 //! Open windows, installed apps, their icons, and launching.
 use crate::gfx::{CLASS, Gfx, Pixels, gfx, load_later};
 use std::{
+    collections::HashMap,
     ffi::OsString,
     os::windows::{ffi::OsStringExt, process::CommandExt},
     path::Path,
+    sync::{LazyLock, Mutex},
 };
 use windows::Win32::{
     Foundation::*,
@@ -67,7 +69,29 @@ pub fn process_file(pid: u32) -> Option<String> {
     process(pid).map(|p| p.0)
 }
 
-/// What a program, a shortcut or a shell object is called.
+/// What a program, a shortcut or a shell object is called, for windows: only the file's name until a worker has found
+/// out, as reading from a network drive that is gone takes many seconds.
+pub fn name_soon(key: &str) -> String {
+    static KNOWN: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+    let mut known = KNOWN.lock().unwrap();
+    if let Some(name) = known.get(key) {
+        return name.clone();
+    }
+    let (plain, key) = (file_name(key), key.to_string());
+    known.insert(key.clone(), plain.clone());
+    std::thread::spawn(move || {
+        let name = with_com(|| name_of(&key));
+        KNOWN.lock().unwrap().insert(key, name);
+        crate::gfx::wake();
+    });
+    plain
+}
+
+fn file_name(key: &str) -> String {
+    Path::new(key).file_stem().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// The same for workers, which can wait.
 pub fn name_of(key: &str) -> String {
     let own = || unsafe {
         if key.starts_with("shell:") {
@@ -90,8 +114,7 @@ pub fn name_of(key: &str) -> String {
         let text = String::from_utf16_lossy(std::slice::from_raw_parts(text as *const u16, n));
         Some(text.trim_end_matches('\0').trim().to_string())
     };
-    let file = || Path::new(key).file_stem().unwrap_or_default().to_string_lossy().into_owned();
-    own().filter(|n| !n.is_empty()).unwrap_or_else(file)
+    own().filter(|n| !n.is_empty()).unwrap_or_else(|| file_name(key))
 }
 
 pub fn is_app_window(h: HWND) -> bool {
@@ -366,7 +389,7 @@ pub fn recent(program: &str) -> Vec<std::path::PathBuf> {
         .filter(|(_, p)| p.extension().is_some_and(|e| e == "lnk"))
         .collect();
     links.sort_by(|a, b| b.cmp(a));
-    let mut known = std::collections::HashMap::new();
+    let mut known = HashMap::new();
     let mut opens = |file: &Path| {
         let kind = file.extension()?.to_string_lossy().to_lowercase();
         Some(*known.entry(kind).or_insert_with_key(|k| opened_by(k, program)))

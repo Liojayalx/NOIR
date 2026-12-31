@@ -220,7 +220,7 @@ fn tray_icon(ui: &mut Ui, r: R, i: usize) {
         if let Some(b) = &v[i].image {
             ui.image((r.0 + (r.2 - 15.) / 2., r.1 + (r.3 - 15.) / 2., 15., 15.), b, 0.9);
         }
-        v[i].tip.clone()
+        v[i].name()
     });
     ui.tip(TRAY + i, tip);
 }

@@ -9,6 +9,8 @@ public static class Sum
     /// <summary>What it comes to, or null if the text is not a sum.</summary>
     public static double? Of(string text)
     {
+        // Longer than anyone types. Every bracket and sign goes one call deeper, and too many would end the program.
+        if (text.Length > 500) return null;
         // In "1,000" the comma only groups digits, unless this is a country where it starts the decimals.
         var decimals = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator == ",";
         text = Regex.Replace(text, decimals ? "," : @",(?=\d{3}(?!\d))", decimals ? "." : "");
@@ -59,8 +61,6 @@ public static class Sum
         if (root) at += 4;
         if (Take(s, ref at, '('))
         {
-            // Deep enough for any sum a person types, and no deeper: more would end the program.
-            if (s.Length > 500) throw new FormatException();
             var v = Add(s, ref at);
             if (!Take(s, ref at, ')')) throw new FormatException();
             return root ? Math.Sqrt(v) : v;

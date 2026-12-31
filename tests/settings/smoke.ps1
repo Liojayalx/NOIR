@@ -15,7 +15,9 @@ function Check($what, $ok) {
 }
 $A = [Windows.Automation.AutomationElement]
 function All($type) { $script:w.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, $type))) }
-function Named($name) { $script:w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name))) }
+# A row's place in the list has the same name, but cannot be pressed.
+$place = New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::DataItem)
+function Named($name) { $script:w.FindFirst("Descendants", (New-Object Windows.Automation.AndCondition((New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name)), (New-Object Windows.Automation.NotCondition($place))))) }
 function Press($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function State($e) { $e.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
 

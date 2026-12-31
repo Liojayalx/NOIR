@@ -36,7 +36,9 @@ Check "no taskbar or Alt+Tab entry" (([K]::GetWindowLong($h, -20) -band 0x80) -n
 
 function Tile($name) {
   $w = [Windows.Automation.AutomationElement]::FromHandle($h)
-  $w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $name)))
+  # Its place in the list has the same name, but cannot be pressed.
+  $place = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::DataItem)
+  $w.FindFirst("Descendants", (New-Object Windows.Automation.AndCondition((New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $name)), (New-Object Windows.Automation.NotCondition($place)))))
 }
 function Press($name) { (Tile $name).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function Listing {

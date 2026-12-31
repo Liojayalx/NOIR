@@ -46,28 +46,30 @@ struct Item {
     key: String,
     /// What a pinned shortcut points at.
     target: Option<String>,
-    name: String,
     pinned: bool,
     wins: Vec<AppWin>,
 }
 
 impl Item {
     fn new(key: String, target: Option<String>, pinned: bool) -> Self {
-        let name = match key.as_str() {
+        Item { key, target, pinned, wins: vec![] }
+    }
+
+    fn name(&self) -> String {
+        match self.key.as_str() {
             FILES => "NOIR Files".into(),
             SUITE => "NOIR Suite".into(),
             LAUNCHER => "Apps".into(),
             SETTINGS => "NOIR Settings".into(),
-            k => apps::name_of(k),
-        };
-        Item { key, target, name, pinned, wins: vec![] }
+            k => apps::name_soon(k),
+        }
     }
 
     fn label(&self) -> String {
         match &self.wins[..] {
-            [] => self.name.clone(),
+            [] => self.name(),
             [one] => one.title.clone(),
-            all => format!("{}, {} windows", self.name, all.len()),
+            all => format!("{}, {} windows", self.name(), all.len()),
         }
     }
 

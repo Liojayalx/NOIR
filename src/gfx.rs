@@ -247,14 +247,15 @@ pub fn load_later(id: String, load: impl FnOnce() -> Result<Pixels> + Send + 'st
         let px = load().ok();
         CoUninitialize();
         LOADED.lock().unwrap().push((id, px));
-        for h in noir_windows() {
-            let mut pid = 0;
-            GetWindowThreadProcessId(h, Some(&mut pid));
-            if pid == std::process::id() {
-                _ = PostMessageW(Some(h), M_LOADED, WPARAM(0), LPARAM(0));
-            }
-        }
+        wake();
     });
+}
+
+/// Has every window of this process drawn again, with what a worker has found meanwhile. For any thread.
+pub fn wake() {
+    for h in noir_windows().into_iter().filter(|&h| crate::apps::pid(h) == std::process::id()) {
+        unsafe { _ = PostMessageW(Some(h), M_LOADED, WPARAM(0), LPARAM(0)) };
+    }
 }
 
 /// A picture from a file or a stream at the size asked for, which it fills. A height of 0 follows from the width.
@@ -974,7 +975,8 @@ fn render(h: HWND, host: &Host) {
 }
 
 pub fn visible(h: HWND) -> bool {
-    host(h).is_some_and(|x| !x.st.borrow().hiding) && unsafe { IsWindowVisible(h).as_bool() }
+    let hiding = |x: &Host| x.st.try_borrow().is_ok_and(|s| s.hiding);
+    host(h).is_some_and(|x| !hiding(x)) && unsafe { IsWindowVisible(h).as_bool() }
 }
 
 pub fn fade_out(h: HWND) {

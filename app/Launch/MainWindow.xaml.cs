@@ -357,7 +357,7 @@ public partial class MainWindow : Window
         else Say($"{t.Name}: {t.Tip ?? "still looking for it"}");
     }
 
-    void Tile_Menu(object sender, MouseButtonEventArgs e)
+    void Tile_Menu(object sender, RoutedEventArgs e)
     {
         var t = (Tile)((Button)sender).DataContext;
         if (t.Path is not { } path || path.Contains("windows.immersivecontrolpanel", StringComparison.OrdinalIgnoreCase)) return;
@@ -375,6 +375,7 @@ public partial class MainWindow : Window
         if (Noir.App.DesktopWindow() != 0) Add("E718", "Pin to dock", () => Noir.App.TellDesktop("pin " + path));
         if (path.StartsWith("shell:AppsFolder", StringComparison.OrdinalIgnoreCase)) Add("E74D", "Uninstall in settings", () => { Close(restoreFocus: false); ((Noir.App)Application.Current).OpenSettings("apps"); });
         menu.PlacementTarget = (UIElement)sender;
+        if (e is KeyEventArgs) menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; // Otherwise where the mouse is.
         menu.IsOpen = true;
         e.Handled = true;
     }
@@ -407,6 +408,7 @@ public partial class MainWindow : Window
             else Run(Search.Text.Trim(), null); // Anything else the Run dialog would open.
         }
         else if (e.Key == Key.Down && Search.IsKeyboardFocused) Search.MoveFocus(new(FocusNavigationDirection.Next));
+        else if ((e.Key == Key.Apps || e.SystemKey == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) && Keyboard.FocusedElement is Button { DataContext: Tile } tile) Tile_Menu(tile, e);
         else
         {
             base.OnPreviewKeyDown(e);
@@ -441,7 +443,7 @@ public partial class MainWindow : Window
         Scroller.ScrollToTop();
         Show();
         Activate();
-        SetForegroundWindow(handle);
+        Noir.App.Front(handle);
         Search.Focus();
         Animate(to: 1);
     }
