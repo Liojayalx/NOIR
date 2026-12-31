@@ -316,7 +316,7 @@ public partial class MainWindow : Window
             {
                 if (Search.Text.Trim() != text) return;
                 found = (text, program, files);
-                Show(tab);
+                if (Keyboard.FocusedElement is not Button) Show(tab); // Drawing the results anew would take the focus from one of them.
             });
             var program = Shell.Program(text);
             if (program != null) Tell(program, []);
@@ -354,7 +354,13 @@ public partial class MainWindow : Window
         if (t.Do != null)
         {
             Close(restoreFocus: false);
-            t.Do();
+            try { t.Do(); }
+            catch (Exception e) // Such as a clipboard that another program holds on to.
+            {
+                closedAt = default;
+                Open();
+                Say(e.Message);
+            }
             return;
         }
         if (t.Path?.Contains("windows.immersivecontrolpanel", StringComparison.OrdinalIgnoreCase) == true) Settings_Click(t, new()); // Windows' own settings.
