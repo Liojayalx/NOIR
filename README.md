@@ -79,7 +79,7 @@ To remove NOIR, exit it, then delete `NOIR.exe`, `apps.json` and the folder `%Lo
 | Win+E | NOIR Files |
 | Win+A, Win+N | Notifications and switches |
 | Win+V | Clipboard history |
-| Win+. | Emoji, signs and text faces (Win+; still opens Windows' own panel, which has GIFs) |
+| Win+. | Emoji, signs and text faces (Win+; is left to Windows, whose own panel has GIFs) |
 | Win+Tab | All windows and desktops |
 | Alt+Tab, Alt+Shift+Tab | Switch windows |
 | Win+Z | Places for the window in use: halves, thirds, quarters |

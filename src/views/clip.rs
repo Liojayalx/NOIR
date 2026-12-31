@@ -82,8 +82,7 @@ fn carry_out(o: Order, items: &mut Vec<ClipboardHistoryItem>) -> Result<()> {
         Order::Look => {}
         Order::Paste(i) => {
             Clipboard::SetHistoryItemAsContent(items.get(i).ok_or(E_FAIL)?)?;
-            // The window that was in use gets the focus back first.
-            std::thread::sleep(Duration::from_millis(120));
+            shell::until_back();
             send_keys(&[(VK_CONTROL, true), (VK_V, true), (VK_V, false), (VK_CONTROL, false)]);
             return Ok(());
         }

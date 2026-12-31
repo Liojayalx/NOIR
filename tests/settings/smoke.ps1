@@ -24,7 +24,7 @@ function State($e) { $e.GetCurrentPattern([Windows.Automation.TogglePattern]::Pa
 # Every icon has to be in Windows' icon font, or a small box shows up in its place.
 Add-Type -AssemblyName PresentationCore
 $font = (New-Object Windows.Media.GlyphTypeface ([Uri]"$env:windir\Fonts\segmdl2.ttf")).CharacterToGlyphMap
-$used = [regex]::Matches((Get-Content app\*.xaml, app\*\*.xaml, app\*\*.cs, app\Launch\apps.json, src\*.rs, src\views\*.rs -Raw), '(?i)(?:\\u\{?|&#x|glyph:)([ef][0-9a-f]{3})\b') | ForEach-Object { $_.Groups[1].Value.ToUpper() } | Sort-Object -Unique
+$used = [regex]::Matches((Get-Content app\*.xaml, app\*\*.xaml, app\*\*.cs, app\Launch\apps.json, src\*.rs, src\views\*.rs -Raw), '(?i)(?:\\u\{?|&#x|glyph:)(e[0-9a-f]{3}|f[0-8][0-9a-f]{2})\b') | ForEach-Object { $_.Groups[1].Value.ToUpper() } | Sort-Object -Unique
 $boxes = $used | Where-Object { -not $font.ContainsKey([Convert]::ToInt32($_, 16)) }
 Check "all $($used.Count) icons exist, missing: $($boxes -join ', ')" (-not $boxes)
 

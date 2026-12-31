@@ -5,7 +5,7 @@ use crate::{
     gfx::*,
     shell,
 };
-use std::{collections::HashSet, time::Duration};
+use std::collections::HashSet;
 use windows::Win32::{
     Foundation::{HWND, POINT},
     Graphics::DirectWrite::IDWriteFont,
@@ -205,8 +205,7 @@ impl Emoji {
         let text = std::mem::take(&mut self.picked);
         fade_out(h);
         std::thread::spawn(move || {
-            // The window that was in use gets the focus back first.
-            std::thread::sleep(Duration::from_millis(120));
+            shell::until_back();
             shell::type_text(&text);
         });
     }

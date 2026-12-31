@@ -330,7 +330,7 @@ if ($Part -eq "clip") {
   }
 }
 if ($Part -eq "emoji") {
-  $E = "NOIR Emoji"; $pad = Notepad "typed"
+  $E = "NOIR Emoji"; $pad = Notepad "typed"; [F]::Front($pad.MainWindowHandle); [F]::Keys(0x11, 0x23) <# To the end of the text. #>
   function Typed { [F]::TextIn($pad.MainWindowHandle) }
   function Panel { [F]::Front($pad.MainWindowHandle); [F]::Hold(0x5B); [F]::Keys(0xBE); [F]::Release(0x5B); $ok = Until 10 { [F]::Shown($E) }; Start-Sleep 1; $ok }
   function Letters($text) { $text.ToUpper().ToCharArray() | ForEach-Object { [F]::Keys([byte]$_) }; Start-Sleep 1 }

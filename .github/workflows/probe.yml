@@ -1,4 +1,4 @@
-name: "Temporary: themes and the search"
+name: "Temporary: before and after"
 on: [push]
 permissions:
   contents: read
@@ -7,19 +7,36 @@ jobs:
   before:
     timeout-minutes: 6
     runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [probe.ps1 emoji, features.ps1 keys]
+        again: [1, 2, 3]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
-        with: { name: noir-probe, path: out, run-id: 53051048136, github-token: "${{ github.token }}" }
-      - run: tests\probe.ps1 drawer
+        with: { name: noir, path: out, run-id: 53042812754, github-token: "${{ github.token }}" }
+      - run: tests\${{ matrix.test }}
         shell: powershell
-        env: { ONLY: 1 }
+  after:
+    timeout-minutes: 6
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [probe.ps1 emoji, features.ps1 keys]
+        again: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with: { name: noir-probe, path: out, run-id: 53051683050, github-token: "${{ github.token }}" }
+      - run: tests\${{ matrix.test }}
+        shell: powershell
   build:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v6
       - run: cargo build --release --locked
-      - run: dotnet run --project tests/launch
       - run: dotnet publish app -c Release -o out
       - uses: actions/upload-artifact@v7
         with: { name: noir-probe, path: out/NOIR.exe }
@@ -30,7 +47,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        test: [probe.ps1 drawer, features.ps1 emoji, features.ps1 drawer, settings\smoke.ps1, features.ps1 keys]
+        test: [features.ps1 emoji, features.ps1 layout, features.ps1 keys]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6

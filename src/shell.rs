@@ -1078,6 +1078,18 @@ pub fn send_keys(keys: &[(VIRTUAL_KEY, bool)]) {
     send(keys.iter().map(one).collect());
 }
 
+/// Waits until the window that was in use has the keyboard again, after a panel of NOIR has closed. Not for the panel's own thread.
+pub fn until_back() {
+    let wait = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+    for _ in 0..50 {
+        if apps::pid(unsafe { GetForegroundWindow() }) != std::process::id() {
+            break;
+        }
+        wait(20);
+    }
+    wait(100); // It has to hear of it too.
+}
+
 /// Types a text into the window in use, as a keyboard with these characters on it would.
 pub fn type_text(s: &str) {
     let one = |c: u16| {

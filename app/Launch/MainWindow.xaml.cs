@@ -276,7 +276,7 @@ public partial class MainWindow : Window
         {
             await Task.Delay(wait.Time);
             Notice?.Invoke($"Time is up: {wait.Name}", false);
-        }, "Enter starts it, and NOIR tells you when the time is up")], Wide: true);
+        }, "Enter starts it. NOIR says when it is over")], Wide: true);
     }
 
     /// <summary>What else fits the text: a program by its file name, settings, commands and files.</summary>
