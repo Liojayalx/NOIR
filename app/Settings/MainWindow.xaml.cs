@@ -232,8 +232,9 @@ public partial class MainWindow : Window
     /// game then, and put its bar and dock away.</summary>
     static IntPtr Maximise(IntPtr h, int message, IntPtr w, IntPtr l, ref bool handled)
     {
+        if (message != 0x24) return 0; // WM_GETMINMAXINFO
         var screen = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
-        if (message != 0x24 || !GetMonitorInfo(MonitorFromWindow(h, 2), ref screen)) return 0; // WM_GETMINMAXINFO
+        if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref screen)) return 0;
         var size = Marshal.PtrToStructure<MINMAXINFO>(l);
         (size.MaxPosition.X, size.MaxPosition.Y) = (screen.Work.Left - screen.Whole.Left, screen.Work.Top - screen.Whole.Top);
         (size.MaxSize.X, size.MaxSize.Y) = (screen.Work.Right - screen.Work.Left, screen.Work.Bottom - screen.Work.Top);

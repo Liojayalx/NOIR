@@ -187,12 +187,12 @@ function Pic($name, $h, $margin = 6) {
 # Pictures for the message: themes on the whole screen, the panel with emoji, answers in the search.
 $S = "NOIR Settings"; $none = [IntPtr]::Zero
 function Root($name) { $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name))) }
-function In($window, $name) { (Root $window).FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name))) }
+function In($window, $name) { $w = Root $window; if ($w) { $w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name))) } }
 function Clicks($window, $name) { (Root $window).FindFirst("Descendants", (New-Object Windows.Automation.AndCondition((New-Object Windows.Automation.PropertyCondition($A::IsInvokePatternAvailableProperty, $true)), (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name))))) }
 function Do($e) { if ($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true } }
 "screen: $([F]::Widest())"; Start-Sleep 3; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 $d = [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR // LAUNCH")
-Start-Process $Exe "settings personalization"; [void](Until 30 { In $S "Sunset" }); Start-Sleep 2; $h = [F]::FindWindowEx($none, $none, [NullString]::Value, $S)
+Start-Process $Exe "settings personalization"; [void](Until 30 { Root $S }); [void](Until 30 { In $S "Sunset" }); Start-Sleep 2; $h = [F]::FindWindowEx($none, $none, [NullString]::Value, $S)
 foreach ($t in "Neon", "Emerald", "Frost", "Midnight", "Sakura", "Blood Moon") {
   [void][F]::ShowWindow($h, 9); Start-Sleep 1; [void](Do (Clicks $S $t)); Start-Sleep 4
   if ($t -eq "Neon") { Pic "settings" $none }
