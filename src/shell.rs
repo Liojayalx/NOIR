@@ -465,10 +465,11 @@ extern "system" fn on_window_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
         if ev == EVENT_OBJECT_CREATE {
             return; // Nobody sees it yet, and many are never shown.
         }
-        // Tooltips and overlays come and go all the time, and never show in the dock.
+        // Tooltips and overlays come and go all the time, and never show in the dock. The desktop is a tool window too,
+        // and a click on it does change which app is in use.
         let ex = WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32);
-        let small = !ex.contains(WS_EX_APPWINDOW) && (ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_NOACTIVATE));
-        if small && ev != EVENT_SYSTEM_FOREGROUND {
+        let tool = ex.contains(WS_EX_TOOLWINDOW) && ev != EVENT_SYSTEM_FOREGROUND;
+        if !ex.contains(WS_EX_APPWINDOW) && (tool || ex.contains(WS_EX_NOACTIVATE)) {
             return;
         }
         // Events come in bursts; one refresh afterwards is enough.
