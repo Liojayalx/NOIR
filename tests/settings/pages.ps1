@@ -22,8 +22,8 @@ function State($e) { $e.GetCurrentPattern($TP::Pattern).Current.ToggleState }
 # Waits for a switch to say what is expected; Windows can take a moment.
 function Settles($e, $want) { for ($i = 0; $i -lt 25; $i++) { Start-Sleep -Milliseconds 120; if ((State $e) -eq $want) { return $true } }; $false }
 
-# Would cut this machine off, or need hardware it does not have.
-$leave = "proxy", "adapters", "wifi", "remote", "bluetooth", "hotspot"
+# Would cut this machine off, need hardware it does not have, or install parts of Windows for minutes.
+$leave = "features", "capabilities", "proxy", "adapters", "wifi", "remote", "bluetooth", "hotspot"
 $source = Get-Content app\Settings\More.cs -Raw
 $ids = @([regex]::Matches($source, 'Sub\("\w+", "(\w+)"') | ForEach-Object { $_.Groups[1].Value }) + @([regex]::Matches(($source -split 'Permissions =')[1].Split(';')[0], '\("(\w+)", "[^"]+", "\\u') | ForEach-Object { $_.Groups[1].Value })
 if ($ids.Count -lt 80) { throw "only $($ids.Count) pages found" }

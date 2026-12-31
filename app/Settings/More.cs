@@ -48,6 +48,21 @@ static partial class Pages
         now = on;
     });
 
+    static void Slowly(string script)
+    {
+        Live.Say("Working. This can take a few minutes; you can keep using this PC.", bad: false);
+        try
+        {
+            Admin.Run(script);
+            Live.Say("Done.", bad: false);
+        }
+        catch
+        {
+            Live.Say(""); // The row says what went wrong.
+            throw;
+        }
+    }
+
     static string S(this JsonElement e, string name) => e.TryGetProperty(name, out var v) ? v.ToString() : "";
     static string Need(string value, string what) => value != "" ? value : throw new InvalidOperationException($"{what} is missing.");
     static List<Item> Or(this List<Item> items, string glyph, string empty) => items.Count > 0 ? items : [new(glyph, empty, "")];
@@ -386,7 +401,8 @@ static partial class Pages
                 new("\uE8D7", "Known networks", "Networks this PC remembers", "noir:known"),
                 new("\uE710", "Hidden network", "One that does not show its name", Acts: Form("\uE710", "Connect", "Connect to a hidden network", "", f => Wireless.Connect(Need(f[0], "The name"), f[1]), new Field("Network name"), new Field("Password", Secret: true))),
             ];
-            var (networks, connected) = Wireless.Nearby();
+            var (networks, connected) = Win.Try(Wireless.Nearby);
+            if (networks == null) return [new("\uE701", "No Wi-Fi", "This PC has no Wi-Fi adapter, or its Wi-Fi service is off")];
             var saved = Wireless.Saved();
             rows.AddRange(networks.Select(n =>
             {
@@ -400,7 +416,7 @@ static partial class Pages
             return rows;
         }, fresh: true),
         Sub("wifi", "known", "Known networks", "\uE8D7", "This PC connects to these by itself.", () =>
-            Wireless.Saved().Select(n => new Item("\uE701", n, "", Acts: Sure("\uE74D", "Forget", $"Forget {n}?", "You need its password to connect again.", () => Wireless.Forget(n)))).ToList().Or("\uE946", "No saved networks"), fresh: true),
+            (Win.Try(Wireless.Saved) ?? []).Select(n => new Item("\uE701", n, "", Acts: Sure("\uE74D", "Forget", $"Forget {n}?", "You need its password to connect again.", () => Wireless.Forget(n)))).ToList().Or("\uE946", "No saved networks"), fresh: true),
 
         Sub("network", "adapters", "Adapters", "\uE839", "Every connection of this PC: addresses, DNS, and whether it is private.", () =>
         [
@@ -577,14 +593,14 @@ static partial class Pages
             {
                 var name = f.S("Name");
                 return new Item("\uE74C", f.S("Caption") is { Length: > 0 } c ? c : name, name, Control: Held(f.S("InstallState") == "1", on =>
-                    Admin.Run($"Native dism.exe /Online {(on ? "/Enable-Feature /All" : "/Disable-Feature")} {Quote("/FeatureName:" + name)} /NoRestart /Quiet")));
+                    Slowly($"Native dism.exe /Online {(on ? "/Enable-Feature /All" : "/Disable-Feature")} {Quote("/FeatureName:" + name)} /NoRestart /Quiet")));
             }),
         ], fresh: true),
         Sub("features", "capabilities", "More features", "\uE710", "Windows downloads what you turn on.", () => JsonDocument.Parse(Admin.Run("ConvertTo-Json -Compress @(Get-WindowsCapability -Online | Sort-Object Name | Select-Object Name, @{n='State';e={[string]$_.State}})")).RootElement.EnumerateArray().Select(c =>
         {
             var name = c.S("Name");
             return new Item("\uE74C", name.Split('~')[0].Replace('.', ' ') + (name.Split('~') is { Length: > 3 } p && p[3] != "" ? $" ({p[3]})" : ""), "", Control: Held(c.S("State") == "Installed", on =>
-                Admin.Run($"{(on ? "Add" : "Remove")}-WindowsCapability -Online -Name {Quote(name)} | Out-Null")));
+                Slowly($"{(on ? "Add" : "Remove")}-WindowsCapability -Online -Name {Quote(name)} | Out-Null")));
         }).ToList(), fresh: true),
         Sub("apps", "maps", "Offline maps", "\uE707", "Maps that apps use without internet. Microsoft retired its Maps app, which downloaded them.", () =>
         [
