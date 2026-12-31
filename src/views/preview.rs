@@ -45,8 +45,10 @@ pub fn open(h: HWND, wins: Vec<AppWin>, from: RECT) {
 impl Preview {
     fn fit(&mut self, h: HWND) {
         let (k, m) = (scale(h), monitor_rect(h, false));
-        let room = (m.right - m.left) as f32 / k - 40.;
-        self.columns = (((room - GAP) / (CARD.0 + GAP)) as usize).clamp(1, self.wins.len().max(1));
+        let fit = |room: i32, card: f32| (((room as f32 / k - 40.) / (card + GAP)) as usize).max(1);
+        let (across, down) = (fit(m.right - m.left, CARD.0), fit(self.from.top - m.top, CARD.1));
+        self.wins.truncate(across * down); // Alt+Tab has the rest.
+        self.columns = across.min(self.wins.len().max(1));
         let rows = self.wins.len().div_ceil(self.columns) as f32;
         let w = ((self.columns as f32 * (CARD.0 + GAP) + GAP) * k) as i32;
         let hh = ((rows * (CARD.1 + GAP) + GAP) * k) as i32;

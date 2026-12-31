@@ -248,7 +248,11 @@ fn with(f: impl FnOnce(&Surfaces)) {
 extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         match msg {
-            M_CMD => with(|s| command(s, CMDS[w.0], l.0)),
+            M_CMD => {
+                if let Some(&c) = CMDS.get(w.0) {
+                    with(|s| command(s, c, l.0));
+                }
+            }
             M_RELOAD => config::announce(),
             WM_COPYDATA => {
                 // The drawer has something for the dock, or the settings for the panel with the switches.
@@ -1105,6 +1109,8 @@ thread_local! {
     /// Win is held and nothing else has been pressed with it.
     static LONE_WIN: Cell<bool> = const { Cell::new(false) };
     static ALT_TAB: Cell<bool> = const { Cell::new(false) };
+    /// The key of a shortcut that is still down. Windows repeats it, which would open and close a panel all the time.
+    static HELD: Cell<u16> = const { Cell::new(0) };
     /// The hook got a key since the last look.
     static HEARD: Cell<bool> = const { Cell::new(false) };
 }
@@ -1195,7 +1201,12 @@ fn swallow(vk: VIRTUAL_KEY, down: bool) -> bool {
             }
             false
         }
-        _ if !down => false,
+        _ if !down => {
+            if HELD.get() == vk.0 {
+                HELD.set(0);
+            }
+            false
+        }
         VK_TAB if alt && !win && !ctrl => {
             if !ALT_TAB.replace(true) {
                 send_keys(&[(NOTHING_KEY, true), (NOTHING_KEY, false)]); // Alt alone would open the app's menu bar.
@@ -1208,21 +1219,18 @@ fn swallow(vk: VIRTUAL_KEY, down: bool) -> bool {
             post(Cmd::Cancel, 0);
             true
         }
-        VK_ESCAPE if ctrl && !shift && !alt => {
-            post(Cmd::Launcher, 0);
-            true
-        }
         _ => {
             LONE_WIN.set(false);
-            if win && ctrl && vk == VK_T && !alt && !shift {
-                post(Cmd::OnTop, 0);
-                return true;
-            }
-            if !win || ctrl || alt || shift {
-                return false;
-            }
-            let Some(action) = win_shortcut(vk) else { return false };
-            if let Some((c, arg)) = action {
+            let action = match vk {
+                VK_ESCAPE if ctrl && !shift && !alt => Some(Some((Cmd::Launcher, 0))),
+                VK_T if win && ctrl && !shift && !alt => Some(Some((Cmd::OnTop, 0))),
+                _ if win && !(ctrl || shift || alt) => win_shortcut(vk),
+                _ => None,
+            };
+            let Some(action) = action else { return false };
+            if HELD.replace(vk.0) != vk.0
+                && let Some((c, arg)) = action
+            {
                 post(c, arg);
             }
             true

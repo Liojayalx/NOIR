@@ -73,14 +73,16 @@ fn each(mut f: impl FnMut(String, &ISimpleAudioVolume)) -> Result<()> {
     unsafe {
         let all = output()?.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)?.GetSessionEnumerator()?;
         for i in 0..all.GetCount()? {
+            // One that ends right now says nothing about the others.
             let Ok(s) = all.GetSession(i).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
-            if s.GetState()? == AudioSessionStateExpired {
+            let (Ok(state), Ok(volume)) = (s.GetState(), s.cast()) else { continue };
+            if state == AudioSessionStateExpired {
                 continue;
             }
             let system = s.IsSystemSoundsSession() == S_OK;
             let file = if system { None } else { apps::process_file(s.GetProcessId().unwrap_or(0)) };
             if system || file.is_some() {
-                f(file.unwrap_or_default(), &s.cast()?);
+                f(file.unwrap_or_default(), &volume);
             }
         }
     }

@@ -30,6 +30,8 @@ const HEAD: f32 = 42.;
 
 const CLEAR: usize = 100;
 const TURN_ON: usize = 101;
+/// What the names of pictures begin with.
+const PICTURE: &str = "clip ";
 const ITEM: usize = 200;
 const REMOVE: usize = 300;
 
@@ -118,7 +120,7 @@ fn read(i: &ClipboardHistoryItem) -> Result<(String, bool)> {
     if c.Contains(&StandardDataFormats::Text()?)? {
         return Ok((c.GetTextAsync()?.get()?.to_string(), false));
     }
-    let id = format!("clip {}", i.Id()?);
+    let id = format!("{PICTURE}{}", i.Id()?);
     let bitmap = c.GetBitmapAsync()?.get()?;
     load_later(id.clone(), move || {
         let read = move || unsafe {
@@ -194,6 +196,7 @@ impl View for Clip {
             Ev::Poke(again) => {
                 if again == 0 {
                     self.scroll = 0.;
+                    gfx().icons.borrow_mut().retain(|k, _| !k.starts_with(PICTURE)); // Not for longer than they are on show.
                 }
                 if again == 1 && !visible(h) {
                     return;

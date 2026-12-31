@@ -518,7 +518,7 @@ impl Ui<'_> {
 
     /// A value from 0 to 1 that the mouse, or the arrow keys, can set.
     pub fn slider(&mut self, (x, y, w, h): R, id: usize, v: f32) {
-        self.st.hits.push(((x - 7., y, w + 14., h), id));
+        self.st.hits.push((self.seen((x - 7., y, w + 14., h)), id));
         self.st.sliders.insert(id, ((x, y, w, h), v));
         let (m, c) = (y + h / 2., a(self.accent(), 1.));
         self.fill((x, m - 2., w, 4.), a(WHITE, 0.16), 2.);
@@ -610,13 +610,17 @@ impl Ui<'_> {
         self.animating = true;
     }
 
-    /// Makes `r` clickable. Returns how strongly to highlight it, easing from 0 to 1 on hover.
-    pub fn hot(&mut self, r: R, id: usize) -> f32 {
-        let seen = self.clipped.map_or(r, |c| {
+    /// The part of `r` that a list around it lets through.
+    fn seen(&self, r: R) -> R {
+        self.clipped.map_or(r, |c| {
             let (top, bottom) = (r.1.max(c.1), (r.1 + r.3).min(c.1 + c.3));
             (r.0, top, r.2, (bottom - top).max(0.))
-        });
-        self.st.hits.push((seen, id));
+        })
+    }
+
+    /// Makes `r` clickable. Returns how strongly to highlight it, easing from 0 to 1 on hover.
+    pub fn hot(&mut self, r: R, id: usize) -> f32 {
+        self.st.hits.push((self.seen(r), id));
         if self.st.focus == id {
             self.stroke(r, a(self.accent(), 1.), 5.);
         }
@@ -1165,7 +1169,8 @@ extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                     *THINGS.lock().unwrap() = list_things(h, &st);
                 }
             }
-            M_PRESS => press(w.0),
+            // Only what is there, as the window can have changed since the question for its buttons.
+            M_PRESS if host.st.try_borrow().is_ok_and(|s| s.hits.iter().any(|x| x.1 == w.0)) => press(w.0),
             WM_TIMER => send(Ev::Tick),
             M_CONFIG => {
                 config::reload();

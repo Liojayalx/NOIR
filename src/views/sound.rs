@@ -23,22 +23,30 @@ const OUTPUT: usize = 200;
 const VOICE: usize = 300;
 const VOICE_LEVEL: usize = 400;
 
+const VOICE_ROW: f32 = 36.;
+
 #[derive(Default)]
 struct Sound {
     /// The cover on show, to let go of it when the next one comes.
     cover: String,
+    /// How high the list of apps is, and how far it is scrolled.
+    list: f32,
+    scroll: f32,
 }
 
 pub fn create() -> HWND {
     window("NOIR Sound", true, (0, 0, 10, 10), Box::new(Sound::default()))
 }
 
-fn height() -> f32 {
+/// The height of the panel and of the list of apps in it, on a screen with `room`.
+fn heights(room: f32) -> (f32, f32) {
     let m = mixer::now();
     let playing = if media::now().is_some() { COVER + 26. } else { 0. };
     let outputs = if m.outputs.len() > 1 { 30. + m.outputs.len() as f32 * 30. } else { 0. };
-    let voices = if m.voices.is_empty() { 0. } else { 30. + m.voices.len() as f32 * 36. };
-    14. + playing + 40. + voices + outputs + 44.
+    let heading = if m.voices.is_empty() { 0. } else { 30. };
+    let rest = 14. + playing + 40. + heading + outputs + 44.;
+    let list = (m.voices.len() as f32 * VOICE_ROW).min((room - rest).max(VOICE_ROW * 2.));
+    (rest + list, list)
 }
 
 impl View for Sound {
@@ -66,8 +74,9 @@ impl View for Sound {
         if !m.voices.is_empty() {
             heading(ui, y + 4., "APPS");
             y += 30.;
-            for (i, v) in m.voices.iter().enumerate() {
-                let r = (10., y + 2., 32., 32.);
+            let area = (0., y, ui.w, self.list);
+            ui.list(area, m.voices.len(), VOICE_ROW, &mut self.scroll, |ui, i, (_, y, ..)| {
+                let (v, r) = (&m.voices[i], (10., y + 2., 32., 32.));
                 ui.button(r, VOICE + i, 5.);
                 match v.key.as_str() {
                     "" => ui.icon(r, '\u{e770}', 15., a(WHITE, 0.85)),
@@ -82,8 +91,8 @@ impl View for Sound {
                 ui.name(VOICE_LEVEL + i, format!("Volume of {}", v.name));
                 let percent = ((v.level * 100.).round() as i32).to_string();
                 ui.text((ui.w - 50., y + 7., 36., 26.), &percent, 11., 400, a(WHITE, 0.75), Align::Right);
-                y += 36.;
-            }
+            });
+            y += self.list;
         }
         if m.outputs.len() > 1 {
             heading(ui, y + 4., "PLAY THROUGH");
@@ -109,12 +118,18 @@ impl View for Sound {
             Ev::Poke(open) => {
                 if open == 0 {
                     sys::order(Order::Mixer);
+                    self.scroll = 0.;
+                    self.cover.clear(); // A player can name the song before it has the picture.
                 }
-                below_bar(h, VOLUME, (W, height()));
+                let m = monitor_rect(h, true);
+                let (high, list) = heights((m.bottom - m.top) as f32 / scale(h) - 16.);
+                self.list = list;
+                below_bar(h, VOLUME, (W, high));
             }
             Ev::Click(MUTE) => sys::order(Order::Mute(false)),
             Ev::Slide(LEVEL, v) => sys::order(Order::Level(v)),
-            Ev::Wheel(i, d) if i < VOICE => sys::order(Order::Volume(d * 2., false)),
+            Ev::Wheel(i, d) if i >= VOICE => self.scroll -= d * VOICE_ROW,
+            Ev::Wheel(_, d) => sys::order(Order::Volume(d * 2., false)),
             Ev::Slide(i, v) if i >= VOICE_LEVEL => {
                 if let Some(k) = voice(i - VOICE_LEVEL) {
                     sys::order(Order::Voice(k, Some(v)));

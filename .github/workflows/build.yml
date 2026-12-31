@@ -55,6 +55,19 @@ jobs:
           - tests\settings\pages.ps1 -Part 3 -Parts 6
           - tests\settings\pages.ps1 -Part 4 -Parts 6
           - tests\settings\pages.ps1 -Part 5 -Parts 6
+          - tests\features.ps1 bar
+          - tests\features.ps1 layout
+          - tests\features.ps1 sound
+          - tests\features.ps1 media
+          - tests\features.ps1 tray
+          - tests\features.ps1 notes
+          - tests\features.ps1 dock
+          - tests\features.ps1 crowd
+          - tests\features.ps1 menu
+          - tests\features.ps1 band
+          - tests\features.ps1 keys
+          - tests\features.ps1 clip
+          - tests\features.ps1 drawer
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
@@ -77,6 +90,16 @@ jobs:
           - tests\recover.ps1 screen
           - tests\game.ps1 busy
           - tests\game.ps1 cover
+          - tests\features.ps1 bar
+          - tests\features.ps1 media
+          - tests\features.ps1 tray
+          - tests\features.ps1 notes
+          - tests\features.ps1 dock
+          - tests\features.ps1 menu
+          - tests\features.ps1 band
+          - tests\features.ps1 keys
+          - tests\features.ps1 clip
+          - tests\features.ps1 drawer
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8

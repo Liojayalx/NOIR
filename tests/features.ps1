@@ -1,6 +1,8 @@
 # Uses NOIR's own parts the way a person does, with the mouse, the keyboard and a screen reader's view of them.
 param([ValidateSet("bar", "layout", "sound", "media", "tray", "notes", "dock", "crowd", "menu", "band", "keys", "clip", "drawer")][string]$Part, [string]$Exe = "out\NOIR.exe")
 $ErrorActionPreference = "Stop"
+# They change what is pinned, the clipboard history, the keyboard layouts and more.
+if (-not $env:CI -and $env:USERNAME -ne "WDAGUtilityAccount") { throw "These tests change settings, so they only run in Windows Sandbox: open tests\sandbox.cmd." }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 Add-Type -IgnoreWarnings -ReferencedAssemblies System.Windows.Forms, System.Drawing @"
 using System; using System.Collections.Generic; using System.Drawing; using System.Runtime.InteropServices; using System.Text; using System.Threading; using System.Windows.Forms;
@@ -138,7 +140,9 @@ function Pins($keys) { [void](New-Item HKCU:\Software\NOIR -Force); Set-ItemProp
 
 $state = [F]::State()
 if ($env:CI -and $Part -in "tray", "media") { Write-Output "screen: $([F]::Widest())" }
-if ($env:CI -and $Part -eq "media") { Set-Service Audiosrv -StartupType Manual; Start-Service Audiosrv } # Off on servers, on everywhere else.
+# Services that are off on servers, and on everywhere else. Returns whether it runs.
+function Service($name) { try { if ((Get-Service $name).Status -ne "Running") { Set-Service $name -StartupType Manual; Start-Service $name } } catch { Write-Output "$name`: $_" | Out-Host }; (Get-Service $name -ErrorAction Ignore).Status -eq "Running" }
+if ($Part -eq "media") { [void](Service Audiosrv) }
 if ($Part -in "dock", "menu", "band") { Pins "noir:launcher", "noir:files", "$env:windir\System32\notepad.exe", "$env:windir\System32\charmap.exe", "noir:suite", "shell:RecycleBinFolder" }
 if ($Part -eq "notes") { $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener"; [void](New-Item $k -Force); Set-ItemProperty $k Value Allow }
 if ($Part -eq "clip") { [void](New-Item HKCU:\Software\Microsoft\Clipboard -Force); Set-ItemProperty HKCU:\Software\Microsoft\Clipboard EnableClipboardHistory 0 }
@@ -315,14 +319,14 @@ if ($Part -eq "media") {
     navigator.mediaSession.metadata = new MediaMetadata({ title: "Probe song", artist: "Probe artist", artwork: [{ src: c.toDataURL(), sizes: "256x256", type: "image/png" }] });
     a.onplay = () => document.title = "playing"; a.onpause = () => document.title = "paused"; a.play();
   </script></body>'
-  $chrome = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+  $chrome = "C:\Program Files\Google\Chrome\Application\chrome.exe", "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1; $browser = [IO.Path]::GetFileNameWithoutExtension($chrome)
   Start-Process $chrome "--no-first-run --no-default-browser-check --user-data-dir=$env:TEMP\chrome --autoplay-policy=no-user-gesture-required file:///$($page -replace '\\', '/')"
   $seen = Until 25 { Thing "NOIR Bar" "Probe song*" }; Check "the bar says what is playing: $((Thing 'NOIR Bar' 'Probe song*').Name)" ((Thing "NOIR Bar" "Probe song*").Name -eq "Probe song  $([char]0x2022)  Probe artist"); Look "playing"
-  function Title { (Get-Process chrome -ErrorAction Ignore | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle }
+  function Title { (Get-Process $browser -ErrorAction Ignore | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle }
   [void](Press "NOIR Bar" "Pause"); Check "pause: $(if (Until 6 { (Title) -like 'paused*' }) { Title })" ((Title) -like "paused*"); Check "the button is for playing now" (Until 4 { Thing "NOIR Bar" "Play" })
   [void](Press "NOIR Bar" "Probe song*"); [void](Until 4 { [F]::Shown("NOIR Sound") }); Start-Sleep 2; Check "the sound panel has it too: $(Names 'NOIR Sound')" ((Names "NOIR Sound") -like "*Previous*Play*Next*Probe song*Probe artist*"); Look "mediapanel"
   [void](Press "NOIR Sound" "Play"); Check "play: $(if (Until 6 { (Title) -like 'playing*' }) { Title })" ((Title) -like "playing*")
-  Get-Process chrome | Stop-Process -Force; Check "gone with the browser" (Until 10 { -not (Thing "NOIR Bar" "Probe song*") })
+  Get-Process $browser | Stop-Process -Force; Check "gone with the browser" (Until 10 { -not (Thing "NOIR Bar" "Probe song*") })
 }
 if ($Part -eq "layout") {
   Set-WinUserLanguageList en-US, de-DE -Force; $pad = Notepad "typing"; [F]::Front($pad.MainWindowHandle)
@@ -351,18 +355,21 @@ if ($Part -eq "drawer") {
   function Find($name, $from) { $from.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name))) }
   function Search($text) { $h = [F]::FindWindowEx($none, $none, [NullString]::Value, $D); if (-not [F]::IsWindowVisible($h)) { [F]::Keys(0x5B); [void](Until 5 { [F]::IsWindowVisible($h) }); Start-Sleep 1 }; (Find "Search apps and tools" (Drawer)).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($text); Start-Sleep 1 }
   function All { ((Drawer).FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join " | " }
-  function Hit($name) { $e = Find $name (Drawer); if ($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true } }
+  $buttons = New-Object Windows.Automation.PropertyCondition($A::IsInvokePatternAvailableProperty, $true)
+  function Button($name) { (Drawer).FindFirst("Descendants", (New-Object Windows.Automation.AndCondition($buttons, (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name))))) }
+  function Hit($name) { $e = Button $name; if ($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true } }
   Start-Sleep 6; Search "12 * (3 + 4)"; Check "a sum: $(All)" ($null -ne (Find "= 84" (Drawer))); Look "sum"; [F]::Keys(0x0D); Start-Sleep 1; Check "Enter copies the result: $([Windows.Forms.Clipboard]::GetText())" ([Windows.Forms.Clipboard]::GetText() -eq "84")
   Search "mono audio"; Check "a setting: $(All)" ($null -ne (Find "Mono audio" (Drawer))); Look "setting"; [void](Hit "Mono audio")
   $S = $null; $seen = Until 15 { $script:S = $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR Settings"))); $script:S -and (Find "Mono audio" $script:S) }; Check "opens where it is" $seen; Look "settingopen"
   $code = @($S, (Drawer) | ForEach-Object { $_.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) } | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match "Noir(Launch|Settings)|\{ |System\." }); Check "a screen reader hears names, not code: $($code -join ' ~ ')" ($code.Count -eq 0)
   Search "restart"; Check "a command, before the settings that mention it: $(All)" ((All) -match "COMMANDS.*SETTINGS" -and $null -ne (Find "Restart" (Drawer))); [void](Hit "Restart"); $seen = Until 5 { $A::RootElement.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "Restart now?"))) }; Check "which asks first" $seen; Look "restart"; [F]::Keys(0x1B); Start-Sleep 1
   Search "ping localhost -n 9"; Check "a program with arguments: $(All)" ($null -ne (Find "ping localhost -n 9" (Drawer))); [F]::Keys(0x0D); Check "runs" (Until 6 { Get-Process ping -ErrorAction Ignore })
-  if ($env:CI) { Set-Service WSearch -StartupType Manual; Start-Service WSearch; Start-Sleep 3; Write-Output "index: $([F]::Index("$env:USERPROFILE\Documents"))" } # Off on servers, on everywhere else.
+  $index = Service WSearch; if ($index) { Start-Sleep 3; try { Write-Output "index: $([F]::Index("$env:USERPROFILE\Documents"))" } catch { $index = $false; Write-Output "index: $_" } }
   Set-Content "$env:USERPROFILE\Documents\Quarterly zebra plan.txt" "x"
-  $seen = Until 100 { Search "zebra quar"; $null -ne (Find "Quarterly zebra plan.txt" (Drawer)) }; Check "a file, by the beginnings of words in its name: $(All)" $seen; Look "file"; if ($seen) { [void](Hit "Quarterly zebra plan.txt"); Check "opens" (Until 6 { Get-Process notepad -ErrorAction Ignore | Where-Object MainWindowTitle -like "Quarterly zebra*" }) }
+  if (-not $index) { Write-Output "::notice title=features drawer::skipped: finding files, as Windows Search does not run on this machine" }
+  $seen = $index -and (Until 100 { Search "zebra quar"; $null -ne (Find "Quarterly zebra plan.txt" (Drawer)) }); if ($index) { Check "a file, by the beginnings of words in its name: $(All)" $seen }; Look "file"; if ($seen) { [void](Hit "Quarterly zebra plan.txt"); Check "opens" (Until 6 { Get-Process notepad -ErrorAction Ignore | Where-Object MainWindowTitle -like "Quarterly zebra*" }) }
   function PinIt($name) {
-    Search $name; $e = Find $name (Drawer); $r = $e.Current.BoundingRectangle; [F]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + 20)); [F]::Click(8); Start-Sleep 1
+    Search $name; $e = Button $name; $r = $e.Current.BoundingRectangle; [F]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + 20)); [F]::Click(8); Start-Sleep 1
     $m = $A::RootElement.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "Pin to dock"))); if ($m) { Look "tilemenu"; $m.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3 }
     @(Things "NOIR Dock" | Where-Object Name -eq $name).Count
   }

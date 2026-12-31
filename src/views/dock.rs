@@ -251,7 +251,7 @@ impl Dock {
     /// Moves an item to where the mouse let go of it. An app that was only running is pinned there.
     fn drop(&mut self, h: HWND, i: usize) {
         let (mut all, Some(it)) = (pins(), self.items.get(i)) else { return };
-        if it.pinned {
+        if it.pinned && i < all.len() {
             let k = all.remove(i);
             all.insert(self.place.min(all.len()), k);
             update(|c| c.pins = Some(all));

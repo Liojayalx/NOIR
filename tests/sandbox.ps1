@@ -49,7 +49,7 @@ if (-not (Test-Path $sandbox)) {
   exit 1
 }
 Start-Process $sandbox "`"$box\noir.wsb`""
-Write-Host "$count tests run in the sandbox. This takes about 25 minutes. Leave its window open and do not click in it."
+Write-Host "$count tests run in the sandbox. This takes about $([int]($count * 1.2)) minutes. Leave its window open and do not click in it."
 $shown = 0
 while (-not (Test-Path "$box\results\done.txt")) {
   Start-Sleep 2
