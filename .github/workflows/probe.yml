@@ -1,0 +1,49 @@
+name: probe
+on: [push]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cover:
+    timeout-minutes: 5
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+        extra: ['']
+        include:
+          - { n: 7, extra: '-Without' }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with: { name: noir, path: out, run-id: 53000459572, github-token: '${{ github.token }}' }
+      - run: tests\probe.ps1 cover ${{ matrix.extra }}
+        shell: powershell
+  newer: # The Windows 11 desktop.
+    timeout-minutes: 6
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['smoke.ps1', 'recover.ps1 apps', 'recover.ps1 keys', 'recover.ps1 explorer', 'recover.ps1 screen', 'recover.ps1 crash', 'game.ps1 quiet', 'game.ps1 keys', 'game.ps1 cover']
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with: { name: noir, path: out, run-id: 53000459572, github-token: '${{ github.token }}' }
+      - run: tests\${{ matrix.run }}
+        shell: powershell
+  sandbox:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: powershell
+        run: |
+          (Get-CimInstance Win32_OperatingSystem | ForEach-Object { "$($_.Caption) $($_.Version)" })
+          "hypervisor: $((Get-CimInstance Win32_ComputerSystem).HypervisorPresent); virtualization: $((Get-CimInstance Win32_Processor | Select-Object -First 1).VirtualizationFirmwareEnabled)"
+          Get-WindowsOptionalFeature -Online | Where-Object FeatureName -match "Disposable|Hyper-V$|Hyper-V-All|HypervisorPlatform|VirtualMachinePlatform" | ForEach-Object { "$($_.FeatureName): $($_.State)" }
+          "WindowsSandbox.exe: $(Test-Path $env:windir\System32\WindowsSandbox.exe)"
