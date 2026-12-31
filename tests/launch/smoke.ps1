@@ -14,37 +14,52 @@ public static class K {
 "@
 $failed = $false
 function Check($what, $ok) {
-  if ($ok) { Write-Output "::notice title=launch::ok: $what" } else { Write-Output "::error title=launch::FAILED: $what"; $script:failed = $true }
+  if ($ok) { Write-Output "ok: $what" } else { Write-Output "::error title=launch::FAILED: $what"; $script:failed = $true }
 }
 $dir = Split-Path (Resolve-Path $Exe); $desktop = [Environment]::GetFolderPath("Desktop"); $proof = Join-Path $env:TEMP "noir-proof.txt"
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$desktop\Test Shortcut.lnk")
 $link.TargetPath = "$env:windir\System32\charmap.exe"; $link.Save()
 Set-Content "$desktop\apply_custom.ps1" "Set-Content '$proof' done"
-Remove-Item $proof, "$dir\apps.json" -ErrorAction Ignore
+Remove-Item $proof, "$dir\apps*.json" -ErrorAction Ignore
+'{ "categories": [ { "name": "FROM BEFORE", "apps": [ { "name": "Old" } ] } ] }' | Set-Content "$dir\apps.json" # The first version's format.
 
 $app = Start-Process $Exe -PassThru
-Start-Sleep 6
-Check "running, starter apps.json written" (-not $app.HasExited -and (Test-Path "$dir\apps.json"))
+Start-Sleep 12
+Check "running" (-not $app.HasExited)
+Check "fixed list from before is kept and replaced" ((Get-Content "$dir\apps.old-*.json" -Raw) -match "FROM BEFORE" -and (Get-Content "$dir\apps.json" -Raw) -match '"scan": true')
 $h = [K]::FindWindow([NullString]::Value, "NOIR // LAUNCH") # A plain $null would arrive as "".
 if ($h -eq [IntPtr]::Zero) { throw "drawer window not found" }
 Check "drawer visible" ([K]::IsWindowVisible($h))
 Check "no taskbar or Alt+Tab entry" (([K]::GetWindowLong($h, -20) -band 0x80) -ne 0)
-[K]::AltSpace(); Start-Sleep 1
-Check "Alt+Space hides it" (-not [K]::IsWindowVisible($h))
-
-@'
-{ "categories": [ { "name": "TEST", "apps": [
-  { "name": "Test Shortcut" }, { "name": "Internet Explorer", "find": "Windows PowerShell" }, { "name": "Not Installed" } ] } ],
-  "scripts": [ { "name": "Apply Custom", "target": "%DESKTOP%\\apply_cust*.ps1" } ] }
-'@ | Set-Content "$dir\apps.json"
-[K]::AltSpace(); Start-Sleep 4
-Check "Alt+Space shows it again" ([K]::IsWindowVisible($h))
 
 function Tile($name) {
   $w = [Windows.Automation.AutomationElement]::FromHandle($h)
   $w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $name)))
 }
 function Press($name) { (Tile $name).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+function Listing {
+  $all = [Windows.Automation.AutomationElement]::FromHandle($h).FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition)
+  ($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq "ControlType.Button" -or ($_.Current.Name -ceq $_.Current.Name.ToUpper()) } | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join " | "
+}
+Write-Output "::notice title=scan::$(Listing)"
+Check "scan found an installed app nobody listed" ($null -ne (Tile "Google Chrome"))
+Check "scan found a desktop shortcut" ($null -ne (Tile "Test Shortcut"))
+[K]::AltSpace(); Start-Sleep 1
+Check "Alt+Space hides it" (-not [K]::IsWindowVisible($h))
+
+Copy-Item "$desktop\Test Shortcut.lnk" "$desktop\Brand New.lnk"
+[K]::AltSpace(); Start-Sleep 5
+Check "a new app shows up without a restart" ($null -ne (Tile "Brand New"))
+[K]::AltSpace(); Start-Sleep 1
+
+@'
+{ "scan": false, "categories": [ { "name": "TEST", "apps": [
+  { "name": "Test Shortcut" }, { "name": "Internet Explorer", "find": "Windows PowerShell" }, { "name": "Not Installed" } ] } ],
+  "scripts": [ { "name": "Apply Custom", "target": "%DESKTOP%\\apply_cust*.ps1" } ] }
+'@ | Set-Content "$dir\apps.json"
+[K]::AltSpace(); Start-Sleep 4
+Check "Alt+Space shows it" ([K]::IsWindowVisible($h))
+
 Check "edited apps.json was loaded" ($null -ne (Tile "Not Installed"))
 Check "missing app says so" ((Tile "Not Installed").Current.HelpText -like "Not found*")
 Check "desktop shortcut found by name" ((Tile "Test Shortcut").Current.HelpText -eq "")
@@ -58,6 +73,7 @@ Check "script button runs the script" (Test-Path $proof)
 Start-Process $Exe; Start-Sleep 3
 Check "second start reuses the first" (@(Get-Process NoirLaunch).Count -eq 1 -and [K]::IsWindowVisible($h))
 $cpu = (Get-Process -Id $app.Id).TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $p = Get-Process -Id $app.Id
-Check "idle: $([int]($p.TotalProcessorTime.TotalMilliseconds - $cpu)) ms CPU in 5 s, $([int]($p.PrivateMemorySize64 / 1MB)) MB private" ($p.TotalProcessorTime.TotalMilliseconds - $cpu -lt 250)
+$idle = "idle: $([int]($p.TotalProcessorTime.TotalMilliseconds - $cpu)) ms CPU in 5 s, $([int]($p.PrivateMemorySize64 / 1MB)) MB private"; Write-Output "::notice title=launch::$idle"
+Check $idle ($p.TotalProcessorTime.TotalMilliseconds - $cpu -lt 250)
 Stop-Process -Id $app.Id; Stop-Process -Name charmap -ErrorAction Ignore
 if ($failed) { exit 1 }

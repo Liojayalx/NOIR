@@ -37,8 +37,7 @@ public partial class App : Application
         tray.MouseClick += (_, a) => { if (a.Button == Forms.MouseButtons.Left) drawer.Open(); };
         drawer.Problem += text => tray.ShowBalloonTip(6000, "NOIR // LAUNCH", text, Forms.ToolTipIcon.Warning);
 
-        drawer.Reload();
-        drawer.Open();
+        drawer.Open(); // Reads apps.json too, because it has not been read yet.
     }
 
     protected override void OnExit(ExitEventArgs e)

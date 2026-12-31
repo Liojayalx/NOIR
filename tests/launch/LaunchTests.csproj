@@ -6,9 +6,11 @@
     <RollForward>Major</RollForward>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../launch/Catalog.cs" />
+    <Compile Include="../../launch/Scan.cs" />
     <EmbeddedResource Include="../../launch/apps.json" LogicalName="apps.json" />
   </ItemGroup>
 </Project>

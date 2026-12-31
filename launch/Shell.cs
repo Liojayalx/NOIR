@@ -10,20 +10,6 @@ namespace NoirLaunch;
 /// <summary>Finding apps, reading their icons and starting them. Call the lookups from an STA thread.</summary>
 static class Shell
 {
-    /// <summary>Installed apps by display name, Store apps included, as shell: paths. Read once per reload.</summary>
-    public static Dictionary<string, string> InstalledApps()
-    {
-        var apps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
-            foreach (dynamic item in shell.NameSpace("shell:AppsFolder").Items())
-                apps.TryAdd((string)item.Name, "shell:AppsFolder\\" + (string)item.Path);
-        }
-        catch (Exception e) { Debug.WriteLine(e); } // No list only means fewer apps are found by name.
-        return apps;
-    }
-
     /// <summary>What to launch for an entry, or null if the app is not on this PC.</summary>
     public static string? Locate(AppEntry app, Lazy<Dictionary<string, string>> installed)
     {

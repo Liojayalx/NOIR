@@ -1,72 +1,110 @@
 {
-  // Edit and save; the drawer picks up changes the next time it opens.
+  // The drawer scans this PC for apps every time it opens and sorts them with the rules below.
+  // Edit and save; changes show the next time it opens.
   //
-  // target  .exe, .lnk, .ps1, a folder, a URL or a shell: name. %VARIABLES% work, plus %DESKTOP%.
-  //         A * matches any part of a name; the newest match wins.
-  //         Leave it out, or let it point nowhere, and the app is looked up by name among your
-  //         desktop shortcuts and installed apps.
-  // find    name to look up, when it differs from the tile's name
-  // args    command line arguments
-  // icon    .png, .jpg, .ico, .exe or .dll, or "glyph:E74D" for a Segoe MDL2 Assets symbol
-  // status  small text on favourites: "process" shows Running or Idle, "recyclebin" shows its contents,
-  //         anything else is shown as it is
-  // badge   a number, or "title" to read "(3)" from the start of the app's window title
-  // filter  which tab a category belongs to: Games, Tools or Dev
+  // Categories
+  //   match     words that put an app here, looked for in its name first and then in the folder it is in.
+  //             "@games" is anything Windows, Steam or Epic knows to be a game, "@windows" is what comes with
+  //             Windows, "*" is everything that fits nowhere else. The first category that matches wins.
+  //   mostUsed  also show this many of the apps you start most
+  //   quiet     leave the category out of the All tab until you search
+  //   filter    the tab it belongs to: Games, Tools or Dev
+  //   apps      tiles to add by hand, for example { "name": "My Tool", "target": "D:\\Tools\\tool.exe" }.
+  //             Use the name of a scanned app to pin it here or to change its icon.
+  //
+  // Tiles added by hand
+  //   target    .exe, .lnk, .ps1, a folder, a URL or a shell: name. %VARIABLES% work, plus %DESKTOP%.
+  //             A * matches any part of a name; the newest match wins. Without a target, the app is looked up by name.
+  //   find      name to look up, when it differs from the tile's name
+  //   args      command line arguments
+  //   icon      .png, .jpg, .ico, .exe or .dll, or "glyph:E74D" for a Segoe MDL2 Assets symbol
+  //   status    small text on favourites: "process" shows Running or Idle, "recyclebin" shows its contents,
+  //             anything else is shown as it is
+  //   badge     a number, or "title" to read "(3)" from the start of the app's window title
 
   "hotkey": "Alt+Space",
   "hideOnLaunch": true,
+
+  // false shows only the tiles added by hand.
+  "scan": true,
+
+  // Scanned apps with one of these words in their name are left out. Add any app you do not want to see.
+  "hide": [
+    "uninstall", "uninstaller", "setup", "readme", "read me", "help", "manual", "manuals", "documentation", "docs",
+    "website", "web site", "home page", "homepage", "release notes", "what's new", "changelog", "license", "faq", "faqs",
+    "check for updates", "reset preferences", "skinned", "redistributables"
+  ],
 
   "categories": [
     {
       "name": "FAVORITES & ESSENTIALS",
       "featured": true,
+      "mostUsed": 3,
       "apps": [
-        { "name": "Recycle Bin", "target": "shell:RecycleBinFolder", "icon": "glyph:E74D", "status": "recyclebin" },
-        { "name": "VS Code", "target": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe", "find": "Visual Studio Code", "status": "process" },
-        { "name": "Spotify", "target": "%APPDATA%\\Spotify\\Spotify.exe" },
-        { "name": "Discord", "target": "%LOCALAPPDATA%\\Discord\\app-*\\Discord.exe", "badge": "title" }
+        { "name": "Recycle Bin", "target": "shell:RecycleBinFolder", "icon": "glyph:E74D", "status": "recyclebin" }
       ]
     },
     {
       "name": "DEVELOPMENT & CREATIVE",
       "filter": "Dev",
-      "apps": [
-        { "name": "Visual Studio Code", "target": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe" },
-        { "name": "Antigravity IDE", "target": "%LOCALAPPDATA%\\Programs\\Antigravity\\Antigravity.exe", "find": "Antigravity" },
-        { "name": "Blender 5.3", "target": "%ProgramFiles%\\Blender Foundation\\Blender 5.3\\blender-launcher.exe" },
-        { "name": "OBS Studio", "target": "%ProgramFiles%\\obs-studio\\bin\\64bit\\obs64.exe" }
+      "match": [
+        "Visual Studio", "VS Code", "VSCodium", "Cursor", "Windsurf", "Antigravity", "Zed", "Sublime Text", "Notepad++", "JetBrains",
+        "IntelliJ", "PyCharm", "WebStorm", "Rider", "CLion", "GoLand", "PhpStorm", "DataGrip", "Android Studio", "Eclipse", "NetBeans",
+        "Arduino", "Git", "GitHub", "GitKraken", "Sourcetree", "Docker", "Postman", "Insomnia", "Python", "IDLE", "Anaconda",
+        "Jupyter", "Node.js", "PowerShell 7", "Terminal", "WSL", "Ubuntu", "Debian", "PuTTY", "WinSCP", "FileZilla", "DBeaver", "MySQL",
+        "pgAdmin", "MongoDB", "Unity", "Unreal Engine", "Godot", "GameMaker", "Blender", "Maya", "3ds Max", "Cinema 4D", "ZBrush",
+        "Substance", "SketchUp", "Fusion 360", "Autodesk", "AutoCAD", "FreeCAD", "Cura", "PrusaSlicer", "Bambu Studio", "Creative Cloud",
+        "Photoshop", "Illustrator", "Premiere", "After Effects", "Lightroom", "InDesign", "Audition", "Figma", "GIMP", "Krita",
+        "Inkscape", "Paint.NET", "Affinity", "Clip Studio Paint", "Aseprite", "Canva", "OBS", "Streamlabs", "DaVinci",
+        "Vegas", "CapCut", "Kdenlive", "Shotcut", "HandBrake", "Audacity", "FL Studio", "Ableton", "Reaper", "Cubase", "Studio One"
       ]
     },
     {
       "name": "GAMING & CLIENTS",
       "filter": "Games",
-      "apps": [
-        { "name": "Roblox Studio", "target": "%LOCALAPPDATA%\\Roblox\\Versions\\*\\RobloxStudioBeta.exe" },
-        { "name": "Roblox Player", "target": "%LOCALAPPDATA%\\Roblox\\Versions\\*\\RobloxPlayerBeta.exe" },
-        { "name": "Lunar Client", "target": "%LOCALAPPDATA%\\Programs\\lunarclient\\Lunar Client.exe" },
-        { "name": "SKlauncher" },
-        { "name": "Steam", "target": "%ProgramFiles(x86)%\\Steam\\steam.exe" },
-        { "name": "Epic Games", "target": "%ProgramFiles(x86)%\\Epic Games\\Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe" },
-        { "name": "MSI App Player 5", "find": "MSI App Player" },
-        { "name": "sparkle" }
+      "match": [
+        "@games", "Roblox", "Minecraft", "Lunar Client", "Badlion", "Feather Client", "SKlauncher", "TLauncher", "Prism Launcher",
+        "MultiMC", "CurseForge", "Modrinth", "sparkle", "Steam", "Epic Games", "GOG", "GOG Galaxy", "GOG Games", "Ubisoft",
+        "EA", "EA Games", "Origin", "Battle.net", "Blizzard", "Riot", "Riot Games", "Valorant", "League of Legends", "Rockstar Games",
+        "Xbox", "XboxGames", "itch", "Amazon Games", "Playnite", "Heroic", "Fortnite", "Genshin Impact", "HoYoPlay", "osu!", "FiveM",
+        "BlueStacks", "MSI App Player", "LDPlayer", "NoxPlayer", "MEmu", "RetroArch", "Dolphin", "PCSX2", "RPCS3", "Cemu", "PPSSPP",
+        "Solitaire", "steamapps", "Games"
+      ]
+    },
+    {
+      "name": "WEB, CHAT & MEDIA",
+      "filter": "Tools",
+      "match": [
+        "Chrome", "Chromium", "Firefox", "Microsoft Edge", "Brave", "Opera", "Vivaldi", "Tor Browser", "Arc", "Zen Browser", "Browser",
+        "Discord", "Telegram", "WhatsApp", "Signal", "Messenger", "Slack", "Microsoft Teams", "Zoom", "Skype", "TeamSpeak", "Viber",
+        "Thunderbird", "Spotify", "Apple Music", "iTunes", "Tidal", "Deezer", "YouTube", "Netflix", "Disney+", "Prime Video", "TikTok",
+        "Instagram", "Twitch", "VLC", "MPC-HC", "PotPlayer", "KMPlayer", "mpv", "foobar2000", "Winamp", "AIMP", "MusicBee", "Plex",
+        "Kodi", "Stremio", "qBittorrent"
+      ]
+    },
+    {
+      "name": "OFFICE & NOTES",
+      "filter": "Tools",
+      "match": [
+        "Word", "Excel", "PowerPoint", "Outlook", "OneNote", "Microsoft Office", "LibreOffice", "OpenOffice", "WPS Office",
+        "ONLYOFFICE", "Google Docs", "Google Sheets", "Google Slides", "Notion", "Obsidian", "Evernote", "Joplin", "Todoist", "Trello",
+        "Acrobat", "Foxit", "SumatraPDF", "PDF"
       ]
     },
     {
       "name": "AI & UTILITIES",
       "filter": "Tools",
-      "apps": [
-        { "name": "Claude", "target": "%LOCALAPPDATA%\\AnthropicClaude\\claude.exe" },
-        { "name": "ChatGPT" },
-        { "name": "VLC Media Player", "target": "%ProgramFiles%\\VideoLAN\\VLC\\vlc.exe" },
-        { "name": "WinRAR", "target": "%ProgramFiles%\\WinRAR\\WinRAR.exe" },
-        { "name": "Lively Wallpaper", "target": "%LOCALAPPDATA%\\Programs\\Lively Wallpaper\\Lively.exe" },
-        { "name": "Display Driver Uninstaller" },
-        { "name": "Oracle VirtualBox", "target": "%ProgramFiles%\\Oracle\\VirtualBox\\VirtualBox.exe" }
-      ]
+      "match": [ "Claude", "ChatGPT", "Copilot", "Gemini", "Perplexity", "Ollama", "LM Studio", "Wallpaper Engine", "Lively Wallpaper", "*" ]
+    },
+    {
+      "name": "WINDOWS",
+      "filter": "Tools",
+      "quiet": true,
+      "match": [ "@windows", "Internet Explorer", "Windows Media Player", "Windows NT", "Windows Kits" ]
     }
   ],
 
-  // Two .ps1 files on the desktop. A * that matches more than one script is refused rather than guessed.
+  // Shown only on a PC that has them. A * that matches more than one script is refused rather than guessed.
   "scripts": [
     { "name": "Apply Custom", "target": "%DESKTOP%\\apply_cust*.ps1", "icon": "glyph:E73E" },
     { "name": "Undo Custom", "target": "%DESKTOP%\\undo_cust*.ps1", "icon": "glyph:E7A7" }

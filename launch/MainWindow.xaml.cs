@@ -29,6 +29,8 @@ public sealed class Tile(AppEntry app) : INotifyPropertyChanged
     public string Badge { get; private set; } = "";
     public string? Tip { get; private set; }
     public bool Missing { get; private set; }
+    public bool Ambiguous { get; private set; }
+    public bool Resolved { get; private set; }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -44,7 +46,8 @@ public sealed class Tile(AppEntry app) : INotifyPropertyChanged
         {
             var found = Catalog.Find(Catalog.Expand(app.Target ?? ""));
             Path = found.Count == 1 ? found[0] : null; // Running the wrong script is worse than running none.
-            Tip = found.Count > 1 ? $"{found.Count} scripts match {app.Target}. Put the full name in apps.json." : Path ?? $"No file matches {app.Target}";
+            Ambiguous = found.Count > 1;
+            Tip = Ambiguous ? $"{found.Count} scripts match {app.Target}. Put the full name in apps.json." : Path ?? $"No file matches {app.Target}";
         }
         else
         {
@@ -55,11 +58,12 @@ public sealed class Tile(AppEntry app) : INotifyPropertyChanged
         if (Path != null && !script)
         {
             var (exe, icon, index) = Shell.Behind(Path);
-            Exe = exe;
+            Exe = app.Process ?? (File.Exists(exe) ? exe : null);
             if (Glyph == "") Icon = app.Icon is { Length: > 0 } custom ? Shell.Icon(Catalog.Expand(custom), 0) : null;
             if (Glyph == "") Icon ??= Shell.Icon(icon, index);
         }
         if (Glyph == "" && Icon == null) Glyph = DefaultGlyph;
+        Resolved = true;
         Refresh();
     }
 
@@ -71,7 +75,7 @@ public sealed class Tile(AppEntry app) : INotifyPropertyChanged
         Status = app.Status switch
         {
             "recyclebin" => Shell.RecycleBinStatus(),
-            "process" => Missing ? "" : running.Length > 0 ? "Running" : "Idle",
+            "process" => Exe == null ? "" : running.Length > 0 ? "Running" : "Idle",
             var text => text ?? "",
         };
         Badge = app.Badge?.ToString() switch
@@ -100,6 +104,8 @@ public partial class MainWindow : Window
     string? error;
     Hotkey? hotkey;
     string tab = "All";
+    int scans;
+    bool scanning;
     bool open;
     DateTime closedAt;
     IntPtr previous;
@@ -119,14 +125,19 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (!File.Exists(ConfigPath))
-            {
-                using var starter = typeof(MainWindow).Assembly.GetManifestResourceStream("apps.json")!;
-                using var file = File.Create(ConfigPath);
-                starter.CopyTo(file);
-            }
+            if (!File.Exists(ConfigPath)) WriteStarter();
             loaded = File.GetLastWriteTimeUtc(ConfigPath);
-            catalog = Catalog.Parse(File.ReadAllText(ConfigPath));
+            var read = Catalog.Parse(File.ReadAllText(ConfigPath));
+            if (read.Scan == null)
+            {
+                var kept = $"apps.old-{DateTime.Now:yyyyMMdd-HHmmss}.json";
+                File.Move(ConfigPath, System.IO.Path.Combine(AppContext.BaseDirectory, kept));
+                WriteStarter();
+                loaded = File.GetLastWriteTimeUtc(ConfigPath);
+                read = Catalog.Parse(File.ReadAllText(ConfigPath));
+                Problem?.Invoke($"apps.json now holds sorting rules instead of a fixed list. Your previous file is kept as {kept}.");
+            }
+            catalog = read;
             error = null;
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
@@ -137,9 +148,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        all = catalog.Categories.Select(c => (c, c.Apps.Select(a => new Tile(a)).ToList())).ToList();
         scripts = catalog.Scripts.Select(a => new Tile(a)).ToList();
-        Scripts.ItemsSource = scripts;
         HotkeyBadge.Text = catalog.Hotkey.Replace("+", " + ");
         Show(tab);
 
@@ -148,12 +157,40 @@ public partial class MainWindow : Window
         if (!hotkey.Registered)
             Problem?.Invoke($"{catalog.Hotkey} is not available, probably because another app uses it. Change \"hotkey\" in apps.json.");
 
-        var (tiles, commands) = (all.SelectMany(x => x.Tiles).ToList(), scripts);
+        Scan(known: []);
+    }
+
+    static void WriteStarter()
+    {
+        using var starter = typeof(MainWindow).Assembly.GetManifestResourceStream("apps.json")!;
+        using var file = File.Create(ConfigPath);
+        starter.CopyTo(file);
+    }
+
+    /// <summary>Looks for apps in the background and shows what changed. Tiles that are already known keep their icon.</summary>
+    void Scan(List<Tile> known)
+    {
+        var (id, config, commands) = (++scans, catalog, scripts);
+        scanning = true;
         var worker = new Thread(() =>
         {
-            var installed = new Lazy<Dictionary<string, string>>(Shell.InstalledApps);
-            foreach (var t in commands) t.Resolve(installed, script: true);
-            foreach (var t in tiles) t.Resolve(installed, script: false);
+            foreach (var t in commands) t.Resolve(new([]), script: true);
+            var menu = NoirLaunch.Scan.StartMenu();
+            var installed = new Lazy<Dictionary<string, string>>(() =>
+                menu.GroupBy(f => f.App.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().App.Target!, StringComparer.OrdinalIgnoreCase));
+            var old = known.GroupBy(t => t.App).ToDictionary(g => g.Key, g => g.First());
+            var next = config.Organize(config.Scan == true ? NoirLaunch.Scan.Everything(menu) : [])
+                .Select(x => (x.Category, Tiles: x.Apps.Select(a => old.GetValueOrDefault(a) ?? new Tile(a)).ToList())).ToList();
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (id != scans) return; // A newer scan is on its way.
+                scanning = false;
+                bool same = all.SelectMany(x => x.Tiles).SequenceEqual(next.SelectMany(x => x.Tiles)) && ShownScripts().SequenceEqual(Scripts.Items.OfType<Tile>());
+                all = next;
+                if (!same) Show(tab); // Rebuilding for nothing would lose the scroll position.
+            });
+            foreach (var t in next.SelectMany(x => x.Tiles))
+                if (t.Resolved) t.Refresh(); else t.Resolve(installed, script: false);
         })
         { IsBackground = true };
         worker.SetApartmentState(ApartmentState.STA); // The Windows shell objects need it.
@@ -170,13 +207,18 @@ public partial class MainWindow : Window
             .Select(x => new Section(x.Category.Name, x.Category.Featured, x.Tiles.Where(t => Catalog.Matches(x.Category, t.Name, tab, text)).ToList()))
             .Where(s => s.Tiles.Count > 0).ToList();
         Sections.ItemsSource = sections;
-        bool anyScript = tab == "All" && scripts.Any(s => Catalog.Matches(new(), s.Name, "All", text));
+        Scripts.ItemsSource = ShownScripts();
+        bool anyScript = tab == "All" && ShownScripts().Any(s => Catalog.Matches(new(), s.Name, "All", text));
         ScriptArea.Visibility = anyScript ? Visibility.Visible : Visibility.Collapsed;
 
-        int total = all.Sum(x => x.Tiles.Count), shown = sections.Sum(s => s.Tiles.Count);
-        Subtitle.Text = error ?? (shown == total ? $"{total} Apps • Active" : $"{shown} of {total} Apps");
+        int shown = sections.SelectMany(s => s.Tiles).DistinctBy(t => t.Name).Count(); // Favourites are listed twice.
+        Subtitle.Text = error ?? (all.Count == 0 ? "Looking for your apps..."
+            : $"{shown} {(shown == 1 ? "App" : "Apps")} • {(text.Trim() != "" ? "Search" : tab == "All" ? "Active" : tab)}");
         Subtitle.Foreground = error == null ? (Brush)FindResource("Muted") : Brushes.LightCoral;
     }
+
+    /// <summary>Scripts that are not on this PC stay out of the way, unless there is something to explain.</summary>
+    List<Tile> ShownScripts() => scripts.Where(s => s.Resolved && (!s.Missing || s.Ambiguous)).ToList();
 
     void Search_TextChanged(object sender, TextChangedEventArgs e) => Show(tab);
 
@@ -237,11 +279,7 @@ public partial class MainWindow : Window
         if (open || DateTime.UtcNow - closedAt < TimeSpan.FromMilliseconds(250)) return;
         open = true;
         if (File.GetLastWriteTimeUtc(ConfigPath) != loaded) Reload();
-        else
-        {
-            var tiles = all.SelectMany(x => x.Tiles).ToList();
-            Task.Run(() => tiles.ForEach(t => t.Refresh()));
-        }
+        else if (!scanning) Scan(known: all.SelectMany(x => x.Tiles).ToList());
 
         var area = SystemParameters.WorkArea;
         (Left, Top, Height) = (area.Left, area.Top, area.Height);
