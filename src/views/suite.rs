@@ -1,7 +1,7 @@
 //! NOIR Suite: every setting, and the way back to plain Windows.
 use crate::{
     apps,
-    config::{Config, FONTS, THEMES, update},
+    config::{FONTS, Flag, THEMES, update},
     gfx::*,
     shell::{self, Cmd},
 };
@@ -17,8 +17,7 @@ const THEME: usize = 200;
 const DOTS: usize = 12;
 const DOT: f32 = 22.;
 
-type Field = fn(&mut Config) -> &mut bool;
-const TOGGLES: [(char, &str, Field); 7] = [
+const TOGGLES: [(char, &str, Flag); 7] = [
     ('\u{e7b3}', "Acrylic Glass Blur", |c| &mut c.blur),
     ('\u{e739}', "Thin Window Borders", |c| &mut c.borders),
     ('\u{e790}', "Dark App Windows", |c| &mut c.theming),

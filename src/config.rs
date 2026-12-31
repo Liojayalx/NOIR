@@ -18,7 +18,7 @@ pub static THEMES: LazyLock<Vec<(&str, u32, u32)>> = LazyLock::new(|| {
 });
 pub const FONTS: [&str; 5] = ["Segoe UI", "Bahnschrift", "Calibri", "Trebuchet MS", "Consolas"];
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Config {
     pub font: String,
     pub theme: usize,
@@ -30,25 +30,41 @@ pub struct Config {
     pub theming: bool,
     /// Notifications pop up in NOIR's style.
     pub notes: bool,
+    /// What the bar shows of it: what is playing, processor and memory, seconds.
+    pub playing: bool,
+    pub load: bool,
+    pub seconds: bool,
     /// `None` until the user changes the dock; then a `|`-separated list of launch keys.
     pub pins: Option<Vec<String>>,
 }
 
+pub type Flag = fn(&mut Config) -> &mut bool;
+/// What is on or off, by its name in the registry, and how it starts.
+const FLAGS: [(&str, bool, Flag); 9] = [
+    ("Blur", true, |c| &mut c.blur),
+    ("Borders", true, |c| &mut c.borders),
+    ("Bar", true, |c| &mut c.bar),
+    ("Dock", true, |c| &mut c.dock),
+    ("Theming", true, |c| &mut c.theming),
+    ("Notes", true, |c| &mut c.notes),
+    ("Playing", true, |c| &mut c.playing),
+    ("Load", true, |c| &mut c.load),
+    ("Seconds", false, |c| &mut c.seconds),
+];
+
 static CFG: LazyLock<RwLock<Config>> = LazyLock::new(|| RwLock::new(load()));
 
 fn load() -> Config {
-    let on = |n| get_dword(KEY, n) != Some(0);
-    Config {
+    let mut c = Config {
         font: get_str(KEY, "Font").unwrap_or_else(|| FONTS[0].into()),
         theme: (get_dword(KEY, "Theme").unwrap_or(0) as usize).min(THEMES.len() - 1),
-        blur: on("Blur"),
-        borders: on("Borders"),
-        bar: on("Bar"),
-        dock: on("Dock"),
-        theming: on("Theming"),
-        notes: on("Notes"),
         pins: get_str(KEY, "Pins").map(|s| s.split('|').filter(|p| !p.is_empty()).map(String::from).collect()),
+        ..Default::default()
+    };
+    for (name, start, flag) in FLAGS {
+        *flag(&mut c) = get_dword(KEY, name).map_or(start, |v| v != 0);
     }
+    c
 }
 
 pub fn cfg() -> Config {
@@ -64,9 +80,8 @@ pub fn update(f: impl FnOnce(&mut Config)) {
     f(&mut c);
     set_str(KEY, "Font", &c.font);
     set_dword(KEY, "Theme", Some(c.theme as u32));
-    let flags = [("Blur", c.blur), ("Borders", c.borders), ("Bar", c.bar), ("Dock", c.dock), ("Theming", c.theming)];
-    for (n, v) in flags.into_iter().chain([("Notes", c.notes)]) {
-        set_dword(KEY, n, Some(v as u32));
+    for (name, _, flag) in FLAGS {
+        set_dword(KEY, name, Some(*flag(&mut c) as u32));
     }
     if let Some(p) = &c.pins {
         set_str(KEY, "Pins", &p.join("|"));

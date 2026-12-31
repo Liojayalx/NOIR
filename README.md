@@ -5,12 +5,13 @@ A new look for the whole of Windows 10, in one program: the desktop, the app dra
 | Windows 10 | NOIR |
 | --- | --- |
 | Taskbar | Top status bar and floating dock |
-| Start menu, search | App drawer: tap **Win** and type to find apps, settings, files and commands, or do a sum |
+| Start menu, search | App drawer: tap **Win** and type to find apps, settings, files and commands, or ask for a sum, another unit or the time elsewhere |
 | Settings | NOIR Settings: **Win+I**, with a page for every setting |
 | File Explorer | NOIR Files: tabs, search, details pane |
 | Alt+Tab, Task View | NOIR's own, with live pictures of the windows |
 | Notifications, quick settings | Pop-ups, list and switches in NOIR's style |
-| Calendar, volume mixer, clipboard history, snap layouts | NOIR's own |
+| Calendar, volume mixer, clipboard history, emoji panel, snap layouts | NOIR's own |
+| Themes | 24, each with its own colors and wallpaper |
 | Light title bars | Dark, in every app that uses the standard ones |
 | Desktop icons | Hidden (they are in NOIR Files → Desktop) |
 
@@ -22,7 +23,8 @@ its clickable area is emptied, so there is nothing left to hover.
 **Bar.** Desktops 1, 2, 3 (click or scroll) · what is playing, with pause · clock, with a calendar behind it · tray icons, and a
 button for those that do not fit · notifications · CPU and RAM · keyboard layout, if you use more than one · network, volume
 and battery. Click the volume for a slider, one for every app that plays, and the choice of speaker. A right click on the bar has
-the desktop, Task Manager and Run.
+the desktop, Task Manager and Run. Settings → Personalization → NOIR has switches for seconds in the clock, for CPU and RAM, and for
+what is playing.
 
 **Dock.** Rest the mouse on an app for live pictures of its windows. Progress, badges and "look here" show as on the
 taskbar. Drag an app to move it or to pin a running one. A right click has the files opened lately, run as administrator, file
@@ -32,10 +34,18 @@ location, pin and close, and empties the Recycle Bin.
 it, and passes your click on. For the list behind the bell, Windows has to allow apps to read notifications; if it does not, the
 panel has a button for that. To have Windows' own pop-ups back, turn off **Notifications in NOIR style** in the gear's panel.
 
+**Emoji and signs.** **Win+.** opens about 1,650 emoji, 680 signs (money, maths, Greek letters, arrows, ...) and 110 text faces such as
+`¯\_(ツ)_/¯`. Type to search, use the arrow keys or the mouse, and what you choose is typed into the window in use. With Shift held you
+can choose several. The hand at the top changes the skin tone. Emoji that your version of Windows has no picture of are left out.
+
+**Themes.** A dot for each in the gear's panel changes the color of everything in NOIR at once. *Quick themes* under Settings →
+Personalization also change the wallpaper, Windows' accent color and dark mode. The wallpapers come in six styles, drawn for your screen
+in the colors of the theme.
+
 **Windows and keys.** See [Shortcuts](#shortcuts).
 
-NOIR sends nothing anywhere and keeps no history. The clipboard list is the one Windows keeps, and only if you turn it on. Names,
-tips and buttons are there for screen readers too.
+NOIR sends nothing anywhere, unless you choose *Search the web* yourself. It keeps no history except the emoji you used last. The
+clipboard list is the one Windows keeps, and only if you turn it on. Names, tips and buttons are there for screen readers too.
 
 ## Install
 
@@ -69,6 +79,7 @@ To remove NOIR, exit it, then delete `NOIR.exe`, `apps.json` and the folder `%Lo
 | Win+E | NOIR Files |
 | Win+A, Win+N | Notifications and switches |
 | Win+V | Clipboard history |
+| Win+. | Emoji, signs and text faces (Win+; still opens Windows' own panel, which has GIFs) |
 | Win+Tab | All windows and desktops |
 | Alt+Tab, Alt+Shift+Tab | Switch windows |
 | Win+Z | Places for the window in use: halves, thirds, quarters |
@@ -81,8 +92,8 @@ the volume to change it.
 
 ## Still drawn by Windows
 
-Right-click menus, the emoji panel (Win+.), notifications with a field to type an answer into, dragging a window to another
-desktop (**Move windows** in Win+Tab opens Windows' own view for that), the lock screen, and the insides of other apps.
+Right-click menus, notifications with a field to type an answer into, dragging a window to another desktop (**Move windows** in Win+Tab
+opens Windows' own view for that), the lock screen, and the insides of other apps.
 
 Explorer keeps running underneath because Store apps and notifications depend on it, so the old taskbar can show for a moment at
 sign-in. While an app running as administrator has focus, Windows does not let NOIR see the keyboard, so the Win key opens the
@@ -109,7 +120,10 @@ The first line makes the desktop, the second packs it into `out\NOIR.exe`. For t
 | --- | --- |
 | `src/` | The desktop, in Rust: bar, dock, files, window switcher |
 | `app/` | The program itself, in C#: starting everything, the drawer and the settings |
+| `themes.txt` | The themes, for both of them |
 | `tests/` | Tests; the `.ps1` files drive the real program on Windows |
+
+The emoji's names and the places in the world clock come from Unicode and GeoNames: see [THIRD-PARTY.md](THIRD-PARTY.md).
 
 The `.ps1` tests take over the desktop, so run them in Windows Sandbox (Windows Pro): put `NOIR.exe` next to `tests` and open
 `tests\sandbox.cmd`. It runs all of them in a clean copy of Windows and leaves NOIR open there to try by hand.

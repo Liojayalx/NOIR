@@ -67,6 +67,7 @@ jobs:
           - tests\features.ps1 band
           - tests\features.ps1 keys
           - tests\features.ps1 clip
+          - tests\features.ps1 emoji
           - tests\features.ps1 drawer
     steps:
       - uses: actions/checkout@v6
@@ -99,6 +100,7 @@ jobs:
           - tests\features.ps1 band
           - tests\features.ps1 keys
           - tests\features.ps1 clip
+          - tests\features.ps1 emoji
           - tests\features.ps1 drawer
     steps:
       - uses: actions/checkout@v6

@@ -86,7 +86,7 @@ impl View for Bar {
         }
 
         let left = 22. + shown as f32 * 27.;
-        if let Some(t) = media::now().filter(|_| clock.0 - left > 140.) {
+        if let Some(t) = media::now().filter(|_| ui.cfg.playing && clock.0 - left > 140.) {
             let both = if t.artist.is_empty() { t.title } else { format!("{}  •  {}", t.title, t.artist) };
             let tw = (ui.measure(&both, 11., 400) + 14.).min(clock.0 - left - 40.).min(320.);
             ui.icon_button((left, 3., 24., h - 6.), PLAY, if t.playing { '\u{e769}' } else { '\u{e768}' }, 10., true);
@@ -117,8 +117,9 @@ impl View for Bar {
         if !s.layout.is_empty() {
             item(LAYOUT, '\u{e765}', s.layout, "Keyboard layout. Click for the next one".into(), true);
         }
-        let load = format!("CPU {}%  •  RAM {}%", s.cpu, s.ram);
-        item(LOAD, '\u{e950}', load, "Task Manager".into(), false);
+        if ui.cfg.load {
+            item(LOAD, '\u{e950}', format!("CPU {}%  •  RAM {}%", s.cpu, s.ram), "Task Manager".into(), false);
+        }
         let count = notes::count().filter(|&n| n > 0);
         let mut tip = count.map_or("Notifications".into(), |n| format!("{n} notification{}", if n == 1 { "" } else { "s" }));
         let held = super::notes::held_back();

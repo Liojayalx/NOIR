@@ -86,7 +86,9 @@ pub fn watch() {
             if changed || overlay {
                 post(Cmd::Stats, overlay as isize);
             }
-            order = rx.recv_timeout(Duration::from_secs(1)).ok();
+            // On the full second, so that the clock is right. Not right after an order, as the load takes time to measure.
+            let wait = 1010 - unsafe { GetLocalTime() }.wMilliseconds as u64;
+            order = rx.recv_timeout(Duration::from_millis(if wait < 300 { wait + 1000 } else { wait })).ok();
             // A slider sends more than the device can take: only where it is now counts.
             while let Some(Order::Level(_) | Order::Voice(_, Some(_))) = &order {
                 match rx.try_recv() {
@@ -153,7 +155,8 @@ fn refresh() -> bool {
 
 fn clock() -> String {
     let now = unsafe { GetLocalTime() };
-    format!("{}, {}", date(&now, w!("ddd d MMM")), time(&now))
+    let seconds = if crate::config::cfg().seconds { Default::default() } else { TIME_NOSECONDS };
+    format!("{}, {}", date(&now, w!("ddd d MMM")), time_of(&now, seconds))
 }
 
 /// A day in the user's language. A null format is their long one.
@@ -165,8 +168,12 @@ pub fn date(t: &SYSTEMTIME, format: PCWSTR) -> String {
 }
 
 pub fn time(t: &SYSTEMTIME) -> String {
+    time_of(t, TIME_NOSECONDS)
+}
+
+fn time_of(t: &SYSTEMTIME, how: TIME_FORMAT_FLAGS) -> String {
     let mut b = [0u16; 64];
-    let n = unsafe { GetTimeFormatEx(None, TIME_NOSECONDS, Some(t), None, Some(&mut b)) };
+    let n = unsafe { GetTimeFormatEx(None, how, Some(t), None, Some(&mut b)) };
     String::from_utf16_lossy(&b[..(n - 1).max(0) as usize])
 }
 

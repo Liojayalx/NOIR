@@ -151,6 +151,7 @@ if ($env:CI -and $Part -in "tray", "media") { Write-Output "screen: $([F]::Wides
 function Service($name) { try { if ((Get-Service $name).Status -ne "Running") { Set-Service $name -StartupType Manual; Start-Service $name } } catch { Write-Output "$name`: $_" | Out-Host }; (Get-Service $name -ErrorAction Ignore).Status -eq "Running" }
 if ($Part -eq "media") { [void](Service Audiosrv) }
 if ($Part -in "dock", "menu", "band") { Pins "noir:launcher", "noir:files", "$env:windir\System32\notepad.exe", "$env:windir\System32\charmap.exe", "noir:suite", "shell:RecycleBinFolder" }
+if ($Part -eq "layout") { [void](New-Item HKCU:\Software\NOIR -Force); Set-ItemProperty HKCU:\Software\NOIR Seconds 1; Set-ItemProperty HKCU:\Software\NOIR Load 0 }
 if ($Part -eq "notes") { $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener"; [void](New-Item $k -Force); Set-ItemProperty $k Value Allow }
 if ($Part -eq "clip") { [void](New-Item HKCU:\Software\Microsoft\Clipboard -Force); Set-ItemProperty HKCU:\Software\Microsoft\Clipboard EnableClipboardHistory 0 }
 function Desktop { @(Get-CimInstance Win32_Process -Filter "Name='noir-shell.exe'" | Where-Object { $_.CommandLine -notmatch " (guard|files)" } | ForEach-Object ProcessId) -join "," }
@@ -363,6 +364,7 @@ if ($Part -eq "layout") {
   Set-WinUserLanguageList en-US, de-DE -Force; $pad = Notepad "typing"; [F]::Front($pad.MainWindowHandle)
   $seen = Until 8 { Thing "NOIR Bar" "ENG" }; Check "the bar shows the keyboard layout: $((Thing 'NOIR Bar' 'Keyboard layout*').Name)" $seen
   Check "nothing in the bar overlaps with that: $(Overlaps 'NOIR Bar')" (-not (Overlaps "NOIR Bar"))
+  $clocks = 1..24 | ForEach-Object { (Things "NOIR Bar" | Where-Object Name -match "\d:\d\d:\d\d").Name; Start-Sleep -Milliseconds 200 } | Select-Object -Unique; Check "the clock has seconds and no CPU next to it, if set so: $($clocks -join ' | ')" (@($clocks).Count -ge 4 -and -not (Thing "NOIR Bar" "*CPU*"))
   [void](Press "NOIR Bar" "ENG"); Check "a click on it takes the next one" (Until 6 { Thing "NOIR Bar" "DEU" }); [void](Press "NOIR Bar" "DEU"); Check "and the first again" (Until 6 { Thing "NOIR Bar" "ENG" })
 }
 if ($Part -eq "sound") {

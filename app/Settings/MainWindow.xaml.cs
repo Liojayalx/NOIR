@@ -43,7 +43,7 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
         Live.Window = new WindowInteropHelper(this).Handle;
-        Look.Scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        Wallpapers.Scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
     }
 
     // ---- Pages --------------------------------------------------------------------------------------------------------

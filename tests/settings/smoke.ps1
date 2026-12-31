@@ -62,7 +62,7 @@ foreach ($page in "System","Devices","Mobile devices","Network & Internet","Pers
   if ($page -eq "Personalization") {
     Press (Named "Blood Moon"); Start-Sleep 5
     $sb = New-Object Text.StringBuilder 520; [void][N]::SystemParametersInfoW(0x73, 520, $sb, 0)
-    Check "quick theme sets the wallpaper" ($sb.ToString() -like "*Blood Moon.png")
+    Check "quick theme sets the wallpaper" ($sb.ToString() -like "*Blood Moon Halo.png")
     [void][Windows.UI.ViewManagement.UISettings, Windows.UI.ViewManagement, ContentType = WindowsRuntime]
     $c = (New-Object Windows.UI.ViewManagement.UISettings).GetColorValue([Windows.UI.ViewManagement.UIColorType]::Accent)
     Check "quick theme sets the accent Windows reports: $($c.R) $($c.G) $($c.B)" ($c.R -eq 0xE5 -and $c.G -eq 0x64 -and $c.B -eq 0x6E)

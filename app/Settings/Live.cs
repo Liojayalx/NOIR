@@ -139,7 +139,7 @@ public sealed class Live : INotifyPropertyChanged
                 break;
             case "personalization":
                 LoadLook();
-                if (Themes.Count == 0) Themes = Theme.All.Select(t => new QuickTheme(t.Name, t.Accent, Look.Paint(t, 240, 135))).ToList();
+                if (Themes.Count == 0) Themes = Theme.All.Select(t => new QuickTheme(t.Name, t.Accent, Wallpapers.Paint(t, 240, 135))).ToList();
                 break;
         }
         Changed();
@@ -255,23 +255,15 @@ public sealed class Live : INotifyPropertyChanged
 
     public static void SetAccent(Color c) => Do(() => Win.SetAccent(c.R, c.G, c.B));
 
-    public static void Apply(string theme)
+    public static void Apply(string theme) => Do(() =>
     {
-        var (w, h) = ((int)(SystemParameters.PrimaryScreenWidth * Look.Scale), (int)(SystemParameters.PrimaryScreenHeight * Look.Scale));
-        Do(() =>
-        {
-            var quick = Theme.All.Single(t => t.Name == theme);
-            var folder = Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoirSettings")).FullName;
-            var file = Path.Combine(folder, theme + ".png");
-            var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(Look.Paint(quick, w, h)) } };
-            using (var stream = File.Create(file)) png.Save(stream);
-            Win.SetWallpaper(file);
-            Win.SetPersonalize("AppsUseLightTheme", false);
-            Win.SetPersonalize("SystemUsesLightTheme", false);
-            Win.SetAccent(quick.Accent.R, quick.Accent.G, quick.Accent.B);
-            Pages.SetTheme(Theme.All.IndexOf(quick));
-        });
-    }
+        var quick = Theme.All.Single(t => t.Name == theme);
+        Wallpapers.Use(quick);
+        Win.SetPersonalize("AppsUseLightTheme", false);
+        Win.SetPersonalize("SystemUsesLightTheme", false);
+        Win.SetAccent(quick.Accent.R, quick.Accent.G, quick.Accent.B);
+        Pages.SetTheme(Theme.All.IndexOf(quick));
+    });
 
     internal static void Uninstall(Win.InstalledApp app)
     {
@@ -283,9 +275,25 @@ public sealed class Live : INotifyPropertyChanged
 }
 
 /// <summary>The themes' wallpapers, drawn here at the size of the screen they are for.</summary>
-static class Look
+static class Wallpapers
 {
     public static double Scale = 1;
+    public static readonly string[] Styles = ["Halo", "Silk", "Stars", "Aurora", "Peaks", "Grid"];
+    static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoirSettings");
+
+    /// <summary>Draws the theme's wallpaper and puts it on the desktop.</summary>
+    public static void Use(Theme t)
+    {
+        var file = Path.Combine(Directory.CreateDirectory(Folder).FullName, $"{t.Name} {t.Style}.png");
+        var picture = Paint(t, (int)(SystemParameters.PrimaryScreenWidth * Scale), (int)(SystemParameters.PrimaryScreenHeight * Scale));
+        var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
+        using (var stream = File.Create(file)) png.Save(stream);
+        Win.SetWallpaper(file);
+    }
+
+    /// <summary>The style of a wallpaper from here, or null for any other.</summary>
+    public static string? StyleOf(string? file) =>
+        file != null && Path.GetDirectoryName(file) is { } folder && folder.Equals(Folder, StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(file).Split(' ')[^1] : null;
 
     public static BitmapSource Paint(Theme t, int width, int height)
     {

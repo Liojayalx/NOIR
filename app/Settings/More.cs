@@ -509,12 +509,16 @@ static partial class Pages
         [
             new("\uE771", "Theme", "Quick themes, under Personalization, change the wallpaper and Windows' accent color too", Control: new Choice(
                 () => ([.. Theme.All.Select(t => t.Name)], Win.Number(Noir, "Theme", 0) ?? 0), SetTheme)),
+            new("\uE91B", "Wallpaper", "Drawn in the colors of the theme", Control: new Choice(() => ([.. Wallpapers.Styles], Array.IndexOf(Wallpapers.Styles, Wallpapers.StyleOf(Win.Wallpaper()))), i => Wallpapers.Use(Theme.Now with { Style = Wallpapers.Styles[i] }))),
             new("\uE8D2", "Font", "", Control: new Choice(
                 () => ([.. NoirFonts.Value], Array.IndexOf(NoirFonts.Value, Win.Text(Noir, "Font", NoirFonts.Value[0]))), i => { Win.SetText(Noir, "Font", NoirFonts.Value[i]); NoirChanged(); })),
             new("\uE7B3", "Glass blur", "See-through panels", Control: Flag(Noir, "Blur", 1, 0, true, NoirChanged)),
             new("\uE739", "Thin borders", "A fine line around panels", Control: Flag(Noir, "Borders", 1, 0, true, NoirChanged)),
             new("\uE790", "Dark app windows", "Dark title bars in other programs, for as long as NOIR runs", Control: Flag(Noir, "Theming", 1, 0, true, NoirChanged)),
             new("\uE76F", "Top bar", "Clock, tray icons, and status", Control: Flag(Noir, "Bar", 1, 0, true, NoirChanged)),
+            new("\uE916", "Seconds in the clock", "", Control: Flag(Noir, "Seconds", 1, 0, false, NoirChanged)),
+            new("\uE950", "CPU and RAM in the bar", "", Control: Flag(Noir, "Load", 1, 0, true, NoirChanged)),
+            new("\uE768", "Now playing in the bar", "Pause and the name of what plays, if there is room", Control: Flag(Noir, "Playing", 1, 0, true, NoirChanged)),
             new("\uE90E", "Dock", "Your apps at the bottom", Control: Flag(Noir, "Dock", 1, 0, true, NoirChanged)),
             new("\uEA8F", "Notifications in NOIR style", "Below the top bar, in place of Windows' own", Control: Flag(Noir, "Notes", 1, 0, true, NoirChanged)),
             new("\uE7E8", "Start with Windows", "NOIR starts when you sign in", Control: new Toggle(() => Win.Text(NoirRun, "NOIR") == NoirStart, on =>

@@ -117,7 +117,7 @@ Changsha	China	Asia/Shanghai
 Quezon City	Philippines	Asia/Manila
 Jaipur	India	Asia/Kolkata
 Guiyang	China	Asia/Shanghai
-Ürümqi	China	Asia/Urumqi
+Ürümqi	China	Asia/Shanghai
 Surabaya	Indonesia	Asia/Jakarta
 Incheon	South Korea	Asia/Seoul
 Lanzhou	China	Asia/Shanghai
@@ -996,7 +996,7 @@ Herāt	Afghanistan	Asia/Kabul
 Gujrat	Pakistan	Asia/Karachi
 Tomsk	Russia	Asia/Tomsk
 Umraniye	Turkey	Europe/Istanbul
-Shihezi	China	Asia/Urumqi
+Shihezi	China	Asia/Shanghai
 South Boston	United States	America/New_York
 Nakuru	Kenya	Africa/Nairobi
 Hamilton	Canada	America/Toronto
@@ -1042,7 +1042,7 @@ Cabinda	Angola	Africa/Luanda
 Ajegunle	Nigeria	Africa/Lagos
 Pristina*	Kosovo	Europe/Belgrade
 Jiamusi	China	Asia/Shanghai
-Korla	China	Asia/Urumqi
+Korla	China	Asia/Shanghai
 Kolhāpur	India	Asia/Kolkata
 Porto Velho	Brazil	America/Porto_Velho
 San Miguel de Tucumán	Argentina	America/Argentina/Tucuman
@@ -1077,7 +1077,7 @@ Nilüfer	Turkey	Europe/Istanbul
 Leeds	United Kingdom	Europe/London
 Poznań	Poland	Europe/Warsaw
 Guli	China	Asia/Shanghai
-Aqsu	China	Asia/Urumqi
+Aqsu	China	Asia/Shanghai
 Ebute Ikorodu	Nigeria	Africa/Lagos
 Tanggu	China	Asia/Shanghai
 Pasir Gudang	Malaysia	Asia/Kuala_Lumpur
@@ -1154,7 +1154,7 @@ Newcastle	Australia	Australia/Sydney
 Tuen Mun	Hong Kong	Asia/Hong_Kong
 Zhangye	China	Asia/Shanghai
 Kirov	Russia	Europe/Kirov
-Kashgar	China	Asia/Urumqi
+Kashgar	China	Asia/Shanghai
 Mukim Pulai	Malaysia	Asia/Kuala_Lumpur
 Najrān	Saudi Arabia	Asia/Riyadh
 Karol Bāgh	India	Asia/Kolkata
@@ -1446,7 +1446,7 @@ Yokosuka	Japan	Asia/Tokyo
 Kom Ombo	Egypt	Africa/Cairo
 Saltivka	Ukraine	Europe/Kiev
 Nagasaki	Japan	Asia/Tokyo
-Gujangbagh	China	Asia/Urumqi
+Gujangbagh	China	Asia/Shanghai
 Tonalá	Mexico	America/Mexico_City
 Panama City*	Panama	America/Panama
 Piracicaba	Brazil	America/Sao_Paulo
@@ -1624,7 +1624,7 @@ Nanqiao	China	Asia/Shanghai
 Mingora	Pakistan	Asia/Karachi
 Wuppertal	Germany	Europe/Berlin
 Ulan-Ude	Russia	Asia/Irkutsk
-Huocheng	China	Asia/Urumqi
+Huocheng	China	Asia/Shanghai
 Ijebu Ode	Nigeria	Africa/Lagos
 Maseru*	Lesotho	Africa/Maseru
 Bhilwara	India	Asia/Kolkata
@@ -2073,7 +2073,7 @@ Haifa	Israel	Asia/Jerusalem
 Århus	Denmark	Europe/Copenhagen
 Viamão	Brazil	America/Sao_Paulo
 Dengzhou	China	Asia/Shanghai
-Artux	China	Asia/Urumqi
+Artux	China	Asia/Shanghai
 Chuncheon	South Korea	Asia/Seoul
 Alto Barinas	Venezuela	America/Caracas
 Mbour	Senegal	Africa/Dakar
@@ -2089,7 +2089,7 @@ Cainta	Philippines	Asia/Manila
 Satna	India	Asia/Kolkata
 Geelong	Australia	Australia/Melbourne
 Chernihiv	Ukraine	Europe/Kiev
-Xinyuan	China	Asia/Urumqi
+Xinyuan	China	Asia/Shanghai
 Ba Vì	Vietnam	Asia/Bangkok
 Valparaíso	Chile	America/Santiago
 Ica	Peru	America/Lima
@@ -2155,7 +2155,7 @@ Isfara	Tajikistan	Asia/Dushanbe
 Luena	Angola	Africa/Luanda
 Taboão da Serra	Brazil	America/Sao_Paulo
 Istaravshan	Tajikistan	Asia/Dushanbe
-Turpan	China	Asia/Urumqi
+Turpan	China	Asia/Shanghai
 Rourkela	India	Asia/Kolkata
 Yao	Japan	Asia/Tokyo
 Banī Suwayf	Egypt	Africa/Cairo
@@ -2189,7 +2189,7 @@ Malolos	Philippines	Asia/Manila
 Southampton	United Kingdom	Europe/London
 Kapar	Malaysia	Asia/Kuala_Lumpur
 Çorum	Turkey	Europe/Istanbul
-Ghulja	China	Asia/Urumqi
+Ghulja	China	Asia/Shanghai
 Eimsbüttel	Germany	Europe/Berlin
 Merlo	Argentina	America/Argentina/Buenos_Aires
 Yeosu	South Korea	Asia/Seoul
@@ -2261,7 +2261,7 @@ Lal Bahadur Nagar	India	Asia/Kolkata
 Mönchengladbach	Germany	Europe/Berlin
 Bagong Silang	Philippines	Asia/Manila
 Zhytomyr	Ukraine	Europe/Kiev
-Karamay	China	Asia/Urumqi
+Karamay	China	Asia/Shanghai
 Sacomã	Brazil	America/Sao_Paulo
 Arrah	India	Asia/Kolkata
 Tongliao	China	Asia/Shanghai

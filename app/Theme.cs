@@ -18,10 +18,13 @@ public sealed record Theme(string Name, Color Accent, Color Tint, string Style)
         return [.. list.ReadToEnd().Split('\n').Where(l => l.Contains('\t')).Select(l => l.Trim().Split('\t')).Select(p => new Theme(p[0], Hex(p[1]), Hex(p[2]), p[3]))];
     }
 
+    /// <summary>The one in use.</summary>
+    public static Theme Now => All[Math.Clamp(NoirSettings.Win.Number(@"HKEY_CURRENT_USER\Software\NOIR", "Theme", 0) ?? 0, 0, All.Count - 1)];
+
     /// <summary>Gives the drawer and the settings the colors of the theme in use.</summary>
     public static void Show()
     {
-        var now = All[Math.Clamp(NoirSettings.Win.Number(@"HKEY_CURRENT_USER\Software\NOIR", "Theme", 0) ?? 0, 0, All.Count - 1)];
+        var now = Now;
         foreach (var (name, c) in plain)
         {
             var (from, to) = name is "Accent" or "Glow" or "Focus" ? (All[0].Accent, now.Accent) : (All[0].Tint, now.Tint);
