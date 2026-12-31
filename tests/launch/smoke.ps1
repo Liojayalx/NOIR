@@ -9,6 +9,7 @@ public static class K {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+  public static void Key(byte k) { keybd_event(k,0,0,UIntPtr.Zero); keybd_event(k,0,2,UIntPtr.Zero); }
   public static void AltSpace() { keybd_event(0x12,0,0,UIntPtr.Zero); keybd_event(0x20,0,0,UIntPtr.Zero); keybd_event(0x20,0,2,UIntPtr.Zero); keybd_event(0x12,0,2,UIntPtr.Zero); }
 }
 "@
@@ -49,6 +50,7 @@ Check "Alt+Space hides it" (-not [K]::IsWindowVisible($h))
 
 [K]::AltSpace(); Start-Sleep 3
 $w = [Windows.Automation.AutomationElement]::FromHandle($h)
+$w.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, "Settings"))) | ForEach-Object { "tile: $($_.Current.ClassName) help=$($_.Current.HelpText) off=$($_.Current.IsOffscreen)" }
 $tile = $w.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, "Settings"))) | Where-Object { $_.Current.HelpText -ne "Settings" } | Select-Object -First 1
 $tile.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 for ($i = 0; $i -lt 100 -and [K]::FindWindow([NullString]::Value, "NOIR Settings") -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 }
@@ -81,6 +83,15 @@ Press "Apply Custom"; Start-Sleep 5
 Check "script button runs the script" (Test-Path $proof)
 Start-Process $Exe launcher; Start-Sleep 3
 Check "second start reuses the first" (@(Get-Process NOIR).Count -eq 1 -and [K]::IsWindowVisible($h))
+Press "Power"; Start-Sleep 1
+$menu = [Windows.Automation.AutomationElement]::RootElement.FindFirst("Descendants", (New-Object Windows.Automation.AndCondition((New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, "Shut down")), (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)))))
+Check "power menu opens" ($null -ne $menu)
+[K]::Key(0x1B); Start-Sleep 1
+if (-not [K]::IsWindowVisible($h)) { [K]::AltSpace(); Start-Sleep 2 }
+(Tile "Search apps and tools").GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue("winver.exe"); Start-Sleep 1
+[K]::Key(0x0D); Start-Sleep 3
+Check "Enter runs what was typed" ($null -ne (Get-Process winver -ErrorAction Ignore))
+Stop-Process -Name winver -ErrorAction Ignore
 $cpu = (Get-Process -Id $app.Id).TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $p = Get-Process -Id $app.Id
 $idle = "idle: $([int]($p.TotalProcessorTime.TotalMilliseconds - $cpu)) ms CPU in 5 s, $([int]($p.PrivateMemorySize64 / 1MB)) MB private"; Write-Output "::notice title=launch::$idle"
 Check $idle ($p.TotalProcessorTime.TotalMilliseconds - $cpu -lt 250)

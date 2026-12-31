@@ -226,7 +226,7 @@ static partial class Pages
             new("\uE81E", "Transparency", "See-through taskbar and panels", Control: Look("EnableTransparency", inverted: false)),
             new("\uE771", "Themes", "Wallpapers, colors, sounds, and cursors together", "noir:themes"),
             new("\uE72E", "Lock screen", "Background, apps, and status", "noir:lock"),
-            new("\uE782", "Start", "Layout, pinned apps, and folders", "noir:start"),
+            new("\uE71D", "Start", "Layout, pinned apps, and folders", "noir:start"),
             new("\uE90E", "Taskbar", "Behavior, position, and system tray", "noir:taskbar"),
             new("\uE8D2", "Fonts", "View, install, and manage fonts", "noir:fonts"),
         ]),

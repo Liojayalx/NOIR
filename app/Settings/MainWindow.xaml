@@ -35,9 +35,10 @@
             <ContentPresenter x:Name="Control" Content="{Binding Control}" VerticalAlignment="Center" />
           </StackPanel>
           <ItemsControl Grid.Column="4" ItemsSource="{Binding Acts}" Focusable="False" VerticalAlignment="Center">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel MaxWidth="330" Margin="0,5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Button Margin="10,0,0,0" Click="Act_Click" AutomationProperties.Name="{Binding Name}">
+                <Button Margin="10,3,0,3" Click="Act_Click" AutomationProperties.Name="{Binding Name}">
                   <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="{Binding Glyph}" Margin="0,0,8,0" /><TextBlock Text="{Binding Name}" /></StackPanel>
                 </Button>
               </DataTemplate>
@@ -450,7 +451,7 @@
           <TextBlock x:Name="TitleGlyph" Style="{StaticResource Glyph}" FontSize="32" Margin="0,0,20,0" />
           <StackPanel VerticalAlignment="Center">
             <TextBlock x:Name="PageTitle" FontSize="29" FontFamily="Segoe UI Semibold" />
-            <TextBlock x:Name="PageDetail" Foreground="#C4C4CC" Margin="0,2,0,0" />
+            <TextBlock x:Name="PageDetail" TextWrapping="Wrap" Foreground="#C4C4CC" Margin="0,2,0,0" />
           </StackPanel>
         </DockPanel>
         <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">

@@ -16,6 +16,11 @@ jobs:
         with:
           name: noir
           path: out/NOIR.exe
+  standalone: # The same program with .NET inside.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked
       - run: dotnet publish app -c Release -o standalone --self-contained -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
       - uses: actions/upload-artifact@v4
         with:

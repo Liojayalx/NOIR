@@ -259,8 +259,8 @@ static partial class Pages
             Fact("\uE9D9", "Installed memory", "", $"{Math.Round(Win.Memory().Total / 1073741824.0)} GB"),
             Fact("\uE7F4", "Graphics", "", Win.Try(() => Win.Graphics) ?? ""),
             Fact("\uE772", "System type", "", $"{(Environment.Is64BitOperatingSystem ? "64" : "32")}-bit, {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}"),
-            Fact("\uE782", "Edition", "", Win.Edition().Name),
-            Fact("\uE782", "Version", "", Win.Edition().Version),
+            Fact("\uE770", "Edition", "", Win.Edition().Name),
+            Fact("\uE946", "Version", "", Win.Edition().Version),
             Fact("\uE787", "Installed on", "", DateTimeOffset.FromUnixTimeSeconds((uint)Win.Number(Win.Machine + @"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallDate", 0)!.Value).LocalDateTime.ToShortDateString()),
             Fact("\uE8EC", "Product ID", "", Win.Text(Win.Machine + @"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "ProductId")),
             new("\uE8D7", "Activation", "License and product key", "noir:activation"),
@@ -553,7 +553,7 @@ static partial class Pages
             new("\uE823", "Screen saver after", "Minutes without a touch", Control: new Range(1, 60, () => Win.Parameter(0x0E) / 60, v => Win.SetParameter(0x0F, v * 60, first: true), v => v + " min")),
             new("\uE72E", "Ask for sign-in after the screen saver", "", Control: new Toggle(() => Win.Parameter(0x76) is { } v ? v != 0 : null, on => Win.SetParameter(0x77, on ? 1 : 0, first: true))),
         ]),
-        Sub("personalization", "start", "Start", "\uE782", "What the Start menu shows.", () =>
+        Sub("personalization", "start", "Start", "\uE71D", "What the Start menu shows.", () =>
         [
             new("\uE8FD", "Most used apps", "Needs \"Track app launches\"", Control: Switch(Win.Explorer, "Start_TrackProgs")),
             new("\uE81C", "Recently opened items", "In Start, Jump Lists, and File Explorer", Control: Switch(Win.Explorer, "Start_TrackDocs")),
@@ -876,8 +876,8 @@ static partial class Pages
         // ---- Update & security
         Sub("update", "winupdate", "Windows Update", "\uE777", "Updates that are waiting.", () =>
         [
-            .. Win.Updates(online: false).Select(u => new Item("\uE896", u, "Ready to download and install")).ToList() is { Count: > 0 } waiting
-                ? waiting.Prepend(new("\uE896", "Install all", "Can take an hour. You choose when to restart", Acts: Do("\uE896", "Install now", InstallUpdates))) : [new Item("\uE73E", "Nothing to install", "Check for updates on the page before this one")],
+            .. Win.Try(() => Win.Updates(online: false)) is not { } found ? [new Item("\uE7BA", "Windows Update does not answer", "Try again later, or repair it", "noir:troubleshoot")]
+                : found.Select(u => new Item("\uE896", u, "Ready to download and install")).ToList() is { Count: > 0 } waiting ? waiting.Prepend(new("\uE896", "Install all", "Can take an hour. You choose when to restart", Acts: Do("\uE896", "Install now", InstallUpdates))) : [new Item("\uE73E", "Nothing to install", "Check for updates on the page before this one")],
             Win.Try(() => Win.RestartNeeded) ? new("\uE7E8", "Restart to finish", "Updates are installed", Acts: Sure("\uE7E8", "Restart", "Restart now?", "Save your work first.", () => Win.Tool("shutdown.exe", "/r", "/t", "5"))) : null!,
             new("\uE769", "Pause updates", Win.Text(Win.Machine + Update, "PauseUpdatesExpiryTime") is { Length: > 0 } until && DateTimeOffset.TryParse(until, CultureInfo.InvariantCulture, out var end) && end > DateTimeOffset.Now ? $"Paused until {end.LocalDateTime:d}" : "Not paused",
                 Acts: [Do("\uE769", "Pause 7 days", () => Pause(7)), Do("\uE769", "Pause 35 days", () => Pause(35)), Do("\uE768", "Resume", () => Pause(0))]),
@@ -1126,14 +1126,14 @@ static partial class Pages
 
     static List<Item> Languages()
     {
-        var mine = Admin.List("Get-WinUserLanguageList | Select-Object LanguageTag, LocalizedName, @{n='Tips';e={$_.InputMethodTips -join ' '}}");
+        var mine = Admin.List("(Get-WinUserLanguageList) | Select-Object LanguageTag, LocalizedName, @{n='Tips';e={$_.InputMethodTips -join ' '}}");
         var layouts = Layouts();
         string Change(string work) => "$l = Get-WinUserLanguageList; " + work + "; Set-WinUserLanguageList $l -Force";
         string Entry(string tag) => $"$x = $l | Where-Object LanguageTag -eq {Quote(tag)}";
         var shown = Admin.List("Get-CimInstance Win32_OperatingSystem | Select-Object MUILanguages") is [var os, ..] ? os.GetProperty("MUILanguages").EnumerateArray().Select(m => m.GetString()!).ToList() : [];
         return
         [
-            new("\uE782", "Windows display language", Signed, Control: new Choice(() => (shown.Select(t => new CultureInfo(t).DisplayName).ToList(), shown.IndexOf(CultureInfo.InstalledUICulture.Name) is var i && Win.Text(@"HKEY_CURRENT_USER\Control Panel\Desktop\LanguageConfiguration", "") is "" ? Math.Max(i, 0) : i),
+            new("\uE7F4", "Windows display language", Signed, Control: new Choice(() => (shown.Select(t => new CultureInfo(t).DisplayName).ToList(), shown.IndexOf(CultureInfo.InstalledUICulture.Name) is var i && Win.Text(@"HKEY_CURRENT_USER\Control Panel\Desktop\LanguageConfiguration", "") is "" ? Math.Max(i, 0) : i),
                 i => Admin.User($"Set-WinUILanguageOverride -Language {Quote(shown[i])}"))),
             new("\uE710", "Add a language", "For typing at once; Windows' own texts need a download", Acts: Form("\uE710", "Add", "Add a language", "", f =>
                 Admin.User(Change($"$l.Add({Quote(Cultures.First(c => c.EnglishName == f[0]).Name)})")), new Field("Language", CultureInfo.CurrentCulture.EnglishName, Options: [.. Cultures.Select(c => c.EnglishName)]))),

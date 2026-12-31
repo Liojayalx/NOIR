@@ -67,7 +67,7 @@ Check "Win closes the drawer" (-not [W]::IsWindowVisible($drawer))
 for ($i = 0; $i -lt 100 -and [W]::FindWindow([NullString]::Value, "NOIR Settings") -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 }
 Start-Sleep 2
 $settings = [W]::FindWindow([NullString]::Value, "NOIR Settings")
-Check "Win+I opens NOIR Settings, in front" ($settings -ne [IntPtr]::Zero -and [W]::GetForegroundWindow() -eq $settings)
+Check "Win+I opens NOIR Settings, in front, after $($i / 5) s" ($settings -ne [IntPtr]::Zero -and [W]::GetForegroundWindow() -eq $settings)
 Check "Windows Settings stays closed" (-not (Get-Process SystemSettings -ErrorAction Ignore))
 Check "one app process" (@(Get-Process NOIR).Count -eq 1)
 
