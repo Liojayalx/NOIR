@@ -430,7 +430,7 @@ struct State {
     chosen: usize,
     alpha: f32,
     hiding: bool,
-    /// How often this window may still ask for the keyboard, which it was opened with and has not got yet.
+    /// How often this window may still ask for the keyboard, which Windows refused when it opened.
     asks: u8,
 }
 
@@ -1032,7 +1032,6 @@ fn render(h: HWND, host: &Host) {
         );
         let hidden = st.hiding && st.alpha == 0.;
         let now = if st.chosen == chosen { 0 } else { st.chosen };
-        // Windows can refuse it, such as when a key of the shortcut goes up at that moment.
         let ask = st.asks > 0 && !st.hiding && GetForegroundWindow() != h;
         st.asks = if ask { st.asks - 1 } else { 0 };
         drop(st);
@@ -1077,12 +1076,16 @@ pub fn show(h: HWND, activate: bool) {
             if st.flyout {
                 st.before = unsafe { GetForegroundWindow() }.0 as isize;
             }
-            st.asks = if activate { 40 } else { 0 };
         }
     }
     unsafe { _ = ShowWindow(h, if activate { SW_SHOW } else { SW_SHOWNOACTIVATE }) };
     if activate {
         crate::shell::activate(h);
+        // Windows can refuse it, such as when a key of the shortcut goes up at that moment.
+        let refused = unsafe { GetForegroundWindow() } != h;
+        if let Some(Ok(mut st)) = host(h).map(|x| x.st.try_borrow_mut()) {
+            st.asks = if refused { 40 } else { 0 };
+        }
     }
     redraw(h);
 }

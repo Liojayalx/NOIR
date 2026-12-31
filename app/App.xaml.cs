@@ -168,8 +168,9 @@ public partial class App : Application
             var nudge = new INPUT();
             SendInput(1, ref nudge, Marshal.SizeOf<INPUT>());
             SetForegroundWindow(h);
+            if (GetForegroundWindow() == h) return;
             await Task.Delay(20);
-            if (GetForegroundWindow() == h || !IsWindowVisible(h)) return;
+            if (!IsWindowVisible(h)) return;
         }
     }
 

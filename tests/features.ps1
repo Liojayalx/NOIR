@@ -148,7 +148,8 @@ function Things($window) {
   $A::FromHandle($h).FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $c = $_.Current; [pscustomobject]@{ Name = $c.Name; Help = $c.HelpText; Rect = $c.BoundingRectangle; Button = $c.ControlType -eq [Windows.Automation.ControlType]::Button; Focus = $c.HasKeyboardFocus; Element = $_ } }
 }
 function Thing($window, $like) { Things $window | Where-Object { $_.Name -like $like -or $_.Help -like $like } | Select-Object -First 1 }
-function Press($window, $like) { $t = Thing $window $like; if (-not $t) { return $false }; $t.Element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true }
+# A window that has only just opened may not have drawn anything yet, so it looks twice.
+function Press($window, $like) { $t = Thing $window $like; if (-not $t) { [F]::Pump(500); $t = Thing $window $like }; if (-not $t) { return $false }; $t.Element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true }
 function Point($t) { [F]::Move([int]($t.Rect.X + $t.Rect.Width / 2), [int]($t.Rect.Y + $t.Rect.Height / 2)) }
 function Names($window) { (Things $window | ForEach-Object { $_.Name }) -join " | " }
 function Overlaps($window) { $b = @(Things $window | Where-Object Button | Sort-Object { $_.Rect.X }); (1..($b.Count - 1) | Where-Object { $b[$_].Rect.X -lt $b[$_ - 1].Rect.X + $b[$_ - 1].Rect.Width - 1 } | ForEach-Object { "$($b[$_ - 1].Name) and $($b[$_].Name)" }) -join "; " }

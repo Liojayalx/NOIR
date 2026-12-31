@@ -1,18 +1,8 @@
-name: "Temporary: the Windows key, before and after"
+name: "Temporary: the keyboard, many times"
 on: [push]
 permissions:
   contents: read
-  actions: read
 jobs:
-  before:
-    timeout-minutes: 8
-    runs-on: windows-2025
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v8
-        with: { name: noir, path: out, run-id: 53054926086, github-token: "${{ github.token }}" }
-      - run: tests\features.ps1 keys
-        shell: powershell
   build:
     runs-on: windows-2022
     steps:
@@ -28,8 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        test: [features.ps1 keys, features.ps1 drawer]
-        again: [1, 2, 3, 4]
+        test: [features.ps1 keys, features.ps1 emoji]
+        again: [1, 2, 3, 4, 5]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
