@@ -62,6 +62,10 @@ public static class P {
       v.AppendLine("CORE " + h.ToString("X") + " '" + t + "' " + n + " visible " + IsWindowVisible(h) + " cloaked " + c + " " + r.Left + "," + r.Top + "," + r.Right + "," + r.Bottom); }
     return v.ToString();
   }
+  public static int Cloaked(IntPtr h) { int c; DwmGetWindowAttribute(h, 14, out c, 4); return c; }
+  public static bool Shown(IntPtr h) { return IsWindowVisible(h); }
+  [DllImport("shlwapi.dll", CharSet=CharSet.Unicode)] static extern int SHLoadIndirectString(string s, StringBuilder b, int n, IntPtr r);
+  public static string Loc() { var b = new StringBuilder(256); int r = SHLoadIndirectString("@{" + Environment.GetEnvironmentVariable("SystemRoot") + @"\SystemResources\Windows.UI.ShellCommon\Windows.UI.ShellCommon.pri?ms-resource://Windows.UI.ShellCommon/ActionCenter/AC_ToastCenter_Title}", b, 256, IntPtr.Zero); return b + " 0x" + r.ToString("X"); }
   public static IntPtr Toast() { var h = IntPtr.Zero; while ((h = FindWindowEx(IntPtr.Zero, h, "Windows.UI.Core.CoreWindow", null)) != IntPtr.Zero) { var t = new StringBuilder(99); GetWindowText(h, t, 99); if (t.ToString().ToLower().Contains("notification")) return h; } return IntPtr.Zero; }
   struct Data { public IntPtr Kind; public int Size; public IntPtr P; }
   delegate IntPtr Proc(IntPtr h, int m, IntPtr w, IntPtr l);
@@ -117,6 +121,13 @@ public static class P {
   [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int hh, int f);
 }
+[ComImport, Guid("6bff4732-81ec-4ffb-ae67-b6c1bc29631f"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IQuiet { [PreserveSig] int Get([MarshalAs(UnmanagedType.LPWStr)] out string s); [PreserveSig] int Set([MarshalAs(UnmanagedType.LPWStr)] string s); }
+public static class Q {
+  static IQuiet Me() { return (IQuiet)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("f53321fa-34f8-4b7f-b9a3-361877cb94cf"))); }
+  public static string Get() { try { string s; int r = Me().Get(out s); return s + " 0x" + r.ToString("X"); } catch (Exception e) { return e.Message; } }
+  public static void Set(string s) { try { Me().Set(s); } catch { } }
+}
 "@
 $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
 function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); if (-not $t.Wait(20000)) { throw "no answer" }; $t.Result }
@@ -144,30 +155,53 @@ if ($What -eq "flash") {
   $icon = New-Object Windows.Forms.NotifyIcon; $icon.Icon = [Drawing.SystemIcons]::Shield; $icon.Text = "probe"; $icon.Visible = $true; [P]::Pump(500); Flush
 }
 if ($What -eq "thumb") {
-  $n = Start-Process notepad "C:\Windows\win.ini" -PassThru; Start-Sleep 3; $n.Refresh()
-  [P]::Thumb($n.MainWindowHandle, $true, 60); [P]::Thumb($n.MainWindowHandle, $false, 420); [P]::Pump(500)
+  $n = Start-Process notepad "C:\Windows\win.ini" -PassThru; Start-Sleep 3; $n.Refresh(); $w = $n.MainWindowHandle
+  [P]::Thumb($w, $true, 20); [void][P]::ShowWindow($w, 6); [P]::Pump(1200); [P]::Thumb($w, $true, 360); [P]::Pump(500)
   [P]::Shot("t", 0, 0, 1024, 768, 0.7); Flush
+  [void][P]::ShowWindow($w, 9); [P]::Pump(800); [void][P]::ShowWindow($w, 3); [P]::Pump(800); [void][P]::ShowWindow($w, 6); [P]::Pump(1000); [P]::Thumb($w, $true, 690); [P]::Pump(500); [P]::Shot("u", 0, 0, 1024, 768, 0.7); Flush
 }
-if ($What -eq "toast") {
-  foreach ($k in "HKCU:", "HKLM:") { $p = "$k\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener"; "$p was '$((Get-ItemProperty $p -ErrorAction Ignore).Value)'"; [void](New-Item $p -Force); Set-ItemProperty $p Value Allow }
+if ($What -like "toast*") {
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $A = [Windows.Automation.AutomationElement]
+  foreach ($k in "HKCU:", "HKLM:") { $p = "$k\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener"; [void](New-Item $p -Force); Set-ItemProperty $p Value Allow }
   [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
   [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
-  [void][Windows.UI.Notifications.Management.UserNotificationListener, Windows.UI.Notifications.Management, ContentType = WindowsRuntime]
-  $l = [Windows.UI.Notifications.Management.UserNotificationListener]::Current
-  "access before: $($l.GetAccessStatus())"
-  try { "access asked: $(Await ($l.RequestAccessAsync()) ([Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus]))" } catch { "asking failed: $_" }
+  if ([Environment]::OSVersion.Version.Build -gt 22000) { "quiet before: $([Q]::Get())"; [Q]::Set("Microsoft.QuietHoursProfile.Unrestricted"); "quiet after: $([Q]::Get())"; Start-Sleep 2 }
   $id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
-  function Toast($t) { $x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml("<toast launch='probe=1'><visual><binding template='ToastGeneric'><text>$t</text><text>Probe body text</text></binding></visual></toast>"); [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show((New-Object Windows.UI.Notifications.ToastNotification $x)) }
-  "--- before"; [P]::Cores()
-  Toast "First"; foreach ($i in 1..3) { Start-Sleep -Milliseconds 700; "after $($i * 700) ms:"; [P]::Cores() }
-  $h = [P]::Toast(); "hiding $($h.ToString('X')): $([P]::ShowWindow($h, 0))"; Start-Sleep 1; [P]::Shot("1", 512, 384, 512, 384, 0.7)
-  Toast "Second"; Start-Sleep 2; "after the second:"; [P]::Cores(); [P]::Shot("2", 512, 384, 512, 384, 0.7)
-  "showing again: $([P]::ShowWindow($h, 8))"; Start-Sleep 1; [P]::Shot("3", 512, 384, 512, 384, 0.7)
-  Toast "Third"; Start-Sleep 2; [P]::Shot("4", 512, 384, 512, 384, 0.7); "after the third:"; [P]::Cores(); Flush
-  $kind = [Windows.UI.Notifications.NotificationKinds, Windows.UI.Notifications, ContentType = WindowsRuntime]::Toast
-  $t = [System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]
-  try { $all = Await ($l.GetNotificationsAsync($kind)) $t; "listed: $($all.Count)"; foreach ($n in $all) { "id $($n.Id) app '$($n.AppInfo.DisplayInfo.DisplayName)' $($n.AppInfo.AppUserModelId): " + (($n.Notification.Visual.Bindings[0].GetTextElements() | ForEach-Object { $_.Text }) -join " | ") }; $l.RemoveNotification($all[0].Id) } catch { "listing failed: $($_.Exception.InnerException.InnerException)" }
-  try { "after removing: $((Await ($l.GetNotificationsAsync($kind)) $t).Count)" } catch { "$_" }
+  function Toast($t) {
+    $x = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $x.LoadXml("<toast launch='ms-settings:about' activationType='protocol'><visual><binding template='ToastGeneric'><text>$t</text><text>Probe body text</text><text placement='attribution'>via probe</text></binding></visual><actions><action content='Open display' activationType='protocol' arguments='ms-settings:display'/><action content='Later' activationType='system' arguments='dismiss'/></actions></toast>")
+    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show((New-Object Windows.UI.Notifications.ToastNotification $x))
+  }
+  function Tree($h, $why) {
+    "--- $why"
+    try { $w = $A::FromHandle($h); $all = $w.FindAll("Subtree", [Windows.Automation.Condition]::TrueCondition)
+      foreach ($e in $all) { $c = $e.Current; $r = $c.BoundingRectangle; "UI $($c.ControlType.ProgrammaticName) id='$($c.AutomationId)' class='$($c.ClassName)' name='$($c.Name)' off=$($c.IsOffscreen) $([int]$r.X),$([int]$r.Y),$([int]$r.Width),$([int]$r.Height) [" + (($e.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName -replace 'PatternIdentifiers.Pattern' }) -join ",") + "]" } } catch { "tree failed: $_" }
+  }
+  function Press($h, $match) {
+    $w = $A::FromHandle($h)
+    foreach ($e in $w.FindAll("Subtree", [Windows.Automation.Condition]::TrueCondition)) { if (& $match $e.Current) { try { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); return "invoked '$($e.Current.Name)' $($e.Current.AutomationId)" } catch { "could not invoke $($e.Current.AutomationId): $_" } } }
+    "nothing to invoke"
+  }
+  function Settings { Start-Sleep 3; $n = @(Get-Process SystemSettings -ErrorAction Ignore).Count; Get-Process SystemSettings -ErrorAction Ignore | Stop-Process -Force; "settings app opened: $($n -gt 0)"; Start-Sleep 1 }
+  function Wait { for ($i = 0; $i -lt 60; $i++) { $h = [P]::Toast(); if ($h -ne [IntPtr]::Zero -and [P]::Cloaked($h) -eq 0) { return $h }; Start-Sleep -Milliseconds 50 }; [IntPtr]::Zero }
+  "the name of the window: '$([P]::Loc())'"
+  $clock = [Diagnostics.Stopwatch]::StartNew(); Toast "One"; $h = Wait; "on screen after $($clock.ElapsedMilliseconds) ms: $($h.ToString('X'))"
+  if ($What -eq "toast") {
+    $clock.Restart(); Tree $h "as Windows shows it"; "read in $($clock.ElapsedMilliseconds) ms"
+    "hide $([P]::ShowWindow($h, 0))"; Start-Sleep -Milliseconds 500; Tree $h "hidden"
+    Press $h { param($c) $c.AutomationId -like "*ToastView*" }; Settings; "cloaked now: $([P]::Cloaked($h))"; "show again $([P]::ShowWindow($h, 8))"
+    Toast "Two"; $h = Wait; "second: $($h.ToString('X'))"; [void][P]::ShowWindow($h, 0); Start-Sleep 1; Press $h { param($c) $c.Name -eq "Open display" }; Settings; "cloaked now: $([P]::Cloaked($h))"; [void][P]::ShowWindow($h, 8)
+    Toast "Three"; $h = Wait; "third: $($h.ToString('X'))"; [void][P]::ShowWindow($h, 0); Start-Sleep 1; Press $h { param($c) $c.AutomationId -eq "DismissButton" }; Start-Sleep 1; "cloaked now: $([P]::Cloaked($h))"; [void][P]::ShowWindow($h, 8)
+  } else {
+    [void][P]::ShowWindow($h, 0); $clock.Restart(); $seen = ""
+    while ($clock.ElapsedMilliseconds -lt 14000) { if ($clock.ElapsedMilliseconds -gt 2000 -and $seen -notlike "*sent*") { Toast "Two"; $seen += " sent" }
+      $c = "$([P]::Cloaked($h)) visible $([P]::Shown($h))"; if ($c -ne $old) { "$($clock.ElapsedMilliseconds) ms: cloaked $c"; $old = $c }
+      if ($clock.ElapsedMilliseconds -gt 4000 -and $seen -notlike "*tree*") { $seen += " tree"; Tree $h "two at once, hidden" }
+      Start-Sleep -Milliseconds 40 }
+    [void][P]::ShowWindow($h, 8); "after showing again: cloaked $([P]::Cloaked($h)) visible $([P]::Shown($h))"
+    foreach ($n in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($id)) { "history: $($n.Content.GetXml())" }
+  }
 }
 if ($What -eq "media") {
   [void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
