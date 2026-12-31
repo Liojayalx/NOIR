@@ -76,7 +76,8 @@ To remove NOIR, exit it, then delete `NOIR.exe`, `apps.json` and the folder `%Lo
 | Win+1 … Win+9 | Dock item |
 
 Other Windows shortcuts (Win+L, Win+R, Win+D, Win+Shift+S, Win+arrows, …) are unchanged.
-On the dock and in the window previews, middle-click opens a new window. Scroll on the volume to change it, middle-click to mute.
+A middle-click on the dock opens a new window, on a picture of a window it closes that one, and on the volume it mutes. Scroll on
+the volume to change it.
 
 ## Still drawn by Windows
 
