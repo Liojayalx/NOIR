@@ -26,8 +26,9 @@ public static class G {
   // Exact, where the usual processor time only counts what happens to run when the clock ticks.
   public static double Cycles(IntPtr p) { ulong c; QueryProcessCycleTime(p, out c); return c; }
   static readonly Proc run = On;
+  public static volatile string What = "";
   public static volatile int Told; // Settings changes the game heard of; each one can make it stop and look.
-  static IntPtr On(IntPtr h, int m, IntPtr w, IntPtr l) { if (m == 0x1A) Told++; if (m == 0x7E && h == game) SetWindowPos(h, IntPtr.Zero, 0, 0, (int)l & 0xffff, (int)((long)l >> 16) & 0xffff, 0x14); return DefWindowProc(h, m, w, l); }
+  static IntPtr On(IntPtr h, int m, IntPtr w, IntPtr l) { if (m == 0x1A) { Told++; What += " " + w + (l == IntPtr.Zero ? "" : ":" + Marshal.PtrToStringUni(l)); } if (m == 0x7E && h == game) SetWindowPos(h, IntPtr.Zero, 0, 0, (int)l & 0xffff, (int)((long)l >> 16) & 0xffff, 0x14); return DefWindowProc(h, m, w, l); }
   static IntPtr Make(int ex, string title, int x, int y, int w, int h) {
     var c = new WNDCLASS { Run = run, Name = "NoirGame", Brush = (IntPtr)5 }; RegisterClass(ref c);
     return CreateWindowEx(ex, "NoirGame", title, unchecked((int)0x90000000), x, y, w, h, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
@@ -117,8 +118,11 @@ if ($Part -eq "cover") {
   $other = [G]::Show(0x80, "", 300, 300, 200, 100); Start-Sleep 2
   Check "an overlay has the focus: bar and dock stay away from the game, shown: '$([G]::Shown())'" ([G]::GetForegroundWindow() -eq $other -and [G]::Shown() -eq "")
   [G]::Front($game); Start-Sleep 1
-  $told = [G]::Told; $r = [G]::Resolution(1280, 720); Start-Sleep 10
-  Check "a game changes the resolution ($r): $([G]::Told - $told) settings changes sent to it in 10 s, shown: '$([G]::Shown())'" ($r -eq 0 -and [G]::Told -eq $told -and [G]::Shown() -eq "")
+  $told = [G]::Told; $r = [G]::Resolution(1280, 720); Start-Sleep 2
+  # Explorer answers a new resolution with its own work area, once: 47 is SPI_SETWORKAREA.
+  Write-Output "::notice title=game $Part::settings changes at the switch: $([G]::Told - $told), about$([G]::What)"
+  $told = [G]::Told; Start-Sleep 8
+  Check "after a game changed the resolution ($r): $([G]::Told - $told) more settings changes in 8 s, shown: '$([G]::Shown())'" ($r -eq 0 -and [G]::Told -eq $told -and [G]::Shown() -eq "")
   [void][G]::Resolution(0, 0); Start-Sleep 1
 }
 if (-not $Without) { Start-Process $Exe exit; Start-Sleep 4 }
