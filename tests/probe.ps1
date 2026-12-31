@@ -184,22 +184,25 @@ function Pic($name, $h, $margin = 6) {
   $b = New-Object Drawing.Bitmap $w, $hh; [Drawing.Graphics]::FromImage($b).CopyFromScreen($x, $y, 0, 0, $b.Size); $m = New-Object IO.MemoryStream; $b.Save($m, $codec, $quality)
   $t = [Convert]::ToBase64String($m.ToArray()); for ($i = 0; $i -lt $t.Length; $i += 8000) { "PIC ${name}: " + $t.Substring($i, [math]::Min(8000, $t.Length - $i)) }
 }
-# How much memory and processor time NOIR takes, and what moving over the emoji costs.
-function Mem($what) { Get-Process NOIR, noir-shell -ErrorAction Ignore | Group-Object Name | ForEach-Object { "$what`: $($_.Name) $([int](($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB)) MB in use, $([int](($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)) MB of its own" } }
-function Used($name) { (Get-Process $name | ForEach-Object { $_.TotalProcessorTime.TotalMilliseconds } | Measure-Object -Sum).Sum }
-$S = "NOIR Settings"; $none = [IntPtr]::Zero
-[F]::Move(5, 400); Start-Sleep 5; Mem "started"
-$a1 = Used noir-shell; $b1 = Used NOIR; Start-Sleep 15; "idle for 15 s: desktop $([int]((Used noir-shell) - $a1)) ms, drawer $([int]((Used NOIR) - $b1)) ms"
-Start-Process $Exe "settings personalization"; Start-Sleep 9; Mem "settings open"
-$h = [F]::FindWindowEx($none, $none, [NullString]::Value, $S); [void][F]::PostMessage($h, 0x10, $none, $none); Start-Sleep 4; Mem "settings closed"
-$E = "NOIR Emoji"; if ([F]::Noir($E) -ne $none) {
-  $pad = Notepad "typed"; [F]::Front($pad.MainWindowHandle); [F]::Hold(0x5B); [F]::Keys(0xBE); [F]::Release(0x5B); [void](Until 10 { [F]::Shown($E) }); Start-Sleep 1; Mem "emoji open"
-  foreach ($tab in "Smileys", "People", "Signs") {
-    [void](Press $E $tab); Start-Sleep 1; $was = Used noir-shell; $r = [F]::Rect([F]::Noir($E)); $w = [Diagnostics.Stopwatch]::StartNew()
-    1..60 | ForEach-Object { [F]::Move($r.Left + 30 + 40 * ($_ % 8), $r.Top + 100 + 40 * [math]::Floor($_ / 10)) }; Start-Sleep -Milliseconds 300
-    "$tab`: moving over 60 cells in $($w.ElapsedMilliseconds) ms took $([int]((Used noir-shell) - $was)) ms of the processor"
-    $was = Used noir-shell; 1..20 | ForEach-Object { [F]::Wheel(-120) }; Start-Sleep -Milliseconds 300; "$tab`: 20 turns of the wheel took $([int]((Used noir-shell) - $was)) ms"
-  }
-  [F]::Keys(0x1B); Stop-Process $pad
+# Does a panel get the keyboard when keys go up and down while it opens?
+Add-Type @"
+using System; using System.Runtime.InteropServices; using System.Threading;
+public static class Nz {
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
+  public static void Start(int ms, int every) { var t = new Thread(() => { var w = System.Diagnostics.Stopwatch.StartNew(); while (w.ElapsedMilliseconds < ms) { keybd_event(0x87, 0, 0, IntPtr.Zero); keybd_event(0x87, 0, 2, IntPtr.Zero); Thread.Sleep(every); } }); t.IsBackground = true; t.Start(); }
 }
-Start-Process $Exe exit; Start-Sleep 4
+"@
+$pad = Notepad "typed"
+foreach ($p in @("NOIR Emoji", 0xBE), @("NOIR Clipboard", 0x56), @("NOIR Notifications", 0x41)) {
+  foreach ($noise in 0, 8, 1) {
+    $got = 0; $late = 0; $n = 20
+    foreach ($i in 1..$n) {
+      [F]::Front($pad.MainWindowHandle); $h = [F]::Noir($p[0]); if ($noise) { [Nz]::Start(260, $noise) }
+      [F]::Hold(0x5B); [F]::Keys($p[1]); [F]::Release(0x5B); Start-Sleep -Milliseconds 120; $first = [F]::GetForegroundWindow() -eq $h; Start-Sleep -Milliseconds 400
+      if ([F]::GetForegroundWindow() -eq $h) { $got++; if (-not $first) { $late++ }; [F]::Keys(0x1B) } else { [F]::Hold(0x5B); [F]::Keys($p[1]); [F]::Release(0x5B) }
+      [void](Until 2 { -not [F]::Shown($p[0]) })
+    }
+    "$($p[0]), keys every $noise ms: $got of $n got the keyboard, $late of them late"
+  }
+}
+Stop-Process $pad; Start-Process $Exe exit; Start-Sleep 3

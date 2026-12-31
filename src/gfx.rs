@@ -430,6 +430,8 @@ struct State {
     chosen: usize,
     alpha: f32,
     hiding: bool,
+    /// How often this window may still ask for the keyboard, which it was opened with and has not got yet.
+    asks: u8,
 }
 
 struct Host {
@@ -522,6 +524,7 @@ impl Ui<'_> {
     }
 
     /// An emoji in colour. It is drawn once and kept in `Gfx::icons`, as all its layers of colour take their time.
+    // shortcut: Windows 11 takes 65 MB for its emoji font once some are drawn, draw them with factories of their own if that matters.
     pub fn emoji(&self, r: R, s: &str, size: f32) {
         let k = scale(self.window);
         let id = format!("{EMOJI}{s} {size} {k}");
@@ -1029,13 +1032,20 @@ fn render(h: HWND, host: &Host) {
         );
         let hidden = st.hiding && st.alpha == 0.;
         let now = if st.chosen == chosen { 0 } else { st.chosen };
+        // Windows can refuse it, such as when a key of the shortcut goes up at that moment.
+        let ask = st.asks > 0 && !st.hiding && GetForegroundWindow() != h;
+        st.asks = if ask { st.asks - 1 } else { 0 };
         drop(st);
         crate::access::focused(h, now);
         if hidden {
             _ = ShowWindow(h, SW_HIDE);
             view.event(h, Ev::Hidden);
-        } else if animating {
+        } else if animating || ask {
             redraw(h);
+        }
+        drop(view);
+        if ask {
+            crate::shell::activate(h);
         }
     }
 }
@@ -1067,6 +1077,7 @@ pub fn show(h: HWND, activate: bool) {
             if st.flyout {
                 st.before = unsafe { GetForegroundWindow() }.0 as isize;
             }
+            st.asks = if activate { 40 } else { 0 };
         }
     }
     unsafe { _ = ShowWindow(h, if activate { SW_SHOW } else { SW_SHOWNOACTIVATE }) };
@@ -1127,6 +1138,7 @@ pub fn window(title: &str, floating: bool, (x, y, w, h): (i32, i32, i32, i32), v
                 chosen: 0,
                 alpha: 0.,
                 hiding: false,
+                asks: 0,
             }),
         };
         let (ex, mut style) = if floating {

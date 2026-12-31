@@ -381,7 +381,9 @@ static class Wallpapers
                 case "Grid": // A floor of lines that runs to a low sun.
                     d.DrawEllipse(new RadialGradientBrush(A(120), A(0)), null, new(800, 560), 820, 330);
                     d.DrawEllipse(new LinearGradientBrush(Color.FromRgb(0xF4, 0xF3, 0xFA), t.Accent, 90), null, new(800, 470), 170, 170);
+                    d.PushClip(new EllipseGeometry(new Point(800, 470), 171, 171));
                     for (int i = 0; i < 6; i++) d.DrawRectangle(new SolidColorBrush(Dark(0x12)), null, new(600, 455 + i * 24, 400, 3 + i * 2.4));
+                    d.Pop();
                     d.DrawRectangle(new LinearGradientBrush(Dark(0x0D), Dark(0x07), 90), null, new(0, 580, 1600, 320));
                     for (int i = -30; i <= 30; i++) d.DrawLine(new Pen(new SolidColorBrush(A(95)), 1.6), new(800 + i * 34, 580), new(800 + i * 250, 900));
                     for (double y = 1; y < 330; y *= 1.45) d.DrawLine(new Pen(new SolidColorBrush(A(95)), 1.6), new(0, 579 + y), new(1600, 579 + y));

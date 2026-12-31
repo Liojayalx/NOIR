@@ -340,7 +340,7 @@ if ($Part -eq "emoji") {
   function At { (Things $E | Where-Object Focus).Name }
   function Is($codes) { ($codes | ForEach-Object { [char]::ConvertFromUtf32($_) }) -join "" }
   $t = [Diagnostics.Stopwatch]::StartNew(); $ok = Panel; Check "Win+. opens the panel after $($t.ElapsedMilliseconds - 1000) ms: $((Names $E).Substring(0, 300))" ($ok -and (Names $E) -like "*grinning face*")
-  Letters "fire"; Check "typing searches: $(At)" ((At) -eq "fire"); [F]::Keys(0x0D); Check "Enter types it into Notepad" ((Until 3 { (Typed).EndsWith((Is 0x1F525)) }) -and -not [F]::Shown($E))
+  Letters "fire"; Check "typing searches: $(At)" ((At) -eq "fire"); [F]::Keys(0x0D); Check "Enter types it into Notepad" (Until 3 { (Typed).EndsWith((Is 0x1F525)) -and -not [F]::Shown($E) })
   [F]::Hear(); [void](Panel); Check "it comes first the next time: $(At)" ((At) -eq "fire")
   [void](Press $E "People"); Start-Sleep 1; [F]::Keys(0x27); Start-Sleep -Milliseconds 300; [F]::Keys(0x28); Start-Sleep 1; $down = At; [F]::Keys(0x26); [F]::Keys(0x25); Start-Sleep 1
   Check "the arrow keys go through the rows, from $down back to $(At), and a screen reader hears it: $([F]::Heard -join ', ')" ((At) -eq "waving hand" -and $down -and $down -ne "waving hand" -and [F]::Heard -contains $down)

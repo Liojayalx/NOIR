@@ -1,9 +1,22 @@
-name: "Temporary: each emoji drawn once"
+name: "Temporary: who gets the keyboard"
 on: [push]
 permissions:
   contents: read
   actions: read
 jobs:
+  before:
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with: { name: noir-probe, path: out, run-id: 53053388357, github-token: "${{ github.token }}" }
+      - run: tests\probe.ps1 emoji
+        shell: powershell
   build:
     runs-on: windows-2022
     steps:
@@ -12,14 +25,18 @@ jobs:
       - run: dotnet publish app -c Release -o out
       - uses: actions/upload-artifact@v7
         with: { name: noir-probe, path: out/NOIR.exe }
-  look:
+  after:
     needs: build
-    timeout-minutes: 6
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        test: [probe.ps1 emoji, probe2.ps1 emoji, features.ps1 emoji, features.ps1 drawer]
+        test: [probe.ps1 emoji, features.ps1 emoji, features.ps1 bar, features.ps1 clip]
+        include:
+          - { os: windows-2022, test: features.ps1 emoji, again: 2 }
+          - { os: windows-2022, test: features.ps1 emoji, again: 3 }
+          - { os: windows-2022, test: features.ps1 emoji, again: 4 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6

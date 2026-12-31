@@ -68,7 +68,8 @@ small guard process restores the taskbar, desktop icons and theme by itself. Aft
 answered for about 20 seconds, the guard also starts it again, up to twice in two minutes. If both were killed, run
 `%LocalAppData%\NOIR\noir-shell.exe restore`. Changes made in the settings are changes to Windows, and stay.
 
-To remove NOIR, exit it, then delete `NOIR.exe`, `apps.json` and the folder `%LocalAppData%\NOIR`.
+To remove NOIR, exit it, then delete `NOIR.exe`, `apps.json` and the folder `%LocalAppData%\NOIR`. If you no longer use one of its
+wallpapers, also `%LocalAppData%\NoirSettings`. What you chose in NOIR is under `HKEY_CURRENT_USER\Software\NOIR`.
 
 ## Shortcuts
 
