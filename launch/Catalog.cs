@@ -31,7 +31,8 @@ public sealed record Catalog
     public List<(Category Category, List<AppEntry> Apps)> Organize(IEnumerable<Found> scanned)
     {
         var apps = scanned.Where(f => f.App.Name != "" && !Hide.Any(w => HasWord(f.App.Name, w)))
-            .GroupBy(f => Key(f.App.Name)).Select(g => g.First() with { Uses = g.Max(f => f.Uses) }).ToList();
+            // The Start menu, the desktop and Steam often list the same app. An app's own "Settings" is not Windows' Settings though.
+            .GroupBy(f => (Key(f.App.Name), f.Windows)).Select(g => g.First() with { Uses = g.Max(f => f.Uses) }).ToList();
         var byHand = Categories.Where(c => !c.Featured).SelectMany(c => c.Apps).Select(a => Key(a.Name)).ToHashSet();
         var sorted = apps.Where(f => !byHand.Contains(Key(f.App.Name))).ToLookup(Home);
         return Categories.Select(c =>

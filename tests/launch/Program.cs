@@ -23,16 +23,17 @@ Found[] pc =
     F("Discord", uses: 20), F("DISCORD "), F("Excel"), F("Access", @"C:\Program Files\Microsoft Office\root\MSACCESS.EXE"), F("Adobe Acrobat"), F("WinRAR", uses: 1),
     F("Claude"), F("Proton VPN"), F("My Own Tool", home + "/x.exe"), F("Character Map", @"C:\Windows\System32\charmap.exe", windows: true, uses: 99),
     F("Wallpaper Engine", game: true), F("Uninstall Blender"), F("VLC media player"), F("VLC media player skinned"), F("Decoder"),
+    F("Settings", @"C:\Program Files\TortoiseSVN\bin\p.exe"), F("Settings", windows: true),
 ];
 var o = c.Organize(pc);
 string In(string category) => string.Join(", ", o.Single(x => x.Category.Name.StartsWith(category)).Apps.Select(a => a.Name));
 Check(In("FAV") == "Recycle Bin, Roblox Player, Discord, Visual Studio Code", $"favourites are the most used apps: {In("FAV")}");
-Check(In("DEV") == "Blender 5.3, Visual Studio Code", $"dev: {In("DEV")}");
+Check(In("DEV") == "Blender 5.3, Settings, Visual Studio Code", $"dev: {In("DEV")}");
 Check(In("GAM") == "Hollow Knight, Odd Game, Roblox Player", $"games: {In("GAM")}");
 Check(In("WEB") == "Discord, VLC media player", $"web, chat and media: {In("WEB")}");
 Check(In("OFF") == "Access, Adobe Acrobat, Excel", $"office: {In("OFF")}");
 Check(In("AI") == "Claude, Decoder, My Own Tool, Proton VPN, Wallpaper Engine, WinRAR", $"everything else: {In("AI")}");
-Check(In("WINDOWS") == "Character Map", "Windows' own tools stay together");
+Check(In("WINDOWS") == "Character Map, Settings", "Windows' own tools stay together");
 var pinned = Catalog.Parse("""{ "scan": true, "categories": [ { "name": "A", "match": ["*"], "apps": [ { "name": "claude", "icon": "x.png" } ] } ] }""").Organize([F("Claude"), F("Zed")]);
 Check(pinned[0].Apps.Select(a => a.Name).SequenceEqual(["claude", "Zed"]) && pinned[0].Apps[0].Icon == "x.png", "an app listed by hand replaces the scanned one");
 

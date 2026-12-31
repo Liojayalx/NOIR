@@ -30,9 +30,10 @@
 
   // Scanned apps with one of these words in their name are left out. Add any app you do not want to see.
   "hide": [
-    "uninstall", "uninstaller", "setup", "readme", "read me", "help", "manual", "manuals", "documentation", "docs",
+    "install", "uninstall", "uninstaller", "setup", "readme", "read me", "help", "manual", "manuals", "documentation", "docs",
     "website", "web site", "home page", "homepage", "release notes", "what's new", "changelog", "license", "faq", "faqs",
-    "check for updates", "reset preferences", "skinned", "redistributables"
+    "check for updates", "reset preferences", "skinned", "redistributables",
+    "reload configuration", "experimental instance", "stack builder", "private browsing"
   ],
 
   "categories": [
@@ -50,8 +51,8 @@
       "match": [
         "Visual Studio", "VS Code", "VSCodium", "Cursor", "Windsurf", "Antigravity", "Zed", "Sublime Text", "Notepad++", "JetBrains",
         "IntelliJ", "PyCharm", "WebStorm", "Rider", "CLion", "GoLand", "PhpStorm", "DataGrip", "Android Studio", "Eclipse", "NetBeans",
-        "Arduino", "Git", "GitHub", "GitKraken", "Sourcetree", "Docker", "Postman", "Insomnia", "Python", "IDLE", "Anaconda",
-        "Jupyter", "Node.js", "PowerShell 7", "Terminal", "WSL", "Ubuntu", "Debian", "PuTTY", "WinSCP", "FileZilla", "DBeaver", "MySQL",
+        "Arduino", "Git", "GitHub", "GitKraken", "Sourcetree", "TortoiseSVN", "CMake", "Azure", "Docker", "Postman", "Insomnia", "Python", "IDLE", "Anaconda",
+        "Jupyter", "Node.js", "PowerShell 7", "Terminal", "WSL", "Ubuntu", "Debian", "PuTTY", "WinSCP", "FileZilla", "DBeaver", "MySQL", "SQL",
         "pgAdmin", "MongoDB", "Unity", "Unreal Engine", "Godot", "GameMaker", "Blender", "Maya", "3ds Max", "Cinema 4D", "ZBrush",
         "Substance", "SketchUp", "Fusion 360", "Autodesk", "AutoCAD", "FreeCAD", "Cura", "PrusaSlicer", "Bambu Studio", "Creative Cloud",
         "Photoshop", "Illustrator", "Premiere", "After Effects", "Lightroom", "InDesign", "Audition", "Figma", "GIMP", "Krita",
@@ -75,7 +76,7 @@
       "name": "WEB, CHAT & MEDIA",
       "filter": "Tools",
       "match": [
-        "Chrome", "Chromium", "Firefox", "Microsoft Edge", "Brave", "Opera", "Vivaldi", "Tor Browser", "Arc", "Zen Browser", "Browser",
+        "Chrome", "Chromium", "Firefox", "Microsoft Edge", "Brave", "Opera", "Vivaldi", "Tor Browser", "Arc", "Zen Browser", "DuckDuckGo",
         "Discord", "Telegram", "WhatsApp", "Signal", "Messenger", "Slack", "Microsoft Teams", "Zoom", "Skype", "TeamSpeak", "Viber",
         "Thunderbird", "Spotify", "Apple Music", "iTunes", "Tidal", "Deezer", "YouTube", "Netflix", "Disney+", "Prime Video", "TikTok",
         "Instagram", "Twitch", "VLC", "MPC-HC", "PotPlayer", "KMPlayer", "mpv", "foobar2000", "Winamp", "AIMP", "MusicBee", "Plex",
@@ -100,7 +101,7 @@
       "name": "WINDOWS",
       "filter": "Tools",
       "quiet": true,
-      "match": [ "@windows", "Internet Explorer", "Windows Media Player", "Windows NT", "Windows Kits" ]
+      "match": [ "@windows", "Internet Explorer", "Windows Media Player", "Windows NT", "Microsoft Shared", "Windows Kits" ]
     }
   ],
 
