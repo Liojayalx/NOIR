@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows.Media;
 using Microsoft.Win32;
+using Noir;
 using Windows.Devices.Radios;
 using static NoirSettings.Logic;
 
@@ -105,10 +107,19 @@ static partial class Pages
     static readonly (string, int)[] Opacities = [("Default", 0), ("Solid", 1), ("75%", 2), ("25%", 3), ("Clear", 4)];
 
     const string Noir = @"HKEY_CURRENT_USER\Software\NOIR", NoirRun = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run";
-    static readonly string[] NoirFonts = ["Segoe UI", "Bahnschrift", "Calibri", "Trebuchet MS", "Consolas"];
+    /// <summary>The ones the desktop's own panel offers, then all others on this PC that have letters.</summary>
+    static readonly Lazy<string[]> NoirFonts = new(() => [.. new[] { "Segoe UI", "Bahnschrift", "Calibri", "Trebuchet MS", "Consolas" }
+        .Union(Fonts.SystemFontFamilies.Select(f => f.Source).Where(n => !Regex.IsMatch(n, "MDL2|Icons|dings|Marlett|Symbol|Emoji|MT Extra")).Order())]);
     static string NoirStart => $"\"{Environment.ProcessPath}\"";
     /// <summary>Asks the desktop to read its settings again (M_RELOAD in shell.rs).</summary>
     static void NoirChanged() => global::Noir.App.PostMessage(global::Noir.App.DesktopWindow(), 0x8000 + 51, 0, 0);
+    /// <summary>For the desktop, which hears of it through its settings, and for this window and the drawer.</summary>
+    public static void SetTheme(int index)
+    {
+        Win.Number(Noir, "Theme", index, true);
+        NoirChanged();
+        System.Windows.Application.Current.Dispatcher.BeginInvoke(Theme.Show);
+    }
 
     static Choice Words(string key, string name, string missing, string[] shown, string[] values, Action after) => new(
         () => ([.. shown], Array.IndexOf(values, Win.Text(key, name, missing))), i =>
@@ -496,8 +507,10 @@ static partial class Pages
         // ---- Personalization
         Sub("personalization", "noir", "NOIR", "\uE7F8", "The bar, the dock, the app drawer, and starting with Windows.", () =>
         [
-            new("\uE771", "Theme", "", Control: Pick(Noir, "Theme", 0, [("Dark Angel Noir", 0), ("Blood Moon", 1), ("Halo", 2)], NoirChanged)),
-            new("\uE8D2", "Font", "", Control: Words(Noir, "Font", NoirFonts[0], NoirFonts, NoirFonts, NoirChanged)),
+            new("\uE771", "Theme", "Quick themes, under Personalization, change the wallpaper and Windows' accent color too", Control: new Choice(
+                () => ([.. Theme.All.Select(t => t.Name)], Win.Number(Noir, "Theme", 0) ?? 0), SetTheme)),
+            new("\uE8D2", "Font", "", Control: new Choice(
+                () => ([.. NoirFonts.Value], Array.IndexOf(NoirFonts.Value, Win.Text(Noir, "Font", NoirFonts.Value[0]))), i => { Win.SetText(Noir, "Font", NoirFonts.Value[i]); NoirChanged(); })),
             new("\uE7B3", "Glass blur", "See-through panels", Control: Flag(Noir, "Blur", 1, 0, true, NoirChanged)),
             new("\uE739", "Thin borders", "A fine line around panels", Control: Flag(Noir, "Borders", 1, 0, true, NoirChanged)),
             new("\uE790", "Dark app windows", "Dark title bars in other programs, for as long as NOIR runs", Control: Flag(Noir, "Theming", 1, 0, true, NoirChanged)),

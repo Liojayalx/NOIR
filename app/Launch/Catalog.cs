@@ -8,6 +8,8 @@ public sealed record Catalog
 {
     public string Hotkey { get; init; } = "Alt+Space";
     public bool HideOnLaunch { get; init; } = true;
+    /// <summary>Where "Search the web" goes; what was typed is added.</summary>
+    public string Web { get; init; } = "https://www.google.com/search?q=";
     /// <summary>Null in files written before the drawer could scan.</summary>
     public bool? Scan { get; init; }
     /// <summary>Scanned apps with one of these words in their name are left out.</summary>
@@ -48,12 +50,35 @@ public sealed record Catalog
 
     static string Key(string name) => name.Replace("\u2122", "").Replace("\u00AE", "").Trim().ToUpperInvariant();
 
-    /// <summary>An app's own name says most about it, then what Windows, Steam or Epic know, then the folder it is in.</summary>
+    /// <summary>What known.txt says: an app of the same kind for each name.</summary>
+    static readonly Lazy<Dictionary<string, string>> Known = new(() =>
+    {
+        using var file = new StreamReader(typeof(Catalog).Assembly.GetManifestResourceStream("known.txt")!);
+        return file.ReadToEnd().Split('\n').Where(l => !l.StartsWith('#') && l.Contains(": ")).Select(l => l.Split(": ", 2))
+            .SelectMany(l => l[1].Split(';').Select(name => (Name: Key(name), Kind: l[0]))).ToDictionary(k => k.Name, k => k.Kind);
+    });
+
+    /// <summary>An app of the same kind, for a name that is known or that begins with a known one, such as "KiCad 8.0". A short word can begin
+    /// anything, as in "Control Panel", so after one there has to be a number, a version or a sign.</summary>
+    static string? Kind(string name)
+    {
+        var words = Key(name).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        for (int n = words.Length; n > 0; n--)
+        {
+            var start = string.Join(' ', words.Take(n));
+            if (Known.Value.TryGetValue(start.TrimEnd(':', ',', '-'), out var kind) && (n == words.Length || n > 1 || start.Length > 9 || !words[n].All(char.IsLetter))) return kind;
+        }
+        return null;
+    }
+
+    /// <summary>An app's own name says most about it, then what is known about it, then what Windows, Steam or Epic know, then the folder it is in.</summary>
     Category? Home(Found f)
     {
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); // A user called Rider is not an IDE.
         var place = f.Location.StartsWith(profile, StringComparison.OrdinalIgnoreCase) ? f.Location[profile.Length..] : f.Location;
+        var kind = Kind(f.App.Name) ?? "";
         return Categories.Find(c => c.Match.Any(w => HasWord(f.App.Name, w)))
+        ?? Categories.Find(c => c.Match.Any(w => HasWord(kind, w)))
         ?? Categories.Find(c => f.Game && c.Match.Contains("@games") || f.Windows && c.Match.Contains("@windows"))
         ?? Categories.Find(c => c.Match.Any(w => HasWord(place, w)))
         ?? Categories.Find(c => c.Match.Contains("*"));

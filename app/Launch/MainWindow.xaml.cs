@@ -12,7 +12,8 @@ using System.Windows.Media.Animation;
 
 namespace NoirLaunch;
 
-public sealed record Section(string Name, bool Featured, List<Tile> Tiles)
+/// <summary>Wide is for answers, each over the whole width.</summary>
+public sealed record Section(string Name, bool Featured, List<Tile> Tiles, bool Wide = false)
 {
     public override string ToString() => Name; // What a screen reader says.
 }
@@ -108,8 +109,8 @@ public partial class MainWindow : Window
 {
     public static readonly string ConfigPath = System.IO.Path.Combine(AppContext.BaseDirectory, "apps.json");
 
-    /// <summary>Something the user should know even while the drawer is closed.</summary>
-    public event Action<string>? Problem;
+    /// <summary>Something the user should know even while the drawer is closed, and whether it is a problem.</summary>
+    public event Action<string, bool>? Notice;
 
     readonly IntPtr handle;
     Catalog catalog = new();
@@ -156,7 +157,7 @@ public partial class MainWindow : Window
                 WriteStarter();
                 loaded = File.GetLastWriteTimeUtc(ConfigPath);
                 read = Catalog.Parse(File.ReadAllText(ConfigPath));
-                Problem?.Invoke($"apps.json now holds sorting rules instead of a fixed list. Your previous file is kept as {kept}.");
+                Notice?.Invoke($"apps.json now holds sorting rules instead of a fixed list. Your previous file is kept as {kept}.", true);
             }
             catalog = read;
             error = null;
@@ -176,7 +177,7 @@ public partial class MainWindow : Window
         hotkey?.Dispose();
         hotkey = new Hotkey(handle, catalog.Hotkey, Toggle);
         if (!hotkey.Registered)
-            Problem?.Invoke($"{catalog.Hotkey} is not available, probably because another app uses it. Change \"hotkey\" in apps.json.");
+            Notice?.Invoke($"{catalog.Hotkey} is not available, probably because another app uses it. Change \"hotkey\" in apps.json.", true);
 
         Scan(known: []);
     }
@@ -234,7 +235,7 @@ public partial class MainWindow : Window
         bool anyScript = tab == "All" && ShownScripts().Any(s => Catalog.Matches(new(), s.Name, "All", text));
         ScriptArea.Visibility = anyScript ? Visibility.Visible : Visibility.Collapsed;
 
-        int shown = sections.SelectMany(s => s.Tiles).DistinctBy(t => t.Name).Count(); // Favourites are listed twice.
+        int shown = sections.Where(s => s.Name != Web).SelectMany(s => s.Tiles).DistinctBy(t => t.Name).Count(); // Favourites are listed twice.
         var what = sections.Count > apps ? "Result" : "App";
         Subtitle.Text = error ?? (all.Count == 0 ? "Looking for your apps..."
             : shown == 0 && text.Trim() != "" ? $"Press Enter to run “{text.Trim()}”"
@@ -254,12 +255,28 @@ public partial class MainWindow : Window
 
     // ---- More than apps in the search ---------------------------------------------------------------------------------
 
-    static Tile Entry(string name, string glyph, Action run) => new(new() { Name = name, Icon = "glyph:" + glyph }) { Do = run };
+    /// <summary>What Enter does not pick by itself, as the text may be something to run.</summary>
+    const string Web = "WEB";
 
-    /// <summary>The result of a sum, which Enter copies.</summary>
-    static IEnumerable<Section> Before(string text)
+    static Tile Entry(string name, string glyph, Action run, string? more = null)
     {
-        if (Sum.Of(text) is { } v) yield return new("CALCULATOR", false, [Entry("= " + Sum.Show(v), "E8EF", () => Clipboard.SetText(Sum.Show(v)))]);
+        var t = new Tile(new() { Name = name, Icon = "glyph:" + glyph, Status = more }) { Do = run };
+        t.Refresh();
+        return t;
+    }
+
+    /// <summary>Answers: a sum, another unit, the time elsewhere, a timer.</summary>
+    IEnumerable<Section> Before(string text)
+    {
+        static Tile Copy(string answer, string glyph, string more, string copied) => Entry(answer, glyph, () => Clipboard.SetText(copied), more);
+        if (Sum.Of(text) is { } v) yield return new("CALCULATOR", false, [Copy("= " + Sum.Show(v), "E8EF", "Enter copies it", Sum.Show(v))], Wide: true);
+        if (Units.Of(text) is var (value, unit)) yield return new("CONVERTER", false, [Copy($"= {value} {unit}".TrimEnd(), "E8AB", "Enter copies the number", value)], Wide: true);
+        if (Places.Of(text, DateTimeOffset.Now) is { Count: > 0 } times) yield return new("WORLD CLOCK", false, times.Select(t => Copy(t.Time, "E774", t.About, t.Time)).ToList(), Wide: true);
+        if (Units.Timer(text) is { } wait) yield return new("TIMER", false, [Entry($"Timer: {wait.Name}", "E916", async () =>
+        {
+            await Task.Delay(wait.Time);
+            Notice?.Invoke($"Time is up: {wait.Name}", false);
+        }, "Enter starts it, and NOIR tells you when the time is up")], Wide: true);
     }
 
     /// <summary>What else fits the text: a program by its file name, settings, commands and files.</summary>
@@ -277,6 +294,7 @@ public partial class MainWindow : Window
         if (rows.Count > 0) yield return new("SETTINGS", false, rows);
         if (!called && commands.Count > 0) yield return new("COMMANDS", false, commands);
         if (files.Count > 0) yield return new("FILES", false, files);
+        yield return new(Web, false, [Entry("Search the web", "E774", () => Run(catalog.Web + Uri.EscapeDataString(text), null))]);
     }
 
     IEnumerable<Tile> Commands() =>
@@ -286,6 +304,11 @@ public partial class MainWindow : Window
         Entry("Sign out", "F3B1", () => Sure("Sign out", "/l")),
         Entry("Restart", "E777", () => Sure("Restart", "/r /t 0")),
         Entry("Shut down", "E7E8", () => Sure("Shut down", "/s /t 0")),
+        Entry("Emoji and signs", "E76E", () =>
+        {
+            if (previous != 0) SetForegroundWindow(previous); // Where they are typed.
+            Noir.App.TellDesktop("show emoji");
+        }),
         Entry("Empty Recycle Bin", "E74D", () => Task.Run(() => SHEmptyRecycleBin(0, null, 0))),
         Entry("Exit NOIR", "E7A7", () => Application.Current.Shutdown()),
     ];
@@ -421,7 +444,7 @@ public partial class MainWindow : Window
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        var first = Sections.Items.OfType<Section>().FirstOrDefault()?.Tiles[0];
+        var first = Sections.Items.OfType<Section>().FirstOrDefault(s => s.Name != Web)?.Tiles[0];
         if (e.Key == Key.Escape) Close(restoreFocus: true);
         else if (e.Key == Key.Enter && Search.IsKeyboardFocused && Search.Text.Trim() != "")
         {

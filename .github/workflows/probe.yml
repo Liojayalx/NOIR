@@ -1,4 +1,4 @@
-name: "Temporary: the emoji panel"
+name: "Temporary: themes and the search"
 on: [push]
 permissions:
   contents: read
@@ -8,6 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: cargo build --release --locked
+      - run: dotnet run --project tests/launch
       - run: dotnet publish app -c Release -o out
       - uses: actions/upload-artifact@v7
         with: { name: noir-probe, path: out/NOIR.exe }
@@ -18,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        test: [probe.ps1 emoji, features.ps1 emoji]
+        test: [probe.ps1 drawer, features.ps1 emoji, features.ps1 drawer, settings\smoke.ps1]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6

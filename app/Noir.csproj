@@ -32,6 +32,9 @@
     <!-- Written next to the exe on first run, so the published app really is one file. -->
     <EmbeddedResource Include="Launch/apps.json" LogicalName="apps.json" />
     <None Remove="Launch/apps.json" />
+    <EmbeddedResource Include="Launch/known.txt" LogicalName="known.txt" />
+    <EmbeddedResource Include="Launch/places.txt" LogicalName="places.txt" />
+    <EmbeddedResource Include="../themes.txt" LogicalName="themes.txt" />
     <EmbeddedResource Include="$(Desktop)" LogicalName="noir-shell.exe" />
   </ItemGroup>
   <Target Name="NeedsDesktop" BeforeTargets="PrepareForBuild">

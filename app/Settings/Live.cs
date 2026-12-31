@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
+using Noir;
 
 namespace NoirSettings;
 
@@ -138,7 +139,7 @@ public sealed class Live : INotifyPropertyChanged
                 break;
             case "personalization":
                 LoadLook();
-                if (Themes.Count == 0) Themes = Look.Quick.Select(q => new QuickTheme(q.Name, q.Accent, Look.Paint(q, 320, 180))).ToList();
+                if (Themes.Count == 0) Themes = Theme.All.Select(t => new QuickTheme(t.Name, t.Accent, Look.Paint(t, 240, 135))).ToList();
                 break;
         }
         Changed();
@@ -259,7 +260,7 @@ public sealed class Live : INotifyPropertyChanged
         var (w, h) = ((int)(SystemParameters.PrimaryScreenWidth * Look.Scale), (int)(SystemParameters.PrimaryScreenHeight * Look.Scale));
         Do(() =>
         {
-            var quick = Look.Quick.Single(q => q.Name == theme);
+            var quick = Theme.All.Single(t => t.Name == theme);
             var folder = Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoirSettings")).FullName;
             var file = Path.Combine(folder, theme + ".png");
             var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(Look.Paint(quick, w, h)) } };
@@ -268,6 +269,7 @@ public sealed class Live : INotifyPropertyChanged
             Win.SetPersonalize("AppsUseLightTheme", false);
             Win.SetPersonalize("SystemUsesLightTheme", false);
             Win.SetAccent(quick.Accent.R, quick.Accent.G, quick.Accent.B);
+            Pages.SetTheme(Theme.All.IndexOf(quick));
         });
     }
 
@@ -280,60 +282,103 @@ public sealed class Live : INotifyPropertyChanged
     }
 }
 
-/// <summary>The quick themes. Their wallpapers are drawn here, at the size of the screen they are for.</summary>
+/// <summary>The themes' wallpapers, drawn here at the size of the screen they are for.</summary>
 static class Look
 {
-    public sealed record Theme(string Name, Color Accent, bool Halo)
-    {
-        public override string ToString() => Name;
-    }
-
     public static double Scale = 1;
-    public static readonly Theme[] Quick =
-    [
-        new("Noir", Color.FromRgb(0x8E, 0x8C, 0xE0), true), new("Silver", Color.FromRgb(0x8A, 0x8D, 0x96), false), new("Midnight", Color.FromRgb(0x3C, 0x6F, 0xC8), false),
-        new("Crimson", Color.FromRgb(0xB8, 0x32, 0x3C), true), new("Emerald", Color.FromRgb(0x2E, 0x8B, 0x5E), false), new("Ember", Color.FromRgb(0xC8, 0x7A, 0x32), true),
-    ];
 
     public static BitmapSource Paint(Theme t, int width, int height)
     {
         Color A(byte alpha) => Color.FromArgb(alpha, t.Accent.R, t.Accent.G, t.Accent.B);
+        static Color Dark(int c) => Color.FromRgb((byte)c, (byte)c, (byte)(c + 2));
+        var random = new Random(1); // A fixed seed, so a theme always looks the same.
         var visual = new DrawingVisual();
         using (var d = visual.RenderOpen())
         {
-            d.PushTransform(new ScaleTransform(width / 1600.0, height / 900.0));
-            d.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x0A, 0x0A, 0x0C), Color.FromRgb(0x16, 0x16, 0x1A), 90), null, new(0, 0, 1600, 900));
-            if (t.Halo)
+            // A mountain range, highest in the middle or all along.
+            void Ridge(int floor, int peak, int shade, bool middle, byte edge)
             {
-                d.DrawEllipse(new RadialGradientBrush(A(110), A(0)), null, new(800, 560), 760, 420);
-                foreach (var (thick, alpha) in new (double, byte)[] { (34, 22), (18, 40), (9, 90) }) d.DrawEllipse(null, new Pen(new SolidColorBrush(A(alpha)), thick), new(800, 560), 270, 270);
-                d.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromRgb(0xF4, 0xF3, 0xFA)), 4), new(800, 560), 270, 270);
-                // Two ridges: fixed seed, so a theme always looks the same.
-                foreach (var (floor, peak, shade) in new[] { (640, 210, (byte)0x15), (760, 150, (byte)0x09) })
+                var ridge = new StreamGeometry();
+                using (var g = ridge.Open())
                 {
-                    var random = new Random(floor);
-                    var ridge = new StreamGeometry();
-                    using (var g = ridge.Open())
+                    g.BeginFigure(new(0, 900), true, true);
+                    for (int x = 0; x <= 1600; x += 32)
                     {
-                        g.BeginFigure(new(0, 900), true, true);
-                        for (int x = 0; x <= 1600; x += 32)
-                            g.LineTo(new(x, floor - peak * Math.Exp(-Math.Pow((x - 800) / 330.0, 2)) - random.Next(0, 46) + Math.Sin(x / 130.0 + floor) * 24), true, false);
-                        g.LineTo(new(1600, 900), true, false);
+                        var high = middle ? Math.Exp(-Math.Pow((x - 800) / 330.0, 2)) : Math.Abs(Math.Sin(x / 240.0 + floor) + Math.Sin(x / 97.0 + peak)) / 2;
+                        g.LineTo(new(x, floor - peak * high - random.Next(0, 46) + Math.Sin(x / 130.0 + floor) * 24), true, false);
                     }
-                    d.DrawGeometry(new LinearGradientBrush(Color.FromRgb((byte)(shade + 14), (byte)(shade + 14), (byte)(shade + 18)), Color.FromRgb(6, 6, 8), 90), new Pen(new SolidColorBrush(A(70)), 1.5), ridge);
+                    g.LineTo(new(1600, 900), true, false);
+                }
+                d.DrawGeometry(new LinearGradientBrush(Dark(shade + 14), Dark(6), 90), new Pen(new SolidColorBrush(A(edge)), 1.5), ridge);
+            }
+            void Stars(int count, int floor)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    var (at, size, bright) = (new Point(random.NextDouble() * 1600, random.NextDouble() * floor), 0.6 + Math.Pow(random.NextDouble(), 4) * 2.4, (byte)random.Next(60, 230));
+                    if (size > 2) d.DrawEllipse(new RadialGradientBrush(A(120), A(0)), null, at, size * 9, size * 9);
+                    d.DrawEllipse(new SolidColorBrush(Color.FromArgb(bright, 0xF4, 0xF3, 0xFA)), null, at, size, size);
                 }
             }
-            else
-                for (int i = 0; i < 26; i++) // Silk: many thin lines that drift apart.
-                {
-                    var wave = new StreamGeometry();
-                    using (var g = wave.Open())
+
+            d.PushTransform(new ScaleTransform(width / 1600.0, height / 900.0));
+            d.DrawRectangle(new LinearGradientBrush(Dark(0x0A), Dark(0x16), 90), null, new(0, 0, 1600, 900));
+            switch (t.Style)
+            {
+                case "Halo":
+                    d.DrawEllipse(new RadialGradientBrush(A(110), A(0)), null, new(800, 560), 760, 420);
+                    foreach (var (thick, alpha) in new (double, byte)[] { (34, 22), (18, 40), (9, 90) }) d.DrawEllipse(null, new Pen(new SolidColorBrush(A(alpha)), thick), new(800, 560), 270, 270);
+                    d.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromRgb(0xF4, 0xF3, 0xFA)), 4), new(800, 560), 270, 270);
+                    Ridge(640, 210, 0x15, true, 70);
+                    Ridge(760, 150, 0x09, true, 70);
+                    break;
+                case "Silk": // Many thin lines that drift apart.
+                    for (int i = 0; i < 26; i++)
                     {
-                        g.BeginFigure(new(-20, 640 + i * 5), false, false);
-                        g.BezierTo(new(420, 900 - i * 13), new(760, 220 + i * 17), new(1620, 300 + i * 4), true, false);
+                        var wave = new StreamGeometry();
+                        using (var g = wave.Open())
+                        {
+                            g.BeginFigure(new(-20, 640 + i * 5), false, false);
+                            g.BezierTo(new(420, 900 - i * 13), new(760, 220 + i * 17), new(1620, 300 + i * 4), true, false);
+                        }
+                        d.DrawGeometry(null, new Pen(new SolidColorBrush(i == 0 ? Color.FromRgb(0xEC, 0xEC, 0xF2) : A((byte)(150 - i * 5))), i == 0 ? 3 : 7), wave);
                     }
-                    d.DrawGeometry(null, new Pen(new SolidColorBrush(i == 0 ? Color.FromRgb(0xEC, 0xEC, 0xF2) : A((byte)(150 - i * 5))), i == 0 ? 3 : 7), wave);
-                }
+                    break;
+                case "Stars": // A clear night with a band of haze.
+                    d.PushTransform(new RotateTransform(-24, 800, 450));
+                    d.DrawEllipse(new RadialGradientBrush(A(95), A(0)), null, new(800, 430), 1100, 190);
+                    d.DrawEllipse(new RadialGradientBrush(A(70), A(0)), null, new(980, 410), 420, 110);
+                    d.Pop();
+                    Stars(420, 900);
+                    Ridge(860, 70, 0x05, false, 45);
+                    break;
+                case "Aurora": // Curtains of light over the hills.
+                    Stars(140, 520);
+                    for (int c = 0; c < 3; c++)
+                        for (int x = 0; x < 1600; x += 5)
+                        {
+                            var foot = 470 + c * 70 + Math.Sin(x / 210.0 + c * 2) * 70 + Math.Sin(x / 83.0 + c) * 22;
+                            var high = 250 + Math.Sin(x / 47.0 + c * 3) * 60 + Math.Sin(x / 19.0) * 24;
+                            var light = new LinearGradientBrush([new(A(0), 0), new(A((byte)(58 - c * 14)), 0.75), new(A(0), 1)], 90);
+                            d.DrawRectangle(light, null, new(x, foot - high, 6, high));
+                        }
+                    Ridge(760, 130, 0x0B, false, 60);
+                    Ridge(850, 80, 0x03, false, 40);
+                    break;
+                case "Peaks": // Ranges behind each other, with the light behind them.
+                    d.DrawEllipse(new RadialGradientBrush(A(130), A(0)), null, new(1120, 420), 700, 380);
+                    d.DrawEllipse(new SolidColorBrush(Color.FromRgb(0xF4, 0xF3, 0xFA)), null, new(1120, 330), 46, 46);
+                    foreach (var (floor, peak, shade) in new[] { (560, 260, 0x24), (660, 220, 0x1A), (770, 170, 0x10), (870, 110, 0x06) }) Ridge(floor, peak, shade, false, (byte)(shade * 3));
+                    break;
+                case "Grid": // A floor of lines that runs to a low sun.
+                    d.DrawEllipse(new RadialGradientBrush(A(120), A(0)), null, new(800, 560), 820, 330);
+                    d.DrawEllipse(new LinearGradientBrush(Color.FromRgb(0xF4, 0xF3, 0xFA), t.Accent, 90), null, new(800, 470), 170, 170);
+                    for (int i = 0; i < 6; i++) d.DrawRectangle(new SolidColorBrush(Dark(0x12)), null, new(600, 455 + i * 24, 400, 3 + i * 2.4));
+                    d.DrawRectangle(new LinearGradientBrush(Dark(0x0D), Dark(0x07), 90), null, new(0, 580, 1600, 320));
+                    for (int i = -30; i <= 30; i++) d.DrawLine(new Pen(new SolidColorBrush(A(95)), 1.6), new(800 + i * 34, 580), new(800 + i * 250, 900));
+                    for (double y = 1; y < 330; y *= 1.45) d.DrawLine(new Pen(new SolidColorBrush(A(95)), 1.6), new(0, 579 + y), new(1600, 579 + y));
+                    break;
+            }
             d.Pop();
         }
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);

@@ -11,14 +11,18 @@ public static class Sum
     {
         // Longer than anyone types. Every bracket and sign goes one call deeper, and too many would end the program.
         if (text.Length > 500) return null;
-        // In "1,000" the comma only groups digits, unless this is a country where it starts the decimals.
-        var decimals = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator == ",";
-        text = Regex.Replace(text, decimals ? "," : @",(?=\d{3}(?!\d))", decimals ? "." : "");
-        text = Regex.Replace(text, @"\s+", "").ToLowerInvariant().Replace('\u00D7', '*').Replace('\u00F7', '/').Replace('\u2212', '-');
+        text = Regex.Replace(Plain(text), @"\s+", "").ToLowerInvariant().Replace('\u00D7', '*').Replace('\u00F7', '/').Replace('\u2212', '-');
         if (!Regex.IsMatch(text, @"\d|pi") || !Regex.IsMatch(text, @"[-+*/^%(]") || Regex.IsMatch(text, @"\A-[\d.]+\z")) return null;
         int at = 0;
         try { return Add(text, ref at) is var v && at == text.Length && double.IsFinite(v) ? v : null; }
         catch (FormatException) { return null; }
+    }
+
+    /// <summary>Numbers as programs write them. In "1,000" the comma only groups digits, unless this is a country where it starts the decimals.</summary>
+    public static string Plain(string text)
+    {
+        var decimals = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator == ",";
+        return Regex.Replace(text, decimals ? "," : @",(?=\d{3}(?!\d))", decimals ? "." : "");
     }
 
     public static string Show(double v) => Math.Round(v, 10).ToString("G12", CultureInfo.CurrentCulture);

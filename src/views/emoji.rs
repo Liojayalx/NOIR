@@ -32,6 +32,9 @@ const SIGNS: usize = 9;
 const FACES: usize = 10;
 /// How many of the last used are kept: four rows.
 const KEPT: usize = 4 * COLUMNS;
+/// On the tabs from Smileys to Symbols.
+const ICONS: [&str; 8] =
+    ["\u{1f600}", "\u{1f44b}", "\u{1f43b}", "\u{1f354}", "\u{1f697}", "\u{26bd}", "\u{1f4a1}", "\u{1f523}"];
 const TONES: [&str; 6] = ["none", "light", "medium-light", "medium", "medium-dark", "dark"];
 const EMOJI_FONT: &str = "Segoe UI Emoji";
 
@@ -231,7 +234,7 @@ impl View for Emoji {
                 RECENT => ui.icon(r, '\u{e81c}', 13., a(WHITE, 0.85)),
                 SIGNS => ui.text(r, "\u{3a9}", 14., 400, a(WHITE, 0.85), Align::Center),
                 FACES => ui.text(r, ";-)", 11.5, 600, a(WHITE, 0.85), Align::Center),
-                _ => ui.emoji(r, self.all.iter().find(|e| e.tab == i).map_or("", |e| e.s), 14.),
+                _ => ui.emoji(r, ICONS[i - 1], 14.),
             }
             if i == self.tab && !searching {
                 ui.fill((r.0 + 8., HEAD + TABS - 5., each - 16., 2.), a(ui.accent(), 1.), 1.);
@@ -256,8 +259,9 @@ impl View for Emoji {
             for &(at, column, span) in &self.rows[row] {
                 let (i, id) = (self.shown[at], ITEM + at);
                 let r = (x + column as f32 * CELL + 1., y + 1., span as f32 * CELL - 2., CELL - 2.);
-                ui.button(r, id, 6.);
+                ui.hit(r, id);
                 if at == self.sel {
+                    ui.fill(r, a(WHITE, 0.09), 6.);
                     ui.chosen(r, id);
                 }
                 match self.all[i].tab {

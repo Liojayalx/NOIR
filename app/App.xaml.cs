@@ -11,7 +11,7 @@ namespace Noir;
 
 /// <summary>
 /// The whole of NOIR in one exe: the desktop (a small Rust program carried inside), the app drawer and the settings.
-/// Only one copy runs. Everyone else, the desktop included, sends it a word: "start", "launcher", "settings [page]" or "exit".
+/// Only one copy runs. Everyone else, the desktop included, sends it a word: "start", "launcher", "settings [page]", "theme" or "exit".
 /// </summary>
 public partial class App : Application
 {
@@ -50,6 +50,7 @@ public partial class App : Application
         }
         mail = new HwndSource(new HwndSourceParameters(Name) { ParentWindow = -3, WindowStyle = 0 }); // -3: receives messages, never shows.
         mail.AddHook(Receive);
+        Theme.Show();
         Do(ask);
     }
 
@@ -70,6 +71,9 @@ public partial class App : Application
                 break;
             case "quick":
                 Quick(words.ElementAtOrDefault(1) ?? "");
+                break;
+            case "theme":
+                Theme.Show();
                 break;
             case "exit":
                 Shutdown();
@@ -131,7 +135,7 @@ public partial class App : Application
             Visible = true,
         };
         tray.MouseClick += (_, a) => { if (a.Button == Forms.MouseButtons.Left) drawer.Open(); };
-        drawer.Problem += text => tray.ShowBalloonTip(6000, "NOIR", text, Forms.ToolTipIcon.Warning);
+        drawer.Notice += (text, bad) => tray.ShowBalloonTip(6000, "NOIR", text, bad ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.None);
         drawer.Reload();
         return drawer;
     }

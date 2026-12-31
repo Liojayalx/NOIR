@@ -12,6 +12,11 @@
     <SolidColorBrush x:Key="Text" Color="#F3F3F6" />
     <SolidColorBrush x:Key="Muted" Color="#A0A0A9" />
     <SolidColorBrush x:Key="Accent" Color="#A9A6F2" />
+    <!-- With Accent, Back, Pane, Card and Raised, these follow the theme (Theme.cs), so they are looked up as DynamicResource. -->
+    <SolidColorBrush x:Key="Glow" Color="#147C8CFF" />
+    <Color x:Key="GlowColor">#7C8CFF</Color>
+    <SolidColorBrush x:Key="Focus" Color="#5A64A8" />
+    <SolidColorBrush x:Key="Glass" Color="#EB121214" />
     <SolidColorBrush x:Key="Warn" Color="#F0A08C" />
     <FontFamily x:Key="Glyphs">Segoe MDL2 Assets</FontFamily>
     <BooleanToVisibilityConverter x:Key="Show" />
@@ -42,7 +47,7 @@
       <Setter Property="FontFamily" Value="Segoe UI Semibold" />
     </Style>
     <Style x:Key="Panel" TargetType="Border">
-      <Setter Property="Background" Value="{StaticResource Card}" />
+      <Setter Property="Background" Value="{DynamicResource Card}" />
       <Setter Property="BorderBrush" Value="{StaticResource Line}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="10" />
@@ -53,7 +58,7 @@
     <!-- Everything clickable: a dark card that lights up. -->
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource Text}" />
-      <Setter Property="Background" Value="{StaticResource Raised}" />
+      <Setter Property="Background" Value="{DynamicResource Raised}" />
       <Setter Property="BorderBrush" Value="#3A3A41" />
       <Setter Property="Padding" Value="14,7" />
       <Setter Property="Cursor" Value="Hand" />
@@ -63,7 +68,7 @@
           <ControlTemplate TargetType="Button">
             <Grid>
               <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8" />
-              <Border x:Name="Glow" Opacity="0" Background="#0DFFFFFF" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="8" />
+              <Border x:Name="Glow" Opacity="0" Background="#0DFFFFFF" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="8" />
               <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
             </Grid>
             <ControlTemplate.Triggers>
@@ -79,7 +84,7 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style x:Key="Row" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Background" Value="{StaticResource Card}" />
+      <Setter Property="Background" Value="{DynamicResource Card}" />
       <Setter Property="BorderBrush" Value="{StaticResource Line}" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
@@ -110,7 +115,7 @@
           <ControlTemplate TargetType="RadioButton">
             <Grid Height="38" Margin="0,1">
               <Border x:Name="Face" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent" Background="Transparent" />
-              <Border x:Name="Mark" Width="3" Height="18" CornerRadius="2" Background="{StaticResource Accent}" HorizontalAlignment="Left" Opacity="0" />
+              <Border x:Name="Mark" Width="3" Height="18" CornerRadius="2" Background="{DynamicResource Accent}" HorizontalAlignment="Left" Opacity="0" />
               <StackPanel Orientation="Horizontal" Margin="16,0">
                 <TextBlock Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="17" Width="36" />
                 <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
@@ -118,7 +123,7 @@
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#1A1A1D" /></Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}" /></Trigger>
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="Face" Property="Background" Value="#232328" />
                 <Setter TargetName="Face" Property="BorderBrush" Value="#55555F" />
@@ -143,8 +148,8 @@
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Track" Property="Background" Value="{StaticResource Accent}" />
-                <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource Accent}" />
+                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}" />
+                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}" />
                 <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
                 <Setter TargetName="Knob" Property="Fill" Value="#17171A" />
               </Trigger>
@@ -171,7 +176,7 @@
               <Track x:Name="PART_Track">
                 <Track.DecreaseRepeatButton>
                   <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
-                    <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"><Border Height="4" CornerRadius="2" Background="{StaticResource Accent}" /></Border></ControlTemplate></RepeatButton.Template>
+                    <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"><Border Height="4" CornerRadius="2" Background="{DynamicResource Accent}" /></Border></ControlTemplate></RepeatButton.Template>
                   </RepeatButton>
                 </Track.DecreaseRepeatButton>
                 <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Style="{StaticResource Invisible}" /></Track.IncreaseRepeatButton>
@@ -214,7 +219,7 @@
               <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                 <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent" /></ControlTemplate></ToggleButton.Template>
               </ToggleButton>
-              <Border x:Name="Face" IsHitTestVisible="False" Background="{StaticResource Raised}" BorderBrush="#3A3A41" BorderThickness="1" CornerRadius="7" Padding="12,7,10,7">
+              <Border x:Name="Face" IsHitTestVisible="False" Background="{DynamicResource Raised}" BorderBrush="#3A3A41" BorderThickness="1" CornerRadius="7" Padding="12,7,10,7">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="10,0,0,0" />
                   <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" VerticalAlignment="Center" />
@@ -227,8 +232,8 @@
               </Popup>
             </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger>
-              <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}" /></Trigger>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}" /></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>

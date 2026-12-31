@@ -141,6 +141,8 @@ function Point($t) { [F]::Move([int]($t.Rect.X + $t.Rect.Width / 2), [int]($t.Re
 function Names($window) { (Things $window | ForEach-Object { $_.Name }) -join " | " }
 function Overlaps($window) { $b = @(Things $window | Where-Object Button | Sort-Object { $_.Rect.X }); (1..($b.Count - 1) | Where-Object { $b[$_].Rect.X -lt $b[$_ - 1].Rect.X + $b[$_ - 1].Rect.Width - 1 } | ForEach-Object { "$($b[$_ - 1].Name) and $($b[$_].Name)" }) -join "; " }
 function Notepad($text) { Set-Content "$env:TEMP\$text.txt" $text; $p = Start-Process notepad "$env:TEMP\$text.txt" -PassThru; [void](Until 10 { $p.Refresh(); $p.MainWindowHandle -ne $none }); $p }
+# What is written in a window of Notepad.
+function Written($pad) { $all = $A::FromHandle($pad.MainWindowHandle).FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | Where-Object { @($_.GetSupportedPatterns()) -contains [Windows.Automation.TextPattern]::Pattern }; @($all)[0].GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(500).Trim() }
 function Pins($keys) { [void](New-Item HKCU:\Software\NOIR -Force); Set-ItemProperty HKCU:\Software\NOIR Pins ($keys -join "|") }
 
 $state = [F]::State(); [F]::Animate()
@@ -313,14 +315,12 @@ if ($Part -eq "clip") {
     "first line", "second line", "third line" | ForEach-Object { Set-Clipboard $_; Start-Sleep 1 }; $b = New-Object Drawing.Bitmap 60, 40; [Drawing.Graphics]::FromImage($b).Clear([Drawing.Color]::Red); [Windows.Forms.Clipboard]::SetImage($b); Start-Sleep 1
     [F]::Front($pad.MainWindowHandle); [F]::Hold(0x5B); [F]::Keys(0x56); [F]::Release(0x5B); [void](Until 4 { [F]::Shown("NOIR Clipboard") }); Start-Sleep 2
     Check "it lists what was copied: $(Names 'NOIR Clipboard')" ((Names "NOIR Clipboard") -like "*Picture*third line*second line*first line*")
-    [void](Press "NOIR Clipboard" "*second line*"); Start-Sleep 2; $e = $A::FromHandle($pad.MainWindowHandle).FindFirst("Descendants", (New-Object Windows.Automation.OrCondition (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)), (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::Document))))
-    $t = $e.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(200); Check "and pastes it into the window in use: '$($t.Trim())'" ($t -like "*second line*")
+    [void](Press "NOIR Clipboard" "*second line*"); Start-Sleep 2; $t = Written $pad; Check "and pastes it into the window in use: '$t'" ($t -like "*second line*")
   }
 }
 if ($Part -eq "emoji") {
-  $E = "NOIR Emoji"; $pad = Notepad "typed"; $kinds = [Windows.Automation.ControlType]::Edit, [Windows.Automation.ControlType]::Document | ForEach-Object { New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, $_) }
-  $doc = $A::FromHandle($pad.MainWindowHandle).FindFirst("Descendants", (New-Object Windows.Automation.OrCondition $kinds))
-  function Typed { $doc.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(500).Trim() }
+  $E = "NOIR Emoji"; $pad = Notepad "typed"
+  function Typed { Written $pad }
   function Panel { [F]::Front($pad.MainWindowHandle); [F]::Hold(0x5B); [F]::Keys(0xBE); [F]::Release(0x5B); $ok = Until 10 { [F]::Shown($E) }; Start-Sleep 1; $ok }
   function Letters($text) { $text.ToUpper().ToCharArray() | ForEach-Object { [F]::Keys([byte]$_) }; Start-Sleep 1 }
   function At { (Things $E | Where-Object Focus).Name }
@@ -393,6 +393,12 @@ if ($Part -eq "drawer") {
   Set-Content "$env:USERPROFILE\Documents\Quarterly zebra plan.txt" "x"
   function Title { $r = [F]::Rect([F]::FindWindowEx($none, $none, [NullString]::Value, $D)); $b = New-Object Drawing.Bitmap 180, 30; [Drawing.Graphics]::FromImage($b).CopyFromScreen($r.Left + 24, $r.Top + 30, 0, 0, $b.Size); foreach ($y in 0..29) { foreach ($x in 0..179) { if ($b.GetPixel($x, $y).R -gt 190) { "$x,$y" } } } }
   Start-Sleep 6; Search "12 * (3 + 4)"; $title = @(Title); Check "a sum: $(All)" ($null -ne (Find "= 84" (Drawer))); [F]::Keys(0x0D); Start-Sleep 1; Check "Enter copies the result: $([Windows.Forms.Clipboard]::GetText())" ([Windows.Forms.Clipboard]::GetText() -eq "84")
+  Search "10 km in miles"; Check "another unit: $(All)" ($null -ne (Find "= 6.213712 miles" (Drawer))); [F]::Keys(0x0D); Start-Sleep 1; Check "Enter copies the number: $([Windows.Forms.Clipboard]::GetText())" ([Windows.Forms.Clipboard]::GetText() -eq "6.213712")
+  Search "time in tokyo"; $tokyo = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, "UTC", "Tokyo Standard Time"); $shown = All; Check "the time in Tokyo, which is $($tokyo.ToShortTimeString()): $shown" ($shown -match "\b$($tokyo.Hour % 12 + $(if ($tokyo.Hour % 12) { 0 } else { 12 })):\d\d.+ in Tokyo \|")
+  Search "timer 2 s"; [F]::Keys(0x0D); $said = Until 12 { (Names "NOIR Notification") -like "*Time is up: 2 s*" }; Check "a timer says when the time is up: $(Names 'NOIR Notification')" $said
+  $pad = Notepad "faces"; [F]::Front($pad.MainWindowHandle); Search "emoji"; [void](Hit "Emoji and signs"); $seen = Until 5 { [F]::Shown("NOIR Emoji") }; Start-Sleep 1; [F]::Keys(0x48); [F]::Keys(0x49); Start-Sleep 1; [F]::Keys(0x1B); Start-Sleep 1
+  Check "the search opens the panel with emoji, for the window that was in use" ($seen -and [F]::GetForegroundWindow() -eq $pad.MainWindowHandle -and (Written $pad) -eq "faces"); Stop-Process $pad
+  Search "zzqx nothing"; Check "the web is there for the rest: $(All)" ($null -ne (Find "Search the web" (Drawer)) -and (All) -like "*Press Enter to run*")
   Search "mono audio"; Check "a setting: $(All)" ($null -ne (Find "Mono audio" (Drawer))); $drawn = (All) -split " \| "; [void](Hit "Mono audio")
   $S = $null; $seen = Until 15 { $script:S = $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR Settings"))); $script:S -and (Find "Mono audio" $script:S) }; Check "opens where it is" $seen
   $code = @($drawn + @($S.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) | Where-Object { $_ -match "Noir(Launch|Settings)|\{ |System\." }); Check "a screen reader hears names, not code: $($code -join ' ~ ')" ($code.Count -eq 0)

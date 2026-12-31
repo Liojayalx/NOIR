@@ -640,9 +640,14 @@ impl Ui<'_> {
         })
     }
 
+    /// Makes `r` clickable and no more, for many small things: every step of a highlight draws all of them again.
+    pub fn hit(&mut self, r: R, id: usize) {
+        self.st.hits.push((self.seen(r), id));
+    }
+
     /// Makes `r` clickable. Returns how strongly to highlight it, easing from 0 to 1 on hover.
     pub fn hot(&mut self, r: R, id: usize) -> f32 {
-        self.st.hits.push((self.seen(r), id));
+        self.hit(r, id);
         if self.st.focus == id {
             self.stroke(r, a(self.accent(), 1.), 5.);
         }

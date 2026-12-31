@@ -141,6 +141,8 @@ function Point($t) { [F]::Move([int]($t.Rect.X + $t.Rect.Width / 2), [int]($t.Re
 function Names($window) { (Things $window | ForEach-Object { $_.Name }) -join " | " }
 function Overlaps($window) { $b = @(Things $window | Where-Object Button | Sort-Object { $_.Rect.X }); (1..($b.Count - 1) | Where-Object { $b[$_].Rect.X -lt $b[$_ - 1].Rect.X + $b[$_ - 1].Rect.Width - 1 } | ForEach-Object { "$($b[$_ - 1].Name) and $($b[$_].Name)" }) -join "; " }
 function Notepad($text) { Set-Content "$env:TEMP\$text.txt" $text; $p = Start-Process notepad "$env:TEMP\$text.txt" -PassThru; [void](Until 10 { $p.Refresh(); $p.MainWindowHandle -ne $none }); $p }
+# What is written in a window of Notepad.
+function Written($pad) { $all = $A::FromHandle($pad.MainWindowHandle).FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | Where-Object { @($_.GetSupportedPatterns()) -contains [Windows.Automation.TextPattern]::Pattern }; @($all)[0].GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(500).Trim() }
 function Pins($keys) { [void](New-Item HKCU:\Software\NOIR -Force); Set-ItemProperty HKCU:\Software\NOIR Pins ($keys -join "|") }
 
 $state = [F]::State(); [F]::Animate()
@@ -163,25 +165,23 @@ function Pic($name, $h, $margin = 6) {
   $b = New-Object Drawing.Bitmap $w, $hh; [Drawing.Graphics]::FromImage($b).CopyFromScreen($x, $y, 0, 0, $b.Size); $m = New-Object IO.MemoryStream; $b.Save($m, $codec, $quality)
   $t = [Convert]::ToBase64String($m.ToArray()); for ($i = 0; $i -lt $t.Length; $i += 8000) { "PIC ${name}: " + $t.Substring($i, [math]::Min(8000, $t.Length - $i)) }
 }
-$E = "NOIR Emoji"; $pad = Notepad "typed"
-function Panel { [F]::Front($pad.MainWindowHandle); [F]::Hold(0x5B); [F]::Keys(0xBE); [F]::Release(0x5B); $ok = Until 10 { [F]::Shown($E) }; Start-Sleep 1; $ok }
-$t = [Diagnostics.Stopwatch]::StartNew(); $ok = Panel; Check "opened after $($t.ElapsedMilliseconds - 1000) ms" $ok
-[F]::Keys(0x1B); Start-Sleep 1; $t.Restart(); $ok = Panel; Check "again after $($t.ElapsedMilliseconds - 1000) ms" $ok
-$shell = Get-Process noir-shell | Sort-Object CPU | Select-Object -Last 1
-foreach ($tab in "Smileys", "People", "Nature", "Food", "Travel", "Activities", "Objects", "Symbols", "Signs", "Faces") {
-  [void](Press $E $tab); Start-Sleep 1; Pic $tab.ToLower() $E
-  $shell.Refresh(); $was = $shell.TotalProcessorTime.TotalMilliseconds; $r = [F]::Rect([F]::Noir($E)); $w = [Diagnostics.Stopwatch]::StartNew()
-  1..40 | ForEach-Object { [F]::Move($r.Left + 30 + 40 * ($_ % 8), $r.Top + 100 + 40 * [math]::Floor($_ / 8)) }; Start-Sleep -Milliseconds 300
-  $shell.Refresh(); "$tab`: moving over 40 cells in $($w.ElapsedMilliseconds) ms took $([int]($shell.TotalProcessorTime.TotalMilliseconds - $was)) ms of the processor"
-  if ($tab -eq "Signs") { foreach ($i in 1..8) { [F]::Wheel(-600); Start-Sleep -Milliseconds 400; Pic "signs$([char](96 + $i))" $E } }
-  if ($tab -eq "People") { foreach ($i in 1..4) { [F]::Wheel(-600); Start-Sleep -Milliseconds 400; Pic "people$([char](96 + $i))" $E } }
-  if ($tab -eq "Faces") { foreach ($i in 1..3) { [F]::Wheel(-600); Start-Sleep -Milliseconds 400; Pic "faces$([char](96 + $i))" $E } }
-  if ($tab -eq "Symbols") { [F]::Wheel(-900); Start-Sleep -Milliseconds 400; Pic "symbolsb" $E }
-  [F]::Move(5, 5)
+# Pictures of themes in the settings, the drawer and on the desktop.
+$S = "NOIR Settings"
+function Root($name) { $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name))) }
+function In($window, $name) { (Root $window).FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name))) }
+function Do($e) { if ($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true } }
+$none = [IntPtr]::Zero
+Start-Process $Exe "settings personalization"; [void](Until 20 { Root $S }); $sw = [Diagnostics.Stopwatch]::StartNew(); [void](Until 30 { In $S "Sunset" }); "the themes are there after $($sw.ElapsedMilliseconds) ms"; Start-Sleep 2
+$h = [F]::FindWindowEx($none, $none, [NullString]::Value, $S); [void][F]::ShowWindow($h, 3); Start-Sleep 2; Pic "personalization" $none
+foreach ($t in "Midnight", "Emerald", "Ember", "Sakura", "Toxic", "Gold") {
+  [void](Do (In $S $t)); Start-Sleep 4; [void][F]::ShowWindow($h, 6); Start-Sleep 1; [F]::Keys(0x5B); Start-Sleep 2; Pic "desk$($t.ToLower())" $none; [F]::Keys(0x1B); Start-Sleep 1; [void][F]::ShowWindow($h, 9); Start-Sleep 1; Pic "set$($t.ToLower())" $none
 }
-[void](Press $E "Skin tone*"); [void](Press $E "Skin tone*"); [void](Press $E "Skin tone*"); Start-Sleep 1; [void](Press $E "People"); Start-Sleep 1; Pic "tone" $E
-[F]::Move([int]([F]::Rect([F]::Noir($E)).Left + 60), [int]([F]::Rect([F]::Noir($E)).Top + 200)); foreach ($i in 1..4) { [F]::Wheel(-600); Start-Sleep -Milliseconds 400; Pic "tone$([char](96 + $i))" $E }
-[F]::Keys(0x1B); Start-Sleep 1; [void](Press "NOIR Bar" "NOIR Suite"); [void](Until 4 { [F]::Shown("NOIR Suite") }); Start-Sleep 1; Pic "suite" "NOIR Suite"
-[void](Press "NOIR Suite" "Cyber"); Start-Sleep 1; $d = Thing "NOIR Suite" "Gold"; Point $d; Start-Sleep 1; Pic "cyber" ([IntPtr]::Zero)
-Get-ItemProperty HKCU:\Software\NOIR | Out-String
-Stop-Process -Id $pad.Id -Force; Start-Process $Exe exit; Start-Sleep 3
+Start-Process $Exe "settings noir"; Start-Sleep 5; Pic "noirpage" $none
+$now = Get-ItemProperty HKCU:\Software\NOIR; "theme $($now.Theme) font $($now.Font)"
+$combos = (Root $S).FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::ComboBox)))
+foreach ($c in $combos) { $c.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep 1; $n = @($c.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::ListItem))) | ForEach-Object { $_.Current.Name }); "$($n.Count) choices: $($n -join ', ')"; Pic "list$($n.Count)" $none; $c.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse(); Start-Sleep 1 }
+Get-Process NOIR | ForEach-Object { "settings use $([int]($_.WorkingSet64 / 1MB)) MB" }
+[void](Do (In $S "Close")); Start-Sleep 1
+function Search($text) { $d = [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR // LAUNCH"); Start-Sleep -Milliseconds 400; if (-not [F]::IsWindowVisible($d)) { [F]::Keys(0x5B); [void](Until 5 { [F]::IsWindowVisible($d) }); Start-Sleep 1 }; (In "NOIR // LAUNCH" "Search apps and tools").GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($text); Start-Sleep 1; $d }
+$i = 0; foreach ($q in "12 * (3 + 4)", "5'11 in cm", "time in san", "timer 10 min", "emoji", "zzqx nothing") { $i++; Pic "search$i" (Search $q) }
+Start-Process $Exe exit; Start-Sleep 4

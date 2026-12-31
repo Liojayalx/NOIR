@@ -2,8 +2,6 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- The drawer's own styles; colors come from App.xaml. -->
-    <SolidColorBrush x:Key="Glass" Color="#EB121214" />
-    <Color x:Key="GlowColor">#7C8CFF</Color>
 
     <Duration x:Key="Fast">0:0:0.14</Duration>
     <Storyboard x:Key="GlowOn">
@@ -46,9 +44,9 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid Height="98">
-              <Border Background="{StaticResource Card}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="9" />
-              <Border x:Name="Glow" Opacity="0" Background="#147C8CFF" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="9">
-                <Border.Effect><DropShadowEffect Color="{StaticResource GlowColor}" BlurRadius="12" ShadowDepth="0" Opacity="0.45" /></Border.Effect>
+              <Border Background="{DynamicResource Card}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="9" />
+              <Border x:Name="Glow" Opacity="0" Background="{DynamicResource Glow}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="9">
+                <Border.Effect><DropShadowEffect Color="{DynamicResource GlowColor}" BlurRadius="12" ShadowDepth="0" Opacity="0.45" /></Border.Effect>
               </Border>
               <StackPanel Margin="3,14,3,0">
                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Picture}" Width="38" Height="38" Focusable="False" />
@@ -56,7 +54,7 @@
                 <TextBlock Text="{Binding Status}" FontSize="10.5" Foreground="{StaticResource Muted}" TextAlignment="Center" />
               </StackPanel>
               <Border x:Name="Badge" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,7,9,0" MinWidth="17" Height="17"
-                      Padding="4,0" CornerRadius="8.5" Background="{StaticResource Accent}">
+                      Padding="4,0" CornerRadius="8.5" Background="{DynamicResource Accent}">
                 <TextBlock Text="{Binding Badge}" FontSize="10" FontWeight="SemiBold" Foreground="#121214" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
             </Grid>
@@ -83,9 +81,9 @@
           <ControlTemplate TargetType="Button">
             <StackPanel Background="Transparent" Height="94">
               <Grid Width="46" Height="46" Margin="0,2,0,0">
-                <Border Background="{StaticResource Card}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" />
-                <Border x:Name="Glow" Opacity="0" Background="#147C8CFF" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="10">
-                  <Border.Effect><DropShadowEffect Color="{StaticResource GlowColor}" BlurRadius="12" ShadowDepth="0" Opacity="0.45" /></Border.Effect>
+                <Border Background="{DynamicResource Card}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" />
+                <Border x:Name="Glow" Opacity="0" Background="{DynamicResource Glow}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="10">
+                  <Border.Effect><DropShadowEffect Color="{DynamicResource GlowColor}" BlurRadius="12" ShadowDepth="0" Opacity="0.45" /></Border.Effect>
                 </Border>
                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Picture}" Width="31" Height="31" Focusable="False" />
               </Grid>
@@ -107,6 +105,33 @@
       </Setter>
     </Style>
 
+    <!-- An answer, over the whole width. -->
+    <Style x:Key="AnswerTile" TargetType="Button" BasedOn="{StaticResource Tile}">
+      <Setter Property="Margin" Value="4,0,4,8" />
+      <Setter Property="AutomationProperties.HelpText" Value="{Binding Status}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid Height="58">
+              <Border Background="{DynamicResource Card}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="9" />
+              <Border x:Name="Glow" Opacity="0" Background="{DynamicResource Glow}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="9" />
+              <DockPanel Margin="15,0">
+                <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Glyphs}" FontSize="19" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Name}" FontSize="16" FontFamily="Segoe UI Semibold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Status}" FontSize="11" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DockPanel>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Glow" Property="Opacity" Value="1" /></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Glow" Property="Opacity" Value="1" /></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="ScriptButton" TargetType="Button" BasedOn="{StaticResource Tile}">
       <Setter Property="Margin" Value="4,0" />
       <Setter Property="Template">
@@ -114,7 +139,7 @@
           <ControlTemplate TargetType="Button">
             <Grid Height="32">
               <Border Background="#26262B" BorderBrush="#3A3A41" BorderThickness="1" CornerRadius="8" />
-              <Border x:Name="Glow" Opacity="0" Background="#147C8CFF" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="8" />
+              <Border x:Name="Glow" Opacity="0" Background="{DynamicResource Glow}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="8" />
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Glyphs}" FontSize="12" VerticalAlignment="Center" Margin="0,1,8,0" />
                 <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" />
@@ -136,7 +161,7 @@
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="#222226" /></Trigger>
-        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}" /></Trigger>
         <Trigger Property="ToggleButton.IsChecked" Value="True">
           <Setter TargetName="Box" Property="Background" Value="#26262B" />
           <Setter TargetName="Box" Property="BorderBrush" Value="#45454D" />

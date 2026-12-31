@@ -5,7 +5,7 @@
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" Topmost="True" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources><ResourceDictionary Source="Style.xaml" /></Window.Resources>
-  <Border x:Name="Panel" Margin="10" CornerRadius="12" Background="{StaticResource Glass}" BorderBrush="{StaticResource Line}" BorderThickness="1" Opacity="0">
+  <Border x:Name="Panel" Margin="10" CornerRadius="12" Background="{DynamicResource Glass}" BorderBrush="{StaticResource Line}" BorderThickness="1" Opacity="0">
     <Border.RenderTransform><TranslateTransform x:Name="Slide" /></Border.RenderTransform>
     <Grid>
       <Grid.RowDefinitions>
@@ -35,13 +35,13 @@
             <Style TargetType="Border">
               <Setter Property="BorderBrush" Value="{StaticResource Line}" />
               <Style.Triggers>
-                <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#5A64A8" /></Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Focus}" /></Trigger>
               </Style.Triggers>
             </Style>
           </Border.Style>
           <DockPanel Margin="11,0,9,0">
             <TextBlock Text="&#xE721;" FontFamily="{StaticResource Glyphs}" FontSize="13" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
-            <Border DockPanel.Dock="Right" VerticalAlignment="Center" Padding="6,2" CornerRadius="5" Background="{StaticResource Card}" BorderBrush="{StaticResource Line}" BorderThickness="1">
+            <Border DockPanel.Dock="Right" VerticalAlignment="Center" Padding="6,2" CornerRadius="5" Background="{DynamicResource Card}" BorderBrush="{StaticResource Line}" BorderThickness="1">
               <TextBlock x:Name="HotkeyBadge" FontSize="10.5" Foreground="{StaticResource Muted}" />
             </Border>
             <Grid Margin="10,0">
@@ -55,7 +55,7 @@
                   </Style>
                 </TextBlock.Style>
               </TextBlock>
-              <TextBox x:Name="Search" AutomationProperties.Name="Search apps and tools" FontSize="13" Foreground="White" CaretBrush="{StaticResource Accent}"
+              <TextBox x:Name="Search" AutomationProperties.Name="Search apps and tools" FontSize="13" Foreground="White" CaretBrush="{DynamicResource Accent}"
                        Background="Transparent" BorderThickness="0" Padding="-2,0" VerticalContentAlignment="Center" TextChanged="Search_TextChanged" />
             </Grid>
           </DockPanel>
@@ -83,6 +83,12 @@
                     <DataTrigger Binding="{Binding Featured}" Value="True">
                       <Setter TargetName="Tiles" Property="ItemTemplate">
                         <Setter.Value><DataTemplate><Button Style="{StaticResource FeaturedTile}" Click="Tile_Click" MouseRightButtonUp="Tile_Menu" /></DataTemplate></Setter.Value>
+                      </Setter>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Wide}" Value="True">
+                      <Setter TargetName="Tiles" Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></Setter.Value></Setter>
+                      <Setter TargetName="Tiles" Property="ItemTemplate">
+                        <Setter.Value><DataTemplate><Button Style="{StaticResource AnswerTile}" Click="Tile_Click" /></DataTemplate></Setter.Value>
                       </Setter>
                     </DataTrigger>
                   </DataTemplate.Triggers>

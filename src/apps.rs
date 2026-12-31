@@ -522,17 +522,17 @@ pub fn app() -> std::path::PathBuf {
     std::env::var_os("NOIR_APP").map_or_else(|| std::env::current_exe().unwrap_or_default(), Into::into)
 }
 
-/// Asks NOIR.exe for "launcher", "settings", "settings <page>", "quick", "quick <switch> <value>" or "exit", and starts it
-/// if it is not running.
+/// Asks NOIR.exe for "launcher", "settings", "settings <page>", "quick" or "quick <switch> <value>", and starts it if it is
+/// not running. "theme" and "exit" are only for one that is.
 pub fn tell(ask: &str) {
     unsafe {
         let Ok(h) = FindWindowExW(Some(HWND_MESSAGE), None, None, w!("NOIR.App")) else {
-            if ask != "exit" && std::env::var_os("NOIR_APP").is_some() {
+            if !matches!(ask, "exit" | "theme") && std::env::var_os("NOIR_APP").is_some() {
                 _ = std::process::Command::new(app()).args(ask.split(' ')).spawn();
             }
             return;
         };
-        if !ask.starts_with("quick") {
+        if ask != "theme" && !ask.starts_with("quick") {
             // Windows only lets the process behind the latest input pass on the right to come to the front.
             let nudge = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
             SendInput(&[nudge], size_of::<INPUT>() as i32);

@@ -60,12 +60,13 @@ foreach ($page in "System","Devices","Mobile devices","Network & Internet","Pers
     $real = 0; [void][N]::SystemParametersInfoW(0x70, 0, [ref]$real, 0); Check "pointer speed reaches Windows: $real" ($real -eq 14); $v.SetValue($was); Start-Sleep 1
   }
   if ($page -eq "Personalization") {
-    Press (Named "Crimson"); Start-Sleep 5
+    Press (Named "Blood Moon"); Start-Sleep 5
     $sb = New-Object Text.StringBuilder 520; [void][N]::SystemParametersInfoW(0x73, 520, $sb, 0)
-    Check "quick theme sets the wallpaper" ($sb.ToString() -like "*Crimson.png")
+    Check "quick theme sets the wallpaper" ($sb.ToString() -like "*Blood Moon.png")
     [void][Windows.UI.ViewManagement.UISettings, Windows.UI.ViewManagement, ContentType = WindowsRuntime]
     $c = (New-Object Windows.UI.ViewManagement.UISettings).GetColorValue([Windows.UI.ViewManagement.UIColorType]::Accent)
-    Check "quick theme sets the accent Windows reports: $($c.R) $($c.G) $($c.B)" ($c.R -eq 0xB8 -and $c.G -eq 0x32 -and $c.B -eq 0x3C)
+    Check "quick theme sets the accent Windows reports: $($c.R) $($c.G) $($c.B)" ($c.R -eq 0xE5 -and $c.G -eq 0x64 -and $c.B -eq 0x6E)
+    Check "and NOIR's own colors" ((Get-ItemProperty HKCU:\Software\NOIR).Theme -eq 1)
   }
   if ($page -eq "Accessibility") {
     Press (Named "On-Screen Keyboard"); Start-Sleep 3; $on = [bool](Get-Process osk -ErrorAction Ignore)

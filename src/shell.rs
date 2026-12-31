@@ -259,13 +259,14 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
             }
             M_RELOAD => config::announce(),
             WM_COPYDATA => {
-                // The drawer has something for the dock, or the settings for the panel with the switches.
+                // The drawer has something for the dock or asks for a panel, or the settings know how the switches are.
                 let d = &*(l.0 as *const COPYDATASTRUCT);
                 if !d.lpData.is_null() {
                     let text = std::slice::from_raw_parts(d.lpData as *const u16, d.cbData as usize / 2);
-                    match String::from_utf16_lossy(text).split_once(' ') {
-                        Some(("pin", key)) => dock::pin(key.into(), usize::MAX),
-                        Some(("quick", all)) => {
+                    match String::from_utf16_lossy(text).split_once(' ').unwrap_or_default() {
+                        ("pin", key) => dock::pin(key.into(), usize::MAX),
+                        ("show", "emoji") => post(Cmd::Emoji, 0),
+                        ("quick", all) => {
                             note_views::set_quick(all);
                             with(|s| poke(s.notes, 1));
                         }
@@ -513,7 +514,10 @@ fn command(s: &Surfaces, c: Cmd, arg: isize) {
             }
         }
         Cmd::Toast => poke(s.toast, 0),
-        Cmd::Config => apply_config(),
+        Cmd::Config => {
+            apply_config();
+            std::thread::spawn(|| apps::tell("theme"));
+        }
         Cmd::Quit => unsafe {
             apps::tell("exit");
             PostQuitMessage(0)
