@@ -295,9 +295,9 @@ if ($Part -eq "keys") {
   [F]::Keys(0x5B, 0x11, 0x54); Start-Sleep 1; Check "and again lets it go" (-not [F]::Topmost($two.MainWindowHandle))
   [F]::Front($two.MainWindowHandle); [F]::Hold(0x5B); $all = 1..25 | ForEach-Object { [F]::Hold(0x5A); [F]::Shown("NOIR Layouts") }; [F]::Release(0x5A); [F]::Release(0x5B); Start-Sleep 1
   Check "a shortcut that is held opens its panel once: $(($all | ForEach-Object { [int]$_ }) -join '')" ([F]::Shown("NOIR Layouts") -and ($all -join "") -notmatch "TrueFalse"); [F]::Keys(0x1B); Start-Sleep 1
-  [F]::Listen(); $d = [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR // LAUNCH"); $t = [Diagnostics.Stopwatch]::StartNew(); [F]::Keys(0x5B); $seen = Until 5 { [F]::IsWindowVisible($d) }
-  Check "with another program listening to the keyboard, the Windows key still opens the drawer: $($t.ElapsedMilliseconds) ms" ($seen -and $t.ElapsedMilliseconds -lt 1500); [F]::Keys(0x1B); Start-Sleep 1
-  [F]::Hold(0x5B); [F]::Keys(0x5A); [F]::Release(0x5B); Check "and shortcuts work" (Until 3 { [F]::Shown("NOIR Layouts") }); [F]::Keys(0x1B)
+  [F]::Listen(); $d = [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR // LAUNCH"); $t = [Diagnostics.Stopwatch]::StartNew(); [F]::Keys(0x5B); $seen = Until 5 { [F]::GetForegroundWindow() -eq $d }
+  Check "with another program listening to the keyboard, the Windows key still opens the drawer: $($t.ElapsedMilliseconds) ms" ($seen -and $t.ElapsedMilliseconds -lt 1500); [F]::Keys(0x1B); Start-Sleep 1; Write-Output "after Esc: drawer visible $([F]::IsWindowVisible($d)), in front $($A::FromHandle([F]::GetForegroundWindow()).Current.Name)"
+  [F]::Hold(0x5B); [F]::Keys(0x5A); [F]::Release(0x5B); Check "and shortcuts work, in front: $($A::FromHandle([F]::GetForegroundWindow()).Current.Name)" (Until 3 { [F]::Shown("NOIR Layouts") }); [F]::Keys(0x1B)
 }
 if ($Part -eq "clip") {
   $pad = Notepad "paste here"; [F]::Front($pad.MainWindowHandle); [F]::Hold(0x5B); [F]::Keys(0x56); [F]::Release(0x5B)
