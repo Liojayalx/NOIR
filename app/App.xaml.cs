@@ -141,17 +141,8 @@ public partial class App : Application
     /// <summary>The desktop answers this by quitting, and a guard process it left behind puts Windows back.</summary>
     static void CloseDesktop() => PostMessage(DesktopWindow(), WM_CLOSE, 0, 0);
 
-    /// <summary>The desktop's own window, which has the taskbar's class so programs find it.</summary>
-    public static IntPtr DesktopWindow()
-    {
-        for (IntPtr h = 0; (h = FindWindowEx(0, h, "Shell_TrayWnd", null)) != 0;)
-        {
-            GetWindowThreadProcessId(h, out int id);
-            using var p = NoirSettings.Win.Try(() => Process.GetProcessById(id));
-            if (p?.ProcessName == "noir-shell") return h;
-        }
-        return 0;
-    }
+    /// <summary>The desktop's own window, which takes orders.</summary>
+    public static IntPtr DesktopWindow() => FindWindowEx(0, 0, "NOIR.Desktop", null);
 
     protected override void OnExit(ExitEventArgs e)
     {
@@ -196,7 +187,6 @@ public partial class App : Application
 
     [StructLayout(LayoutKind.Sequential)] struct COPYDATA { public IntPtr Kind; public int Size; public IntPtr Text; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "FindWindowExW")] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? kind, string? title);
-    [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int process);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int process);
     [DllImport("user32.dll", EntryPoint = "PostMessageW")] public static extern bool PostMessage(IntPtr h, int message, IntPtr w, IntPtr l);
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendMessageTimeout(IntPtr h, int message, IntPtr w, ref COPYDATA l, int flags, int wait, out IntPtr result);

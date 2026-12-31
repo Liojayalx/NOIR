@@ -23,7 +23,7 @@ use windows::Win32::{
     Graphics::Gdi::*,
     System::{
         Com::*, DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW, Registry::*,
-        RemoteDesktop::ProcessIdToSessionId, Threading::*, Variant::VARIANT,
+        RemoteDesktop::ProcessIdToSessionId, SystemInformation::*, Threading::*, Variant::VARIANT,
     },
     UI::{Accessibility::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
@@ -64,9 +64,15 @@ const CMDS: [Cmd; 12] = [
     Cmd::Quit,
 ];
 
+/// Class of the window that takes orders. NOIR.exe looks for it too.
+const HUB_CLASS: PCWSTR = w!("NOIR.Desktop");
 const M_CMD: u32 = WM_APP + 50;
 /// The settings app changed something under HKCU\Software\NOIR.
 const M_RELOAD: u32 = WM_APP + 51;
+/// Explorer is ready (1) or gone (0).
+const M_EXPLORER: u32 = WM_APP + 52;
+/// To the keyboard thread: set the hook again.
+const M_HOOK: u32 = WM_APP + 53;
 const T_SECOND: usize = 1;
 const T_WINDOWS: usize = 2;
 /// Marks input NOIR injected itself, so its own keyboard hook lets it through.
@@ -75,6 +81,8 @@ const OURS: usize = 0x4e4f4952;
 const NOTHING_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0xe8);
 
 static HUB: AtomicIsize = AtomicIsize::new(0);
+/// The stand-in taskbar window that apps send their tray icons to. 0 while Explorer is starting.
+static TRAY: AtomicIsize = AtomicIsize::new(0);
 /// Wakes the worker that keeps Windows' own desktop away.
 static ENFORCE: OnceLock<SyncSender<()>> = OnceLock::new();
 
@@ -112,7 +120,8 @@ pub fn run() -> Result<()> {
         }
         let work: Vec<String> = monitors()
             .iter()
-            .flat_map(|m| [m.rcWork.left, m.rcWork.top, m.rcWork.right, m.rcWork.bottom])
+            .flat_map(|m| [free_of_taskbars(m.rcMonitor), m.rcWork])
+            .flat_map(|r| [r.left, r.top, r.right, r.bottom])
             .map(|n| n.to_string())
             .collect();
         let pid = std::process::id().to_string();
@@ -124,13 +133,14 @@ pub fn run() -> Result<()> {
         let wc = WNDCLASSW {
             lpfnWndProc: Some(hub_proc),
             hInstance: inst,
-            lpszClassName: w!("Shell_TrayWnd"),
+            lpszClassName: HUB_CLASS,
             ..Default::default()
         };
         RegisterClassW(&wc);
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(tray_proc), lpszClassName: w!("Shell_TrayWnd"), ..wc });
         TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
-        let ex = WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
-        let hub = CreateWindowExW(ex, wc.lpszClassName, w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst), None)?;
+        let ex = WS_EX_TOOLWINDOW;
+        let hub = CreateWindowExW(ex, HUB_CLASS, w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst), None)?;
 
         let s = Surfaces {
             bar: bar::create(),
@@ -147,6 +157,7 @@ pub fn run() -> Result<()> {
         let (tx, rx) = sync_channel(1); // One waiting request covers all that follow.
         _ = ENFORCE.set(tx);
         std::thread::spawn(move || enforcer(rx));
+        std::thread::spawn(watch_explorer);
         for (from, to) in [
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE),
@@ -191,6 +202,7 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
                     if icons {
                         redraw(s.bar);
                     }
+                    stay_in_front(s);
                     // In case the Alt key went up where the hook could not see it, such as on the lock screen.
                     if gfx::visible(s.switcher) && GetAsyncKeyState(VK_MENU.0 as i32) >= 0 {
                         poke(s.switcher, switcher::COMMIT);
@@ -201,6 +213,39 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
                 _ = KillTimer(Some(h), T_WINDOWS);
                 windows_changed();
             }
+            M_EXPLORER => stand_in(w.0 != 0),
+            WM_DISPLAYCHANGE => apply_config(),
+            _ if msg == TASKBAR_CREATED.get() && msg != 0 => enforce(), // Explorer restarted.
+            _ => return DefWindowProcW(h, msg, w, l),
+        }
+        LRESULT(0)
+    }
+}
+
+/// Puts up or takes down the window that apps take for the taskbar.
+fn stand_in(up: bool) {
+    unsafe {
+        let old = TRAY.swap(0, Relaxed);
+        if old != 0 {
+            _ = DestroyWindow(apps::hwnd(old));
+        }
+        if !up {
+            return;
+        }
+        let (ex, inst) = (WS_EX_TOOLWINDOW | WS_EX_TOPMOST, GetModuleHandleW(None).unwrap_or_default());
+        let class = w!("Shell_TrayWnd");
+        let Ok(h) = CreateWindowExW(ex, class, w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None) else {
+            return;
+        };
+        TRAY.store(h.0 as isize, Relaxed);
+        // Apps answer this by adding their tray icons again, now to NOIR.
+        _ = SendNotifyMessageW(HWND_BROADCAST, TASKBAR_CREATED.get(), WPARAM(0), LPARAM(0));
+    }
+}
+
+extern "system" fn tray_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe {
+        match msg {
             WM_COPYDATA => {
                 let handled = tray::receive(&*(l.0 as *const COPYDATASTRUCT));
                 let mut result = 0usize;
@@ -217,11 +262,43 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
                 }
                 return LRESULT(result as isize);
             }
-            WM_DISPLAYCHANGE => apply_config(),
-            _ if msg == TASKBAR_CREATED.get() && msg != 0 => enforce(), // Explorer restarted.
-            _ => return DefWindowProcW(h, msg, w, l),
+            WM_CLOSE => LRESULT(0),
+            _ => DefWindowProcW(h, msg, w, l),
         }
-        LRESULT(0)
+    }
+}
+
+/// Explorer becomes the whole shell, virtual desktops included, only if it finds no other taskbar window while it
+/// starts. So the stand-in goes when Explorer ends and comes back once the next one is ready.
+fn watch_explorer() {
+    let tell = |up| unsafe {
+        _ = PostMessageW(Some(apps::hwnd(HUB.load(Relaxed))), M_EXPLORER, WPARAM(up), LPARAM(0));
+    };
+    let mut needed = 1;
+    loop {
+        let mut ready = 0;
+        let taskbar = loop {
+            match taskbars().first() {
+                Some(&t) if unsafe { !GetShellWindow().is_invalid() } => {
+                    ready += 1;
+                    if ready == needed {
+                        break t;
+                    }
+                }
+                _ => ready = 0,
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        };
+        tell(1);
+        unsafe {
+            let mut pid = 0;
+            GetWindowThreadProcessId(taskbar, Some(&mut pid));
+            let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) else { return };
+            WaitForSingleObject(p, INFINITE);
+            _ = CloseHandle(p);
+        }
+        tell(0);
+        needed = 2; // Its taskbar can be there a moment before the rest.
     }
 }
 
@@ -272,7 +349,23 @@ fn windows_changed() {
         }
         poke(s.bar, 0);
         poke(s.dock, 0);
+        stay_in_front(s);
     });
+}
+
+/// A WinUI 3 app that opens can push the always-on-top windows of every program behind normal ones, still marked as
+/// on top (microsoft-ui-xaml issue 9990).
+fn stay_in_front(s: &Surfaces) {
+    let on_top = |h| unsafe { GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 };
+    let above = |h: &HWND| unsafe { GetWindow(*h, GW_HWNDPREV).ok() };
+    for h in [s.bar, s.dock, s.suite, s.switcher, s.osd] {
+        // The limit is for windows that change places meanwhile.
+        let behind = || std::iter::successors(above(&h), above).take(500).any(|w| !on_top(w) && apps::is_app_window(w));
+        if gfx::visible(h) && (!on_top(h) || behind()) {
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            unsafe { _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, flags) };
+        }
+    }
 }
 
 fn fullscreen_app() -> bool {
@@ -296,6 +389,11 @@ extern "system" fn on_window_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
         if ev == EVENT_OBJECT_CREATE || ev == EVENT_OBJECT_SHOW {
             match class(h).as_str() {
                 "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => enforce(),
+                // Stands for an admin prompt until it is activated. The hidden taskbar would have flashed for it.
+                "$$$Secure UAP Dummy Window Class For Interim Dialog" if !fullscreen_app() => {
+                    allow_foreground();
+                    SwitchToThisWindow(h, true); // It belongs to Windows itself, which refuses ShowWindow from NOIR.
+                }
                 "CabinetWClass" if ev == EVENT_OBJECT_CREATE => {
                     let h = h.0 as isize;
                     std::thread::spawn(move || redirect_explorer(h));
@@ -349,7 +447,7 @@ fn redirect_explorer(hwnd: isize) {
 
 /// Explorer's own taskbars, not NOIR's stand-in, across all monitors.
 fn taskbars() -> Vec<HWND> {
-    let ours = HUB.load(Relaxed);
+    let ours = TRAY.load(Relaxed);
     let mut v = vec![];
     for c in [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")] {
         let mut prev = None;
@@ -387,12 +485,6 @@ fn enforce() {
 
 /// Changing another program's window waits for that program, so this never happens on the thread that draws.
 fn enforcer(rx: Receiver<()>) {
-    take_over();
-    // Apps answer this by adding their tray icons again, now to NOIR.
-    unsafe {
-        let created = RegisterWindowMessageW(w!("TaskbarCreated"));
-        _ = SendNotifyMessageW(HWND_BROADCAST, created, WPARAM(0), LPARAM(0));
-    }
     for () in rx {
         take_over();
     }
@@ -417,12 +509,12 @@ fn take_over() {
             _ = ShowWindowAsync(h, SW_HIDE);
         }
         // Apps send tray icons to whichever Shell_TrayWnd is in front.
-        let hub = apps::hwnd(HUB.load(Relaxed));
-        if FindWindowW(w!("Shell_TrayWnd"), None).is_ok_and(|h| h != hub) {
-            _ = SetWindowPos(hub, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        let tray = apps::hwnd(TRAY.load(Relaxed));
+        if !tray.is_invalid() && FindWindowW(w!("Shell_TrayWnd"), None).is_ok_and(|h| h != tray) {
+            _ = SetWindowPos(tray, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
         let c = cfg();
-        let k = gfx::scale(hub);
+        let k = gfx::scale(apps::hwnd(HUB.load(Relaxed)));
         for m in monitors() {
             let mut want = m.rcMonitor;
             if m.dwFlags & MONITORINFOF_PRIMARY != 0 {
@@ -456,16 +548,79 @@ fn set_work_area(mut r: RECT) {
     announce(SPI_SETWORKAREA.0 as usize, PCWSTR::null()); // SPIF_SENDCHANGE would wait for programs that hang.
 }
 
-/// `noir guard <pid> <work areas>`: waits for the shell to end, however it ends, then puts Windows back.
+/// What Explorer's taskbars leave of a monitor.
+fn free_of_taskbars(monitor: RECT) -> RECT {
+    let auto_hide = get_bin(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StuckRects3", "Settings", RRF_RT_REG_BINARY)
+        .is_some_and(|b| b.get(8).is_some_and(|f| f & 1 != 0));
+    let bars = if auto_hide { vec![] } else { taskbars() };
+    let rects = bars.into_iter().filter_map(|h| {
+        let mut r = RECT::default();
+        unsafe { GetWindowRect(h, &mut r) }.ok().map(|()| r)
+    });
+    rects.fold(monitor, without)
+}
+
+/// `m` without the strip `bar` takes at one of its edges.
+fn without(m: RECT, bar: RECT) -> RECT {
+    let (l, t) = (bar.left.max(m.left), bar.top.max(m.top));
+    let (r, b) = (bar.right.min(m.right), bar.bottom.min(m.bottom));
+    if l >= r || t >= b {
+        return m; // On another monitor.
+    }
+    match r - l >= b - t {
+        true if t == m.top => RECT { top: b, ..m },
+        true => RECT { bottom: t, ..m },
+        false if l == m.left => RECT { left: r, ..m },
+        false => RECT { right: l, ..m },
+    }
+}
+
+/// What the guard ends a hanging desktop with.
+const HUNG: u32 = 0xe04e4f49;
+/// Ticks of the crashes so far, for the desktops and guards that follow.
+const CRASHES: &str = "NOIR_CRASHES";
+
+/// `noir guard <pid> <areas>`: waits for the shell to end, however it ends, and puts Windows back. After a crash it
+/// starts the shell again. The areas are, per monitor, what the taskbar left free and what the work area was.
 pub fn guard(args: &[String]) {
     let n: Vec<i32> = args.iter().filter_map(|a| a.parse().ok()).collect();
     let Some((&pid, work)) = n.split_first() else { return };
+    let mut code = 0;
     unsafe {
-        if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid as u32) {
-            WaitForSingleObject(p, INFINITE);
+        let rights = PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE;
+        if let Ok(p) = OpenProcess(rights, false, pid as u32) {
+            let mut hung = 0;
+            while WaitForSingleObject(p, 5000) == WAIT_TIMEOUT {
+                let stuck = FindWindowW(HUB_CLASS, None).is_ok_and(|h| IsHungAppWindow(h).as_bool());
+                hung = if stuck { hung + 1 } else { 0 };
+                if hung == 4 {
+                    _ = TerminateProcess(p, HUNG);
+                }
+            }
+            _ = GetExitCodeProcess(p, &mut code);
         }
     }
     restore(work);
+    // Without NOIR.exe, someone has already exited NOIR.
+    if crashed(code) && unsafe { FindWindowExW(Some(HWND_MESSAGE), None, None, w!("NOIR.App")) }.is_ok() {
+        let so_far = std::env::var(CRASHES).unwrap_or_default();
+        if let (Some(all), Ok(exe)) = (one_more(&so_far, unsafe { GetTickCount64() }), std::env::current_exe()) {
+            _ = std::process::Command::new(exe).env(CRASHES, all).spawn();
+        }
+    }
+}
+
+/// Whether a program ended by itself in a way it should not have. Task Manager and other programs that end it give 1 or
+/// -1, and it stays closed then. 101 is a Rust panic.
+fn crashed(code: u32) -> bool {
+    code == 101 || (code >= 0x8000_0000 && code != u32::MAX)
+}
+
+/// Adds a crash to the list. `None` at the third in two minutes: starting again does not help.
+fn one_more(so_far: &str, now: u64) -> Option<String> {
+    let recent = so_far.split(',').filter(|t| t.parse().is_ok_and(|t: u64| now.saturating_sub(t) < 120_000));
+    let all: Vec<String> = recent.map(String::from).chain([now.to_string()]).collect();
+    (all.len() < 3).then(|| all.join(","))
 }
 
 pub fn restore(work: &[i32]) {
@@ -478,8 +633,12 @@ pub fn restore(work: &[i32]) {
             _ = ShowWindow(h, SW_SHOWNOACTIVATE);
         }
     }
-    for r in work.chunks_exact(4) {
-        set_work_area(RECT { left: r[0], top: r[1], right: r[2], bottom: r[3] });
+    let areas: Vec<RECT> =
+        work.chunks_exact(4).map(|r| RECT { left: r[0], top: r[1], right: r[2], bottom: r[3] }).collect();
+    for m in monitors() {
+        // The old work area is only right while the screen and the taskbar are as they were.
+        let free = free_of_taskbars(m.rcMonitor);
+        set_work_area(areas.chunks_exact(2).find(|a| a[0] == free).map_or(free, |a| a[1]));
     }
     restore_theme();
 }
@@ -620,11 +779,15 @@ pub fn activate(h: HWND) {
         if IsIconic(h).as_bool() {
             _ = ShowWindowAsync(h, SW_RESTORE);
         }
-        // Windows only lets the process behind the latest input change the foreground window.
-        let nudge = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
-        SendInput(&[nudge], size_of::<INPUT>() as i32);
+        allow_foreground();
         _ = SetForegroundWindow(h);
     }
+}
+
+/// Windows only lets the process behind the latest input change the foreground window.
+fn allow_foreground() {
+    let nudge = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
+    unsafe { SendInput(&[nudge], size_of::<INPUT>() as i32) };
 }
 
 thread_local! {
@@ -638,8 +801,17 @@ fn keyboard_thread() {
     unsafe {
         let inst = GetModuleHandleW(None).unwrap_or_default();
         // shortcut: not called while an elevated window has focus, needs a signed uiAccess build to cover those.
-        if SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(inst.into()), 0).is_ok() {
-            gfx_loop();
+        let set = || SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(inst.into()), 0);
+        let mut hook = set();
+        let mut m = MSG::default();
+        while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            if m.message == M_HOOK
+                && let Ok(new) = set()
+            {
+                if let Ok(old) = std::mem::replace(&mut hook, Ok(new)) {
+                    _ = UnhookWindowsHookEx(old);
+                }
+            }
         }
     }
 }
@@ -659,10 +831,14 @@ fn win_shortcut(vk: VIRTUAL_KEY) -> Option<Option<(Cmd, isize)>> {
 extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
-        if code >= 0 && k.dwExtraInfo != OURS && swallow(VIRTUAL_KEY(k.vkCode as u16), k.flags.0 & LLKHF_UP.0 == 0) {
-            return LRESULT(1);
+        let ours =
+            code >= 0 && k.dwExtraInfo != OURS && swallow(VIRTUAL_KEY(k.vkCode as u16), k.flags.0 & LLKHF_UP.0 == 0);
+        // Windows removes a hook that answers later than 300 ms, and does not say so. Setting it again every time
+        // would take keys from a remote desktop window, which hooks the keyboard after NOIR.
+        if (200..u32::MAX / 2).contains(&GetTickCount().wrapping_sub(k.time)) {
+            _ = PostThreadMessageW(GetCurrentThreadId(), M_HOOK, WPARAM(0), LPARAM(0));
         }
-        CallNextHookEx(None, code, w, l)
+        if ours { LRESULT(1) } else { CallNextHookEx(None, code, w, l) }
     }
 }
 
@@ -738,6 +914,29 @@ mod tests {
         for c in CMDS {
             assert_eq!(CMDS[c as usize], c);
         }
+    }
+
+    #[test]
+    fn work_area_without_the_taskbar() {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let m = r(0, 0, 1920, 1080);
+        assert_eq!(without(m, r(0, 1040, 1920, 1080)), r(0, 0, 1920, 1040));
+        assert_eq!(without(m, r(0, 0, 1920, 40)), r(0, 40, 1920, 1080));
+        assert_eq!(without(m, r(0, 0, 62, 1080)), r(62, 0, 1920, 1080));
+        assert_eq!(without(m, r(1858, 0, 1920, 1080)), r(0, 0, 1858, 1080));
+        assert_eq!(without(m, r(-1920, 1040, 0, 1080)), m); // The monitor to the left.
+    }
+
+    #[test]
+    fn crashes_are_counted() {
+        assert!(crashed(0xc0000005) && crashed(101) && crashed(HUNG));
+        assert!(!crashed(0) && !crashed(1) && !crashed(u32::MAX));
+        let one = one_more("", 1_000).unwrap();
+        let two = one_more(&one, 50_000).unwrap();
+        assert_eq!(two, "1000,50000");
+        assert_eq!(one_more(&two, 60_000), None);
+        assert_eq!(one_more(&two, 130_000).unwrap(), "50000,130000");
+        assert_eq!(one_more("rubbish", 5).unwrap(), "5");
     }
 
     #[test]

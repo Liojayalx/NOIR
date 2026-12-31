@@ -1,11 +1,16 @@
 //! Open windows, installed apps, their icons, and launching.
 use crate::gfx::{CLASS, Gfx, Pixels, gfx, load_later};
-use std::{os::windows::process::CommandExt, path::Path};
+use std::{
+    ffi::OsString,
+    os::windows::{ffi::OsStringExt, process::CommandExt},
+    path::Path,
+};
 use windows::Win32::{
     Foundation::*,
     Graphics::{Direct2D::ID2D1Bitmap, Dwm::*, Gdi::*},
+    Security::{TOKEN_DUPLICATE, TOKEN_QUERY},
     Storage::{EnhancedStorage::PKEY_AppUserModel_ID, FileSystem::WIN32_FIND_DATAW},
-    System::{Com::*, DataExchange::COPYDATASTRUCT, Threading::*},
+    System::{Com::*, DataExchange::COPYDATASTRUCT, Environment::*, Threading::*},
     UI::{Input::KeyboardAndMouse::*, Shell::PropertiesSystem::*, Shell::*, WindowsAndMessaging::*},
 };
 use windows::core::*;
@@ -53,7 +58,7 @@ pub fn windows() -> Vec<AppWin> {
     v
 }
 
-fn is_app_window(h: HWND) -> bool {
+pub fn is_app_window(h: HWND) -> bool {
     unsafe {
         let ex = GetWindowLongW(h, GWL_EXSTYLE) as u32;
         if !IsWindowVisible(h).as_bool() || ex & WS_EX_TOOLWINDOW.0 != 0 || GetWindowTextLengthW(h) == 0 {
@@ -276,8 +281,33 @@ pub fn launch(key: &str) {
         k if k.starts_with(SETTINGS) => _ = std::thread::spawn(move || tell(&key["noir:".len()..])),
         _ => _ = std::thread::spawn(move || unsafe {
             _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            refresh_env();
             ShellExecuteW(None, None, &HSTRING::from(&key), None, None, SW_SHOWNORMAL);
         }),
+    }
+}
+
+/// Takes over the environment variables Windows has now, as a program starts with those of the one that starts it.
+// shortcut: a variable that was deleted stays until NOIR restarts, compare with the last block if that matters.
+pub fn refresh_env() {
+    unsafe {
+        let (mut token, mut block) = (HANDLE::default(), std::ptr::null_mut());
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &mut token).is_err() {
+            return;
+        }
+        if CreateEnvironmentBlock(&mut block, Some(token), false).is_ok() {
+            let mut at = PCWSTR(block as _);
+            while !at.is_empty() {
+                let line = at.as_wide();
+                // Names like "=C:" are a console's current folders.
+                if let Some(eq) = line.iter().position(|&c| c == b'=' as u16).filter(|&i| i > 0) {
+                    std::env::set_var(OsString::from_wide(&line[..eq]), OsString::from_wide(&line[eq + 1..]));
+                }
+                at = PCWSTR(at.0.add(line.len() + 1));
+            }
+            _ = DestroyEnvironmentBlock(block);
+        }
+        _ = CloseHandle(token);
     }
 }
 

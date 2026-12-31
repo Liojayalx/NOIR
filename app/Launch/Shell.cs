@@ -96,8 +96,21 @@ static class Shell
             : new(target, args ?? "");
         start.UseShellExecute = true; // Lets shortcuts, URLs, Store apps and UAC prompts work.
         if (File.Exists(target)) start.WorkingDirectory = Path.GetDirectoryName(target);
+        RefreshEnvironment();
         Process.Start(start)?.Dispose();
     });
+
+    /// <summary>Takes over the environment variables Windows has now, as a program starts with those of the one that starts it.</summary>
+    // shortcut: a variable that was deleted stays until NOIR restarts, compare with the last block if that matters.
+    public static void RefreshEnvironment()
+    {
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        if (!CreateEnvironmentBlock(out var block, me.Token, false)) return;
+        for (var at = block; Marshal.PtrToStringUni(at) is { Length: > 0 } line; at += (line.Length + 1) * 2)
+            if (line.IndexOf('=') is > 0 and var eq) // Names like "=C:" are a console's current folders.
+                Environment.SetEnvironmentVariable(line[..eq], line[(eq + 1)..]);
+        DestroyEnvironmentBlock(block);
+    }
 
     public static string RecycleBinStatus()
     {
@@ -120,5 +133,7 @@ static class Shell
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "PrivateExtractIconsW")]
     static extern uint PrivateExtractIcons(string file, int index, int w, int h, IntPtr[] icons, uint[]? ids, uint count, uint flags);
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
+    [DllImport("userenv.dll")] static extern bool CreateEnvironmentBlock(out IntPtr block, IntPtr token, bool inherit);
+    [DllImport("userenv.dll")] static extern bool DestroyEnvironmentBlock(IntPtr block);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
 }

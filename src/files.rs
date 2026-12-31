@@ -682,6 +682,7 @@ fn show_context_menu(h: HWND, paths: &[PathBuf]) -> Option<String> {
         let menu = CreatePopupMenu().ok()?;
         _ = m.QueryContextMenu(menu, 0, 1, 0x7fff, CMF_NORMAL | CMF_CANRENAME);
         OPEN_MENU.set(m.cast().ok());
+        std::thread::spawn(crate::apps::refresh_env); // Done long before something is chosen.
         let p = cursor();
         let id = TrackPopupMenuEx(menu, (TPM_RETURNCMD | TPM_RIGHTBUTTON).0, p.x, p.y, h, None).0 as usize;
         OPEN_MENU.set(None);
