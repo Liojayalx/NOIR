@@ -324,6 +324,7 @@ impl View for Emoji {
             Ev::Key(VK_RETURN) => self.choose(h, self.sel),
             Ev::Key(k @ (VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN)) => self.step(k),
             Ev::Key(k) if self.find.key(k) => self.look(),
+            Ev::Hidden => gfx().icons.borrow_mut().retain(|k, _| !k.starts_with(EMOJI)), // Not for longer than they are on show.
             _ => {}
         }
     }

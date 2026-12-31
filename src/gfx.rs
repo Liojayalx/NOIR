@@ -129,6 +129,9 @@ pub fn a(rgb: u32, alpha: f32) -> u32 {
 
 pub const WHITE: u32 = 0xffffff;
 
+/// What the names of emoji in `Gfx::icons` begin with.
+pub const EMOJI: &str = "emoji ";
+
 /// Emoji keep their colours, also in the titles and notifications of other programs.
 const TEXT_OPTIONS: D2D1_DRAW_TEXT_OPTIONS =
     D2D1_DRAW_TEXT_OPTIONS(D2D1_DRAW_TEXT_OPTIONS_CLIP.0 | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT.0);
@@ -164,6 +167,22 @@ impl Gfx {
         assert!(px.len() >= (w * h * 4) as usize);
         let props = D2D1_BITMAP_PROPERTIES { pixelFormat: PIXELS, dpiX: 96., dpiY: 96. };
         unsafe { self.rt.CreateBitmap(D2D_SIZE_U { width: w, height: h }, Some(px.as_ptr() as _), w * 4, &props) }
+    }
+
+    fn emoji(&self, s: &str, size: f32, (w, h): (f32, f32)) -> Result<ID2D1Bitmap> {
+        let s: Vec<u16> = s.encode_utf16().collect();
+        let f = self.format("Segoe UI Emoji", size, 400, Align::Center);
+        unsafe {
+            let to = D2D_SIZE_F { width: w, height: h };
+            let t = self.rt.CreateCompatibleRenderTarget(Some(&to), None, None, D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE)?;
+            t.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            self.brush.SetColor(&color(a(WHITE, 1.)));
+            t.BeginDraw();
+            t.Clear(None);
+            t.DrawText(&s, &f, &rect((0., 0., w, h)), &self.brush, TEXT_OPTIONS, DWRITE_MEASURING_MODE_NATURAL);
+            t.EndDraw(None, None)?;
+            t.GetBitmap()
+        }
     }
 
     /// The installed ones among these fonts.
@@ -502,9 +521,19 @@ impl Ui<'_> {
         self.draw_text(r, glyph.encode_utf8(&mut [0; 4]), &f, rgba)
     }
 
-    /// A picture of its own, whatever the font.
+    /// An emoji in colour. It is drawn once and kept in `Gfx::icons`, as all its layers of colour take their time.
     pub fn emoji(&self, r: R, s: &str, size: f32) {
-        self.draw_text(r, s, &self.g.format("Segoe UI Emoji", size, 400, Align::Center), a(WHITE, 1.))
+        let k = scale(self.window);
+        let id = format!("{EMOJI}{s} {size} {k}");
+        if !self.g.icons.borrow().contains_key(&id) {
+            let drawn = self.g.emoji(s, size, (r.2, r.3));
+            self.g.icons.borrow_mut().insert(id.clone(), drawn.ok());
+        }
+        if let Some(Some(b)) = self.g.icons.borrow().get(&id) {
+            // On whole pixels, or it would look blurred.
+            let (whole, size) = (|v: f32| (v * k).round() / k, unsafe { b.GetSize() });
+            self.image((whole(r.0), whole(r.1), size.width, size.height), b, 1.);
+        }
     }
 
     fn draw_text(&self, r: R, s: &str, f: &IDWriteTextFormat, rgba: u32) {
