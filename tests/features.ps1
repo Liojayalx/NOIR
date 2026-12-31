@@ -93,7 +93,10 @@ public static class F {
   static Hook hears = (n, w, l) => CallNextHookEx(IntPtr.Zero, n, w, l);
   public static void Listen() { var t = new Thread(() => { SetWindowsHookEx(13, hears, GetModuleHandle(null), 0); Application.Run(); }); t.IsBackground = true; t.Start(); Thread.Sleep(500); }
   // A mouse that reports every millisecond, as gaming mice do.
-  public static void Rush(int x, int y, int ms) { var t = new Thread(() => { var w = System.Diagnostics.Stopwatch.StartNew(); long next = 0; SetCursorPos(x, y); for (int i = 0; w.ElapsedMilliseconds < ms;) if (w.ElapsedMilliseconds >= next) { next++; mouse_event(1, i++ % 2 * 2 - 1, 0, 0, IntPtr.Zero); } }); t.IsBackground = true; t.Start(); }
+  public static void Rush(int x, int y, int by, int ms) {
+    var t = new Thread(() => { var w = System.Diagnostics.Stopwatch.StartNew(); long next = 0; for (int i = 0; w.ElapsedMilliseconds < ms;) if (w.ElapsedMilliseconds >= next) { next++; int at = i++ % (by * 2); SetCursorPos(x - (at < by ? at : by * 2 - at), y); mouse_event(1, 0, 0, 0, IntPtr.Zero); } SetCursorPos(x, y); mouse_event(1, 0, 0, 0, IntPtr.Zero); });
+    t.IsBackground = true; t.Start();
+  }
   [DllImport("shell32.dll", CharSet=CharSet.Unicode)] public static extern void SHAddToRecentDocs(int kind, string path);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int ChangeDisplaySettings(byte[] mode, int flags);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool EnumDisplaySettings(string d, int n, byte[] mode);
@@ -180,9 +183,9 @@ if ($Part -eq "bar") {
 }
 if ($Part -eq "dock") {
   Check "the dock's names: $(Names 'NOIR Dock')" ((Names "NOIR Dock") -like "*Notepad*Character Map*Recycle Bin*")
-  function Shot($r) { $b = New-Object Drawing.Bitmap 40, 40; [Drawing.Graphics]::FromImage($b).CopyFromScreen([int]$r.X + 2, [int]$r.Y + 2, 0, 0, $b.Size); $b }
-  $t = Thing "NOIR Dock" "Character Map"; [F]::Move(20, 400); Start-Sleep 1; $x = Shot $t.Rect; [F]::Rush([int]$t.Rect.X + 10, [int]$t.Rect.Y + 20, 1500); Start-Sleep -Milliseconds 700; $y = Shot $t.Rect; Start-Sleep 1
-  $n = 0; foreach ($i in 0..39) { foreach ($j in 0..39) { if ([math]::Abs($x.GetPixel($i, $j).G - $y.GetPixel($i, $j).G) -gt 6) { $n++ } } }; Check "an app stands out while a mouse that reports every millisecond moves on it: $n points" ($n -gt 200)
+  function Shot { $r = [F]::Rect([F]::Noir("NOIR Dock")); $b = New-Object Drawing.Bitmap ($r.Right - $r.Left), 30; [Drawing.Graphics]::FromImage($b).CopyFromScreen($r.Left, $r.Bottom - 40, 0, 0, $b.Size); $b }
+  $t = Thing "NOIR Dock" "Character Map"; Point $t; [F]::Down(); [F]::Rush([int]$t.Rect.X + 20, [int]$t.Rect.Y + 20, 120, 1500); Start-Sleep -Milliseconds 500; $x = Shot; Start-Sleep -Milliseconds 80; $y = Shot; Start-Sleep 1; [F]::Up()
+  $n = 0; for ($i = 0; $i -lt $x.Width; $i += 2) { for ($j = 0; $j -lt 30; $j += 2) { if ([math]::Abs($x.GetPixel($i, $j).G - $y.GetPixel($i, $j).G) -gt 20) { $n++ } } }; Check "an app that a mouse with 1,000 reports a second drags is drawn on the way: $n points" ($n -gt 20)
   [F]::Move(20, 400); $one = Notepad "first"; $two = Notepad "second"; Start-Sleep 2; $icon = Thing "NOIR Dock" "Notepad, 2 windows"
   Check "two windows of a pinned program share its place" ($null -ne $icon)
   Point $icon; Check "previews: $(if (Until 4 { [F]::Shown('NOIR Preview') }) { Start-Sleep 1; Names 'NOIR Preview' })" ((Names "NOIR Preview") -like "*first*second*" -or (Names "NOIR Preview") -like "*second*first*")
