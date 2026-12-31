@@ -15,16 +15,17 @@ const EXIT: usize = 152;
 const ALL: usize = 153;
 
 type Field = fn(&mut Config) -> &mut bool;
-const TOGGLES: [(char, &str, Field); 6] = [
+const TOGGLES: [(char, &str, Field); 7] = [
     ('\u{e7b3}', "Acrylic Glass Blur", |c| &mut c.blur),
     ('\u{e739}', "Thin Window Borders", |c| &mut c.borders),
     ('\u{e790}', "Dark App Windows", |c| &mut c.theming),
     ('\u{e76f}', "Compact Top Status Bar", |c| &mut c.bar),
     ('\u{e90e}', "Floating Dock", |c| &mut c.dock),
+    ('\u{ea8f}', "Notifications in NOIR Style", |c| &mut c.notes),
     ('\u{e7e8}', "Start with Windows", |_| unreachable!()),
 ];
 const LAST: usize = TOGGLES.len() - 1;
-const H: f32 = 40. + 44. + 8. + ROW * 7. + 8. + 38. + 8. + 76. + 14.;
+const H: f32 = 40. + 44. + 8. + ROW * (TOGGLES.len() + 1) as f32 + 8. + 38. + 8. + 76. + 14.;
 
 /// Which list the open popup belongs to.
 #[derive(Default)]
@@ -54,11 +55,11 @@ impl View for Suite {
         ui.fill((ui.w - 32., y + 19., 6., 6.), a(ui.accent(), 1.), 3.);
 
         y += 52.;
-        card(ui, y, ROW * 7.);
+        card(ui, y, ROW * (TOGGLES.len() + 1) as f32);
         let row = |ui: &mut Ui, y: f32, id: usize, glyph: char, name: &str, value: &str, right: f32| {
             ui.button((16., y + 2., inner - 4., ROW - 4.), id, 6.);
             ui.icon((22., y, 20., ROW), glyph, 13., a(WHITE, 0.88));
-            ui.text((48., y, 160., ROW), name, 11.5, 400, a(WHITE, 0.95), Align::Left);
+            ui.text((48., y, 180., ROW), name, 11.5, 400, a(WHITE, 0.95), Align::Left);
             ui.text((ui.w - 24. - right - 120., y, 120., ROW), value, 11., 400, a(WHITE, 0.65), Align::Right);
         };
         row(ui, y, FONT, '\u{e8d2}', "Custom Font", &c.font, 14.);

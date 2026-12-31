@@ -21,6 +21,8 @@ pub struct Config {
     pub dock: bool,
     /// Dark title bars and accent colour for every other app.
     pub theming: bool,
+    /// Notifications pop up in NOIR's style.
+    pub notes: bool,
     /// `None` until the user changes the dock; then a `|`-separated list of launch keys.
     pub pins: Option<Vec<String>>,
 }
@@ -37,6 +39,7 @@ fn load() -> Config {
         bar: on("Bar"),
         dock: on("Dock"),
         theming: on("Theming"),
+        notes: on("Notes"),
         pins: get_str(KEY, "Pins").map(|s| s.split('|').filter(|p| !p.is_empty()).map(String::from).collect()),
     }
 }
@@ -54,7 +57,8 @@ pub fn update(f: impl FnOnce(&mut Config)) {
     f(&mut c);
     set_str(KEY, "Font", &c.font);
     set_dword(KEY, "Theme", Some(c.theme as u32));
-    for (n, v) in [("Blur", c.blur), ("Borders", c.borders), ("Bar", c.bar), ("Dock", c.dock), ("Theming", c.theming)] {
+    let flags = [("Blur", c.blur), ("Borders", c.borders), ("Bar", c.bar), ("Dock", c.dock), ("Theming", c.theming)];
+    for (n, v) in flags.into_iter().chain([("Notes", c.notes)]) {
         set_dword(KEY, n, Some(v as u32));
     }
     if let Some(p) = &c.pins {

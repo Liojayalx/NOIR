@@ -11,6 +11,7 @@ use windows::Win32::{
     Graphics::{
         Direct2D::{Common::*, *},
         DirectWrite::*,
+        Dwm::*,
         Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM,
         Gdi::*,
         Imaging::*,
@@ -32,9 +33,14 @@ pub const M_POKE: u32 = WM_APP + 3;
 pub const M_DESTROY: u32 = WM_APP + 4;
 /// `load_later` has something for this process.
 const M_LOADED: u32 = WM_APP + 5;
+/// Fills `THINGS`, for `things`.
+const M_THINGS: u32 = WM_APP + 6;
+/// A screen reader or a test presses the button with this id.
+pub const M_PRESS: u32 = WM_APP + 7;
 
 const T_FRAME: usize = 1;
 pub const T_TICK: usize = 2;
+const T_TIP: usize = 3;
 
 // Hit ids the host handles itself.
 pub const CAPTION: usize = 1;
@@ -54,6 +60,14 @@ pub enum Ev {
     Middle(usize),
     /// The left button went down on this id and the mouse then moved away with it held.
     Drag(usize),
+    /// What `View::drags` was let go.
+    Drop(usize),
+    /// A slider was moved, to a value from 0 to 1.
+    Slide(usize, f32),
+    /// The mouse came over this id, 0 for nothing.
+    Hover(usize),
+    /// The window has gone off screen.
+    Hidden,
     Wheel(usize, f32),
     Key(VIRTUAL_KEY),
     Char(char),
@@ -72,6 +86,18 @@ pub trait View {
     /// Smallest size, for windows the user can resize.
     fn resizable(&self) -> Option<(i32, i32)> {
         None
+    }
+    /// Whether the view moves this id along with the mouse; `Ui::dragged` then says so until `Ev::Drop`.
+    fn drags(&self, _id: usize) -> bool {
+        false
+    }
+    /// Whether the up and down keys go from button to button, as Tab does.
+    fn arrows(&self) -> bool {
+        false
+    }
+    /// A panel that Esc or a click elsewhere closes. The window that was in use before gets the focus back.
+    fn flyout(&self) -> bool {
+        false
     }
 }
 
@@ -134,6 +160,29 @@ impl Gfx {
         assert!(px.len() >= (w * h * 4) as usize);
         let props = D2D1_BITMAP_PROPERTIES { pixelFormat: PIXELS, dpiX: 96., dpiY: 96. };
         unsafe { self.rt.CreateBitmap(D2D_SIZE_U { width: w, height: h }, Some(px.as_ptr() as _), w * 4, &props) }
+    }
+
+    /// Width and height of a text, which can have several lines.
+    fn measure(&self, font: &str, s: &str, size: f32, weight: i32) -> (f32, f32) {
+        let f = self.format(font, size, weight, Align::Left);
+        let s: Vec<u16> = s.encode_utf16().collect();
+        let mut m = DWRITE_TEXT_METRICS::default();
+        unsafe {
+            if let Ok(l) = self.dw.CreateTextLayout(&s, &f, 10_000., 100.) {
+                _ = l.GetMetrics(&mut m);
+            }
+        }
+        (m.widthIncludingTrailingWhitespace, m.height)
+    }
+
+    fn paragraph(&self, font: &str, s: &str, size: f32, w: f32, h: f32) -> Result<IDWriteTextLayout> {
+        let s: Vec<u16> = s.encode_utf16().collect();
+        unsafe {
+            let l = self.dw.CreateTextLayout(&s, &self.format(font, size, 400, Align::Left), w, h)?;
+            l.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
+            l.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
+            Ok(l)
+        }
     }
 
     fn load_glass(&self) {
@@ -208,35 +257,48 @@ pub fn load_later(id: String, load: impl FnOnce() -> Result<Pixels> + Send + 'st
     });
 }
 
+/// A picture from a file or a stream at the size asked for, which it fills. A height of 0 follows from the width.
+pub fn picture(file: Option<PCWSTR>, stream: Option<&IStream>, (w, h): (u32, u32)) -> Result<Pixels> {
+    unsafe {
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let how = WICDecodeMetadataCacheOnDemand;
+        let dec = match file {
+            Some(f) => wic.CreateDecoderFromFilename(f, None, GENERIC_READ, how)?,
+            None => wic.CreateDecoderFromStream(stream, std::ptr::null(), how)?,
+        };
+        let frame = dec.GetFrame(0)?;
+        let (mut fw, mut fh) = (0, 0);
+        frame.GetSize(&mut fw, &mut fh)?;
+        let (fw, fh) = (fw.max(1), fh.max(1));
+        let h = if h == 0 { (w * fh / fw).clamp(1, 1024) } else { h };
+        // The middle part with the right shape.
+        let (cw, ch) = if fw * h > fh * w { (fh * w / h, fh) } else { (fw, fw * h / w) };
+        let (cw, ch) = (cw.max(1), ch.max(1));
+        let clip = wic.CreateBitmapClipper()?;
+        let middle = WICRect {
+            X: ((fw - cw.min(fw)) / 2) as i32,
+            Y: ((fh - ch.min(fh)) / 2) as i32,
+            Width: cw.min(fw) as i32,
+            Height: ch.min(fh) as i32,
+        };
+        clip.Initialize(&frame, &middle)?;
+        let conv = wic.CreateFormatConverter()?;
+        let (to, plain) = (&GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone);
+        conv.Initialize(&clip, to, plain, None, 0., WICBitmapPaletteTypeCustom)?;
+        let scaler = wic.CreateBitmapScaler()?;
+        scaler.Initialize(&conv, w, h, WICBitmapInterpolationModeFant)?;
+        let mut px = vec![0u8; (w * h * 4) as usize];
+        scaler.CopyPixels(std::ptr::null(), w * 4, &mut px)?;
+        Ok((w, h, px))
+    }
+}
+
 /// A tiny, heavily blurred copy of the wallpaper. Stretched back up, it is the frosted glass behind every panel.
 fn glass_pixels() -> Result<Pixels> {
     unsafe {
         let mut path = [0u16; 1024];
         SystemParametersInfoW(SPI_GETDESKWALLPAPER, 1024, Some(path.as_mut_ptr() as _), Default::default())?;
-        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
-        let dec = wic.CreateDecoderFromFilename(
-            PCWSTR(path.as_ptr()),
-            None,
-            GENERIC_READ,
-            WICDecodeMetadataCacheOnDemand,
-        )?;
-        let frame = dec.GetFrame(0)?;
-        let (mut w, mut h) = (0, 0);
-        frame.GetSize(&mut w, &mut h)?;
-        let (sw, sh) = (192, (192 * h / w.max(1)).clamp(1, 1024));
-        let conv = wic.CreateFormatConverter()?;
-        conv.Initialize(
-            &frame,
-            &GUID_WICPixelFormat32bppPBGRA,
-            WICBitmapDitherTypeNone,
-            None,
-            0.,
-            WICBitmapPaletteTypeCustom,
-        )?;
-        let scaler = wic.CreateBitmapScaler()?;
-        scaler.Initialize(&conv, sw, sh, WICBitmapInterpolationModeFant)?;
-        let mut px = vec![0u8; (sw * sh * 4) as usize];
-        scaler.CopyPixels(std::ptr::null(), sw * 4, &mut px)?;
+        let (sw, sh, mut px) = picture(Some(PCWSTR(path.as_ptr())), None, (192, 0))?;
         for _ in 0..3 {
             box_blur(&mut px, sw as usize, sh as usize, 4);
         }
@@ -314,6 +376,14 @@ impl Drop for Surface {
 struct State {
     surface: Option<Surface>,
     hits: Vec<(R, usize)>,
+    /// What was written where, and the names of what shows no text, with whether the mouse shows them too.
+    texts: RefCell<Vec<(R, String)>>,
+    names: HashMap<usize, (String, bool)>,
+    sliders: HashMap<usize, (R, f32)>,
+    dragged: usize,
+    flyout: bool,
+    /// The window that was in use when a flyout opened.
+    before: isize,
     anims: HashMap<usize, f32>,
     mouse: (f32, f32),
     hover: usize,
@@ -332,6 +402,7 @@ struct Host {
 /// One frame of a window. Coordinates are in device-independent pixels.
 pub struct Ui<'a> {
     pub g: Rc<Gfx>,
+    pub window: HWND,
     pub w: f32,
     pub h: f32,
     pub cfg: Config,
@@ -341,6 +412,7 @@ pub struct Ui<'a> {
     motion: bool,
     /// Monitor rectangle relative to this window, for aligning the glass with the wallpaper.
     monitor: R,
+    clipped: Option<R>,
 }
 
 fn rect((x, y, w, h): R) -> D2D_RECT_F {
@@ -390,7 +462,17 @@ impl Ui<'_> {
     }
 
     pub fn text(&self, r: R, s: &str, size: f32, weight: i32, rgba: u32, align: Align) {
+        self.st.texts.borrow_mut().push((r, s.into()));
         self.draw_text(r, s, &self.g.format(&self.cfg.font, size, weight, align), rgba)
+    }
+
+    /// Text over as many lines as it needs, from the top.
+    pub fn paragraph(&self, r: R, s: &str, size: f32, rgba: u32) {
+        self.st.texts.borrow_mut().push((r, s.into()));
+        if let Ok(l) = self.g.paragraph(&self.cfg.font, s, size, r.2, r.3) {
+            let at = Vector2 { X: r.0, Y: r.1 };
+            unsafe { self.g.rt.DrawTextLayout(at, &l, self.brush(rgba), D2D1_DRAW_TEXT_OPTIONS_CLIP) };
+        }
     }
 
     pub fn icon(&self, r: R, glyph: char, size: f32, rgba: u32) {
@@ -407,15 +489,38 @@ impl Ui<'_> {
     }
 
     pub fn measure(&self, s: &str, size: f32, weight: i32) -> f32 {
-        let f = self.g.format(&self.cfg.font, size, weight, Align::Left);
-        let s: Vec<u16> = s.encode_utf16().collect();
-        let mut m = DWRITE_TEXT_METRICS::default();
-        unsafe {
-            if let Ok(l) = self.g.dw.CreateTextLayout(&s, &f, 10_000., 100.) {
-                _ = l.GetMetrics(&mut m);
-            }
-        }
-        m.widthIncludingTrailingWhitespace
+        self.g.measure(&self.cfg.font, s, size, weight).0
+    }
+
+    /// Says what a button without text does, when the mouse rests on it and to screen readers.
+    pub fn tip(&mut self, id: usize, text: impl Into<String>) {
+        self.st.names.insert(id, (text.into(), true));
+    }
+
+    /// The same for screen readers alone, where it can be seen anyway.
+    pub fn name(&mut self, id: usize, text: impl Into<String>) {
+        self.st.names.insert(id, (text.into(), false));
+    }
+
+    pub fn mouse(&self) -> (f32, f32) {
+        self.st.mouse
+    }
+
+    /// The id that moves along with the mouse, 0 for none.
+    pub fn dragged(&self) -> usize {
+        self.st.dragged
+    }
+
+    /// A value from 0 to 1 that the mouse, or the arrow keys, can set.
+    pub fn slider(&mut self, (x, y, w, h): R, id: usize, v: f32) {
+        self.st.hits.push(((x - 7., y, w + 14., h), id));
+        self.st.sliders.insert(id, ((x, y, w, h), v));
+        let (m, c) = (y + h / 2., a(self.accent(), 1.));
+        self.fill((x, m - 2., w, 4.), a(WHITE, 0.16), 2.);
+        self.fill((x, m - 2., w * v, 4.), c, 2.);
+        let near = self.st.hover == id || self.st.focus == id;
+        let k = if near { 7. } else { 6. };
+        self.fill((x + w * v - k, m - k, k * 2., k * 2.), if near { c } else { a(WHITE, 0.95) }, k);
     }
 
     pub fn image(&self, r: R, b: &ID2D1Bitmap, opacity: f32) {
@@ -428,6 +533,24 @@ impl Ui<'_> {
 
     pub fn unclip(&self) {
         unsafe { self.g.rt.PopAxisAlignedClip() }
+    }
+
+    /// A list of `len` rows, `row` high each, that scrolls in `r`: draws the ones in view, with their buttons only where
+    /// they can be seen. `scroll` stays within what there is.
+    pub fn list(&mut self, r: R, len: usize, row: f32, scroll: &mut f32, mut draw: impl FnMut(&mut Self, usize, R)) {
+        let (x, y, w, h) = r;
+        let all = len as f32 * row;
+        *scroll = scroll.clamp(0., (all - h).max(0.));
+        self.clip(r);
+        self.clipped = Some(r);
+        for i in (*scroll / row) as usize..len.min(((*scroll + h) / row).ceil() as usize) {
+            draw(self, i, (x, y + i as f32 * row - *scroll, w, row));
+        }
+        if all > h {
+            self.fill((x + w - 3., y + h * *scroll / all, 3., h * h / all), a(WHITE, 0.25), 1.5);
+        }
+        self.clipped = None;
+        self.unclip();
     }
 
     /// Frosted panel: the blurred wallpaper exactly where it sits behind this window, under a dark tint.
@@ -484,7 +607,11 @@ impl Ui<'_> {
 
     /// Makes `r` clickable. Returns how strongly to highlight it, easing from 0 to 1 on hover.
     pub fn hot(&mut self, r: R, id: usize) -> f32 {
-        self.st.hits.push((r, id));
+        let seen = self.clipped.map_or(r, |c| {
+            let (top, bottom) = (r.1.max(c.1), (r.1 + r.3).min(c.1 + c.3));
+            (r.0, top, r.2, (bottom - top).max(0.))
+        });
+        self.st.hits.push((seen, id));
         if self.st.focus == id {
             self.stroke(r, a(self.accent(), 1.), 5.);
         }
@@ -510,15 +637,18 @@ impl Ui<'_> {
         let bw = 34.;
         let mut x = self.w - bw - 4.;
         let hv = self.hot((x, 4., bw, h - 8.), CLOSE);
+        self.name(CLOSE, "Close");
         self.fill((x, 4., bw, h - 8.), a(0xc4384a, hv), 5.);
         self.icon((x, 4., bw, h - 8.), '\u{e8bb}', 10., a(WHITE, 0.9));
         if max {
             x -= bw;
             let g = if self.maximized { '\u{e923}' } else { '\u{e922}' };
             self.icon_button((x, 4., bw, h - 8.), MAX, g, 10., true);
+            self.name(MAX, if self.maximized { "Restore" } else { "Maximise" });
         }
         x -= bw;
         self.icon_button((x, 4., bw, h - 8.), MIN, '\u{e921}', 10., true);
+        self.name(MIN, "Minimise");
     }
 
     pub fn drag_area(&mut self, r: R) {
@@ -550,6 +680,171 @@ pub fn noir_windows() -> Vec<HWND> {
         prev = Some(h);
     }
     v
+}
+
+/// Live pictures of other windows inside one of NOIR's. Windows itself draws them, on top of what NOIR draws.
+#[derive(Default)]
+pub struct Thumbs(Vec<(isize, isize)>);
+
+impl Thumbs {
+    /// Shows these windows, each as large as fits its place, and no others.
+    pub fn show(&mut self, ui: &Ui, all: &[(isize, R)]) {
+        self.keep(|w| all.iter().any(|a| a.0 == w));
+        let k = scale(ui.window);
+        for &(w, (x, y, rw, rh)) in all {
+            unsafe {
+                let t = match self.0.iter().find(|t| t.0 == w) {
+                    Some(t) => t.1,
+                    None => {
+                        let Ok(t) = DwmRegisterThumbnail(ui.window, HWND(w as _)) else { continue };
+                        self.0.push((w, t));
+                        t
+                    }
+                };
+                let size = DwmQueryThumbnailSourceSize(t).unwrap_or_default();
+                let (sw, sh) = (size.cx.max(1) as f32, size.cy.max(1) as f32);
+                let f = (rw / sw).min(rh / sh).min(1. / k);
+                let (left, top) = (x + (rw - sw * f) / 2., y + (rh - sh * f) / 2.);
+                let px = |v: f32| (v * k).round() as i32;
+                let to = RECT { left: px(left), top: px(top), right: px(left + sw * f), bottom: px(top + sh * f) };
+                let look = DWM_THUMBNAIL_PROPERTIES {
+                    dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY,
+                    rcDestination: to,
+                    opacity: (ui.st.alpha * 255.) as u8,
+                    fVisible: true.into(),
+                    ..Default::default()
+                };
+                _ = DwmUpdateThumbnailProperties(t, &look);
+            }
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.keep(|_| false);
+    }
+
+    fn keep(&mut self, f: impl Fn(isize) -> bool) {
+        self.0.retain(|&(w, t)| {
+            let keep = f(w);
+            if !keep {
+                unsafe { _ = DwmUnregisterThumbnail(t) };
+            }
+            keep
+        });
+    }
+}
+
+/// A button or a text in a window, in words.
+pub struct Thing {
+    /// The button's id, or a number of its own for a text.
+    pub key: usize,
+    pub name: String,
+    pub rect: RECT,
+    pub button: bool,
+    pub focused: bool,
+}
+
+static THINGS: Mutex<Vec<Thing>> = Mutex::new(vec![]);
+
+/// What is in a window of this process now. For any thread.
+pub fn things(h: HWND) -> Vec<Thing> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock();
+    unsafe { SendMessageTimeoutW(h, M_THINGS, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 2000, None) };
+    std::mem::take(&mut *THINGS.lock().unwrap())
+}
+
+fn on_screen(h: HWND, (x, y, w, hh): R) -> RECT {
+    let (k, mut o) = (scale(h), RECT::default());
+    unsafe { _ = GetWindowRect(h, &mut o) };
+    RECT {
+        left: o.left + (x * k) as i32,
+        top: o.top + (y * k) as i32,
+        right: o.left + ((x + w) * k) as i32,
+        bottom: o.top + ((y + hh) * k) as i32,
+    }
+}
+
+/// Where a button is on the screen.
+pub fn rect_of(h: HWND, id: usize) -> Option<RECT> {
+    let st = host(h)?.st.try_borrow().ok()?;
+    let r = st.hits.iter().find(|x| x.1 == id)?.0;
+    Some(on_screen(h, r))
+}
+
+fn list_things(h: HWND, st: &State) -> Vec<Thing> {
+    let texts = st.texts.borrow();
+    let within = |r: R, t: R| inside(r, (t.0 + t.2 / 2., t.1 + t.3 / 2.));
+    let hits: Vec<(R, usize)> = st.hits.iter().filter(|h| h.1 != CAPTION).copied().collect();
+    let mut all: Vec<Thing> = hits
+        .iter()
+        .map(|&(r, id)| {
+            // A button is called what is written on it, unless the view knows better.
+            let written = || texts.iter().filter(|t| within(r, t.0)).map(|t| &t.1[..]).collect::<Vec<_>>().join(", ");
+            let name = st.names.get(&id).map_or_else(written, |n| n.0.clone());
+            Thing { key: id, name, rect: on_screen(h, r), button: true, focused: st.focus == id }
+        })
+        .collect();
+    let alone = texts.iter().enumerate().filter(|(_, t)| !hits.iter().any(|h| within(h.0, t.0)));
+    all.extend(alone.map(|(i, (r, s))| Thing {
+        key: 100_000_000 + i,
+        name: s.clone(),
+        rect: on_screen(h, *r),
+        button: false,
+        focused: false,
+    }));
+    all
+}
+
+struct Tip;
+thread_local! {
+    static TIP: Cell<Option<HWND>> = const { Cell::new(None) };
+    static TIP_TEXT: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+impl View for Tip {
+    fn draw(&mut self, ui: &mut Ui) {
+        ui.glass((0., 0., ui.w, ui.h), 6., 0.92);
+        TIP_TEXT.with_borrow(|s| ui.text((11., 0., ui.w - 12., ui.h), s, 11.5, 400, a(WHITE, 0.95), Align::Left));
+    }
+    fn event(&mut self, _: HWND, _: Ev) {}
+}
+
+fn hide_tip(h: HWND) {
+    unsafe {
+        _ = KillTimer(Some(h), T_TIP);
+        if let Some(t) = TIP.get() {
+            _ = ShowWindow(t, SW_HIDE);
+        }
+    }
+}
+
+/// Shows the name of what the mouse rests on: below it, or above it in the lower half of the screen.
+fn show_tip(h: HWND, host: &Host) {
+    let Ok(st) = host.st.try_borrow() else { return };
+    let Some((text, true)) = st.names.get(&st.hover) else { return };
+    let Some(&(r, _)) = st.hits.iter().rev().find(|t| t.1 == st.hover) else { return };
+    let (k, m, r) = (scale(h), monitor_rect(h, false), on_screen(h, r));
+    let (tw, th) = gfx().measure(&cfg().font, text, 11.5, 400);
+    let (tw, th) = (((tw + 22.) * k) as i32, ((th + 12.) * k) as i32);
+    let left = ((r.left + r.right - tw) / 2).clamp(m.left + 4, (m.right - tw - 4).max(m.left + 4));
+    let (above, below) = (r.top - th - 6, r.bottom + 6);
+    let top = if below < (m.top + m.bottom) / 2 { below } else { above };
+    TIP_TEXT.set(text.clone());
+    drop(st);
+    let t = TIP.get().unwrap_or_else(|| window("NOIR Tip", true, (0, 0, 10, 10), Box::new(Tip)));
+    TIP.set(Some(t));
+    unsafe { _ = SetWindowPos(t, Some(HWND_TOPMOST), left, top, tw, th, SWP_NOACTIVATE) };
+    show(t, false);
+}
+
+/// How high `Ui::paragraph` is at a width.
+pub fn paragraph_height(s: &str, size: f32, w: f32) -> f32 {
+    let mut m = DWRITE_TEXT_METRICS::default();
+    if let Ok(l) = gfx().paragraph(&cfg().font, s, size, w, 10_000.) {
+        unsafe { _ = l.GetMetrics(&mut m) };
+    }
+    m.height.ceil()
 }
 
 /// Schedules a repaint. Repeated calls before the next frame coalesce.
@@ -599,8 +894,12 @@ fn render(h: HWND, host: &Host) {
         g.rt.BeginDraw();
         g.rt.Clear(None);
         st.hits.clear();
+        st.names.clear();
+        st.sliders.clear();
+        st.texts.borrow_mut().clear();
         let mut ui = Ui {
             g: g.clone(),
+            window: h,
             w: size.cx as f32 / k,
             h: size.cy as f32 / k,
             cfg: cfg(),
@@ -608,6 +907,7 @@ fn render(h: HWND, host: &Host) {
             st: &mut st,
             animating: false,
             motion: motion.as_bool(),
+            clipped: None,
             monitor: (
                 (m.left - wr.left) as f32 / k,
                 (m.top - wr.top) as f32 / k,
@@ -644,9 +944,10 @@ fn render(h: HWND, host: &Host) {
             ULW_ALPHA,
         );
         let hidden = st.hiding && st.alpha == 0.;
-        drop((view, st));
+        drop(st);
         if hidden {
             _ = ShowWindow(h, SW_HIDE);
+            view.event(h, Ev::Hidden);
         } else if animating {
             redraw(h);
         }
@@ -658,8 +959,16 @@ pub fn visible(h: HWND) -> bool {
 }
 
 pub fn fade_out(h: HWND) {
+    let mut before = 0;
     if let Some(Ok(mut st)) = host(h).map(|x| x.st.try_borrow_mut()) {
         st.hiding = true;
+        before = std::mem::take(&mut st.before);
+    }
+    let before = HWND(before as _);
+    unsafe {
+        if GetForegroundWindow() == h && IsWindowVisible(before).as_bool() {
+            _ = SetForegroundWindow(before);
+        }
     }
     redraw(h);
 }
@@ -668,6 +977,9 @@ pub fn show(h: HWND, activate: bool) {
     if !visible(h) {
         if let Some(Ok(mut st)) = host(h).map(|x| x.st.try_borrow_mut()) {
             (st.hiding, st.alpha, st.focus, st.hover) = (false, 0., 0, 0);
+            if st.flyout {
+                st.before = unsafe { GetForegroundWindow() }.0 as isize;
+            }
         }
     }
     unsafe { _ = ShowWindow(h, if activate { SW_SHOW } else { SW_SHOWNOACTIVATE }) };
@@ -675,6 +987,16 @@ pub fn show(h: HWND, activate: bool) {
         crate::shell::activate(h);
     }
     redraw(h);
+}
+
+/// Opens a flyout below (or above) a button elsewhere, as wide and high as given, or just fits it if it is open already.
+pub fn drop_down(h: HWND, from: RECT, w: f32, hh: f32) {
+    let (k, m) = (scale(h), monitor_rect(h, false));
+    let (w, hh) = ((w * k) as i32, (hh * k) as i32);
+    let x = ((from.left + from.right - w) / 2).min(m.right - w - 8).max(m.left + 8);
+    let y = if from.top < (m.top + m.bottom) / 2 { from.bottom + 8 } else { from.top - hh - 8 };
+    place(h, x, y, w, hh);
+    if visible(h) { redraw(h) } else { show(h, true) }
 }
 
 /// Moves and sizes a window, in physical pixels.
@@ -695,12 +1017,18 @@ pub fn window(title: &str, floating: bool, (x, y, w, h): (i32, i32, i32, i32), v
             ..Default::default()
         };
         RegisterClassW(&wc); // Fails harmlessly after the first call.
-        let resizable = view.resizable().is_some();
+        let (resizable, flyout) = (view.resizable().is_some(), view.flyout());
         let host = Host {
             view: RefCell::new(view),
             st: RefCell::new(State {
                 surface: None,
                 hits: vec![],
+                texts: Default::default(),
+                names: HashMap::new(),
+                sliders: HashMap::new(),
+                dragged: 0,
+                flyout,
+                before: 0,
                 anims: HashMap::new(),
                 mouse: (-1., -1.),
                 hover: 0,
@@ -750,6 +1078,19 @@ extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             let Ok(st) = host.st.try_borrow() else { return 0 };
             st.hits.iter().rev().find(|(r, _)| inside(*r, p)).map_or(0, |x| x.1)
         };
+        let flyout = || host.st.try_borrow().is_ok_and(|s| s.flyout);
+        let press = |id: usize| match id {
+            CLOSE => _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)),
+            MIN => _ = ShowWindow(h, SW_MINIMIZE),
+            MAX => _ = ShowWindow(h, if IsZoomed(h).as_bool() { SW_RESTORE } else { SW_MAXIMIZE }),
+            _ => send(Ev::Click(id)),
+        };
+        // Where the mouse is on a slider, if the button went down on one.
+        let slide = |x: f32| {
+            let st = host.st.try_borrow().ok()?;
+            let &((left, _, w, _), _) = st.sliders.get(&st.down)?;
+            Some(Ev::Slide(st.down, ((x - left) / w).clamp(0., 1.)))
+        };
         match msg {
             WM_NCDESTROY => {
                 SetWindowLongPtrW(h, GWLP_USERDATA, 0);
@@ -797,6 +1138,17 @@ extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                 _ = KillTimer(Some(h), T_FRAME);
                 render(h, host);
             }
+            WM_TIMER if w.0 == T_TIP => {
+                _ = KillTimer(Some(h), T_TIP);
+                show_tip(h, host);
+            }
+            WM_GETOBJECT => return crate::access::answer(h, w, l).unwrap_or_else(default),
+            M_THINGS => {
+                if let Ok(st) = host.st.try_borrow() {
+                    *THINGS.lock().unwrap() = list_things(h, &st);
+                }
+            }
+            M_PRESS => press(w.0),
             WM_TIMER => send(Ev::Tick),
             M_CONFIG => {
                 config::reload();
@@ -813,16 +1165,21 @@ extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                 let (x, y) = xy();
                 let p = client(x, y);
                 let id = hit(p);
-                let mut drag = 0;
+                let held = w.0 as u32 & MK_LBUTTON_BIT != 0;
+                let (mut drag, mut over) = (0, None);
                 if let Ok(mut st) = host.st.try_borrow_mut() {
                     st.mouse = p;
                     let far = (p.0 - st.down_at.0).abs() + (p.1 - st.down_at.1).abs() > 6.;
-                    if st.down != 0 && far && w.0 as u32 & MK_LBUTTON_BIT != 0 {
+                    if st.down != 0 && far && held && !st.sliders.contains_key(&st.down) {
                         drag = std::mem::take(&mut st.down);
+                    }
+                    if st.dragged != 0 {
+                        st.dragged = if held { st.dragged } else { 0 };
+                        redraw(h);
                     }
                     if st.hover != id {
                         st.hover = id;
-                        redraw(h);
+                        over = Some(st.names.get(&id).is_some_and(|n| n.1));
                     }
                 }
                 let mut t = TRACKMOUSEEVENT {
@@ -832,42 +1189,71 @@ extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                     dwHoverTime: 0,
                 };
                 _ = TrackMouseEvent(&mut t);
+                if let Some(tip) = over {
+                    hide_tip(h);
+                    if tip && !held {
+                        SetTimer(Some(h), T_TIP, 500, None);
+                    }
+                    send(Ev::Hover(id));
+                }
+                if let Some(ev) = slide(p.0).filter(|_| held) {
+                    send(ev);
+                }
                 if drag != 0 {
+                    let moves = host.view.try_borrow().is_ok_and(|v| v.drags(drag));
+                    if moves {
+                        host.st.borrow_mut().dragged = drag;
+                    }
                     send(Ev::Drag(drag));
                     // The view may keep handling a press that only wobbled, so releasing still clicks non-list ids.
-                    if TABBABLE.contains(&drag) {
+                    if TABBABLE.contains(&drag) && !moves {
                         host.st.borrow_mut().down = drag;
                         host.st.borrow_mut().down_at = (f32::MIN, f32::MIN);
                     }
                 }
             }
             WM_MOUSELEAVE => {
-                if let Ok(mut st) = host.st.try_borrow_mut() {
-                    st.hover = 0;
+                let was = host.st.try_borrow_mut().map_or(0, |mut st| std::mem::take(&mut st.hover));
+                hide_tip(h);
+                if was != 0 {
+                    send(Ev::Hover(0));
                 }
-                redraw(h);
             }
             WM_LBUTTONDOWN => {
                 let (x, y) = xy();
-                let id = hit(client(x, y));
+                let p = client(x, y);
+                let id = hit(p);
                 if let Ok(mut st) = host.st.try_borrow_mut() {
-                    (st.down, st.down_at, st.focus) = (id, client(x, y), 0);
+                    (st.down, st.down_at, st.focus) = (id, p, 0);
                 }
+                hide_tip(h);
                 SetCapture(h);
                 redraw(h);
+                if let Some(ev) = slide(p.0) {
+                    send(ev);
+                }
             }
             WM_LBUTTONUP => {
                 let (x, y) = xy();
                 let id = hit(client(x, y));
+                let (down, dragged, slider) = host.st.try_borrow_mut().map_or((0, 0, false), |mut st| {
+                    let down = std::mem::take(&mut st.down);
+                    (down, std::mem::take(&mut st.dragged), st.sliders.contains_key(&down))
+                });
                 _ = ReleaseCapture();
-                let down = host.st.try_borrow_mut().map_or(0, |mut st| std::mem::take(&mut st.down));
-                match id {
-                    _ if id != down => redraw(h),
-                    CLOSE => _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)),
-                    MIN => _ = ShowWindow(h, SW_MINIMIZE),
-                    MAX => _ = ShowWindow(h, if IsZoomed(h).as_bool() { SW_RESTORE } else { SW_MAXIMIZE }),
-                    _ => send(Ev::Click(id)),
+                if dragged != 0 {
+                    send(Ev::Drop(dragged));
+                } else if id != down || slider {
+                    redraw(h);
+                } else {
+                    press(id);
                 }
+            }
+            WM_CAPTURECHANGED => {
+                if let Ok(mut st) = host.st.try_borrow_mut() {
+                    st.dragged = 0;
+                }
+                redraw(h);
             }
             WM_LBUTTONDBLCLK | WM_RBUTTONUP | WM_MBUTTONUP => {
                 let (x, y) = xy();
@@ -893,16 +1279,36 @@ extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             WM_KEYDOWN => {
                 let k = VIRTUAL_KEY(w.0 as u16);
                 let mut click = None;
+                hide_tip(h);
+                if k == VK_ESCAPE && flyout() {
+                    fade_out(h);
+                    return LRESULT(0);
+                }
+                let arrows = host.view.try_borrow().is_ok_and(|v| v.arrows());
+                let step = match k {
+                    VK_TAB if !key(VK_CONTROL) => Some(key(VK_SHIFT)),
+                    VK_UP | VK_DOWN if arrows => Some(k == VK_UP),
+                    _ => None,
+                };
                 if let Ok(mut st) = host.st.try_borrow_mut() {
                     let ids: Vec<usize> = st.hits.iter().map(|x| x.1).filter(|i| TABBABLE.contains(i)).collect();
-                    if k == VK_TAB && !key(VK_CONTROL) && !ids.is_empty() {
+                    if let Some(back) = step.filter(|_| !ids.is_empty()) {
                         let n = ids.len();
-                        st.focus = match ids.iter().position(|&i| i == st.focus) {
-                            Some(i) if key(VK_SHIFT) => ids[(i + n - 1) % n],
+                        let focus = match ids.iter().position(|&i| i == st.focus) {
+                            Some(i) if back => ids[(i + n - 1) % n],
                             Some(i) => ids[(i + 1) % n],
-                            None => ids[0],
+                            None => ids[if back { n - 1 } else { 0 }],
                         };
+                        st.focus = focus;
+                        drop(st);
                         redraw(h);
+                        crate::access::focused(h, focus);
+                        return LRESULT(0);
+                    }
+                    if let (Some(&(_, v)), VK_LEFT | VK_RIGHT) = (st.sliders.get(&st.focus), k) {
+                        let (id, by) = (st.focus, if k == VK_RIGHT { 0.05 } else { -0.05 });
+                        drop(st);
+                        send(Ev::Slide(id, (v + by).clamp(0., 1.)));
                         return LRESULT(0);
                     }
                     if st.focus != 0 && (k == VK_RETURN || k == VK_SPACE) {
@@ -919,7 +1325,15 @@ extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                     send(Ev::Char(c));
                 }
             }
-            WM_ACTIVATE if w.0 & 0xffff == WA_INACTIVE as usize => send(Ev::Blur),
+            WM_ACTIVATE if w.0 & 0xffff == WA_INACTIVE as usize => {
+                if flyout() && visible(h) {
+                    if let Ok(mut st) = host.st.try_borrow_mut() {
+                        st.before = 0; // Another window has the focus already.
+                    }
+                    fade_out(h);
+                }
+                send(Ev::Blur)
+            }
             M_LOADED => {
                 gfx().collect();
                 redraw(h);
@@ -935,6 +1349,20 @@ extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             _ => return default(),
         }
         LRESULT(0)
+    }
+}
+
+/// Whole turns of the wheel, for what goes in steps. A touchpad sends many small parts of one.
+#[derive(Default)]
+pub struct Notches(f32);
+
+impl Notches {
+    pub fn turn(&mut self, by: f32) -> i32 {
+        // A change of direction starts afresh.
+        self.0 = if self.0 * by < 0. { by } else { self.0 + by };
+        let whole = self.0.trunc();
+        self.0 -= whole;
+        whole as i32
     }
 }
 
@@ -1027,10 +1455,17 @@ struct Menu {
     items: Vec<(String, usize)>,
 }
 
+/// Height of a menu entry. One without a text is a line between others.
+fn entry_height(label: &str) -> f32 {
+    if label.is_empty() { 9. } else { 30. }
+}
+
 /// Opens a menu at a screen position. The chosen id comes back to `owner` as `Ev::Menu`.
 pub fn popup(owner: HWND, at: POINT, items: Vec<(String, usize)>) {
     let k = scale(owner);
-    let (w, h) = ((210. * k) as i32, ((items.len() as f32 * 30. + 10.) * k) as i32);
+    let widest = items.iter().map(|i| gfx().measure(&cfg().font, &i.0, 12., 400).0).fold(0., f32::max);
+    let high: f32 = items.iter().map(|i| entry_height(&i.0)).sum();
+    let (w, h) = (((widest + 40.).clamp(210., 420.) * k) as i32, ((high + 10.) * k) as i32);
     let m = monitor_rect(owner, false);
     let (x, y) = (at.x.min(m.right - w - 6), if at.y + h > m.bottom - 6 { at.y - h } else { at.y });
     let win = window("NOIR Menu", true, (x, y, w, h), Box::new(Menu { owner, items }));
@@ -1046,11 +1481,21 @@ pub fn cursor() -> POINT {
 impl View for Menu {
     fn draw(&mut self, ui: &mut Ui) {
         ui.glass((0., 0., ui.w, ui.h), 8., 0.88);
+        let mut y = 5.;
         for (i, (label, _)) in self.items.iter().enumerate() {
-            let r = (5., 5. + i as f32 * 30., ui.w - 10., 30.);
+            let r = (5., y, ui.w - 10., entry_height(label));
+            y += r.3;
+            if label.is_empty() {
+                ui.fill((13., r.1 + 4., ui.w - 26., 1.), a(WHITE, 0.12), 0.);
+                continue;
+            }
             ui.button(r, 100 + i, 5.);
             ui.text((r.0 + 12., r.1, r.2 - 20., r.3), label, 12., 400, a(WHITE, 0.92), Align::Left);
         }
+    }
+
+    fn arrows(&self) -> bool {
+        true
     }
 
     fn event(&mut self, h: HWND, ev: Ev) {
@@ -1074,6 +1519,14 @@ impl View for Menu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_touchpad_turns_the_wheel_in_small_parts() {
+        let mut n = Notches::default();
+        assert_eq!([1., 1., -1.].map(|d| n.turn(d)), [1, 1, -1]);
+        assert_eq!([0.25; 5].map(|d| n.turn(d)), [0, 0, 0, 1, 0]);
+        assert_eq!([-0.5, -0.5].map(|d| n.turn(d)), [0, -1]);
+    }
 
     #[test]
     fn edit_moves_by_character_not_byte() {

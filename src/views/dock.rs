@@ -1,11 +1,16 @@
 //! Floating dock: pinned apps, then anything else that is running.
+use super::preview;
 use crate::{
-    apps::{self, AppWin, FILES, LAUNCHER, SETTINGS, SUITE},
+    apps::{self, AppWin, FILES, LAUNCHER, RECYCLE_BIN, SETTINGS, SUITE},
     config::{cfg, update},
     gfx::*,
-    shell::activate,
+    shell::{self, activate},
+    taskband::{self, Kind},
 };
-use std::path::Path;
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 use windows::Win32::{
     Foundation::*,
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
@@ -20,42 +25,78 @@ const LABEL: f32 = 34.;
 pub const RESERVED: f32 = PANEL + MARGIN * 2.;
 
 const ITEM: usize = 100;
+
+// Entries of an item's menu.
 const PIN: usize = 1;
 const NEW: usize = 2;
 const CLOSE_ALL: usize = 3;
+const ADMIN: usize = 4;
+const PLACE: usize = 5;
+const EMPTY: usize = 6;
+const RECENT: usize = 10;
+
+/// Pokes above every item's number.
+const MENU: usize = 1000;
+
+/// The files an item's menu offers, found by a worker.
+static FILES_LATELY: Mutex<Vec<PathBuf>> = Mutex::new(vec![]);
 
 struct Item {
     key: String,
     /// What a pinned shortcut points at.
     target: Option<String>,
+    name: String,
     pinned: bool,
     wins: Vec<AppWin>,
 }
 
 impl Item {
-    fn name(&self) -> String {
-        if let Some(w) = self.wins.first() {
-            return w.title.clone();
-        }
-        match self.key.as_str() {
+    fn new(key: String, target: Option<String>, pinned: bool) -> Self {
+        let name = match key.as_str() {
             FILES => "NOIR Files".into(),
             SUITE => "NOIR Suite".into(),
             LAUNCHER => "Apps".into(),
             SETTINGS => "NOIR Settings".into(),
-            k => Path::new(k).file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+            k => apps::name_of(k),
+        };
+        Item { key, target, name, pinned, wins: vec![] }
+    }
+
+    fn label(&self) -> String {
+        match &self.wins[..] {
+            [] => self.name.clone(),
+            [one] => one.title.clone(),
+            all => format!("{}, {} windows", self.name, all.len()),
         }
+    }
+
+    /// The program itself, if it is one with a file.
+    fn exe(&self) -> Option<&str> {
+        let file = self.target.as_deref().unwrap_or(&self.key);
+        file.to_lowercase().ends_with(".exe").then_some(file)
     }
 }
 
 #[derive(Default)]
 struct Dock {
     items: Vec<Item>,
+    /// The running apps that are not pinned, from left to right.
+    order: Vec<String>,
     foreground: isize,
-    menu_for: usize,
+    /// Width of an item, less than usual if there are many.
+    cell: f32,
+    menu_for: String,
+    menu_at: POINT,
+    hover: usize,
+    /// Where the item that the mouse moves would go.
+    place: usize,
 }
 
-pub fn create() -> HWND {
-    window("NOIR Dock", true, (0, 0, 10, 10), Box::new(Dock::default()))
+thread_local! { static PREVIEW: std::cell::Cell<HWND> = const { std::cell::Cell::new(HWND(std::ptr::null_mut())) }; }
+
+pub fn create(preview: HWND) -> HWND {
+    PREVIEW.set(preview);
+    window("NOIR Dock", true, (0, 0, 10, 10), Box::new(Dock { cell: CELL, ..Default::default() }))
 }
 
 fn pins() -> Vec<String> {
@@ -64,78 +105,219 @@ fn pins() -> Vec<String> {
 
 impl Dock {
     fn refresh(&mut self, h: HWND) {
-        let old = std::mem::take(&mut self.items);
+        let mut old = std::mem::take(&mut self.items);
         self.items = pins()
             .into_iter()
             .map(|key| {
-                // Reading a shortcut touches the disk, so keep what is already known.
-                let target = match old.iter().find(|i| i.key == key) {
-                    Some(i) => i.target.clone(),
-                    None if key.to_lowercase().ends_with(".lnk") => apps::link_target(&key),
-                    None => None,
-                };
-                Item { key, target, pinned: true, wins: vec![] }
+                // Reading a shortcut or a name touches the disk, so keep what is already known.
+                let known = old.iter().position(|i| i.key == key).map(|i| old.swap_remove(i));
+                known.map(|i| Item { pinned: true, wins: vec![], ..i }).unwrap_or_else(|| {
+                    let target = if key.to_lowercase().ends_with(".lnk") { apps::link_target(&key) } else { None };
+                    Item::new(key, target, true)
+                })
             })
             .collect();
         // Oldest handle order would be arbitrary; reversing the z-order keeps new apps to the right.
         let mut wins = apps::windows();
+        wins.retain(|w| !taskband::hidden(w.hwnd));
         wins.reverse();
         // Keep unpinned apps where they already were, so icons do not shuffle on every focus change.
-        wins.sort_by_key(|w| old.iter().position(|i| !i.pinned && i.key == w.key).unwrap_or(usize::MAX));
+        wins.sort_by_key(|w| self.order.iter().position(|k| *k == w.key).unwrap_or(usize::MAX));
         for w in wins {
             match self.items.iter_mut().find(|i| apps::same_app(&i.key, i.target.as_deref(), &w.key)) {
                 Some(i) => i.wins.push(w),
-                None => self.items.push(Item { key: w.key.clone(), target: None, pinned: false, wins: vec![w] }),
+                None => {
+                    let known = old.iter().position(|i| i.key == w.key).map(|i| old.swap_remove(i));
+                    let i = known.unwrap_or_else(|| Item::new(w.key.clone(), None, false));
+                    self.items.push(Item { pinned: false, wins: vec![w], ..i });
+                }
             }
         }
         for i in &mut self.items {
             i.wins.sort_by_key(|w| w.hwnd);
         }
+        self.order = self.items.iter().filter(|i| !i.pinned).map(|i| i.key.clone()).collect();
         // Clicking a floating surface must not count as leaving the app.
         let fg = unsafe { GetForegroundWindow() };
         self.foreground = fg.0 as isize;
 
         let k = scale(h);
-        let w = (self.items.len() as f32 * CELL + 10.).max(200.);
         let (sw, sh) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+        let n = self.items.len().max(1) as f32;
+        self.cell = CELL.min((sw as f32 / k - 30.) / n);
+        let w = (n * self.cell + 10.).max(200.);
         let (pw, ph) = ((w * k) as i32, ((LABEL + PANEL) * k) as i32);
         place(h, (sw - pw) / 2, sh - ph - (MARGIN * k) as i32, pw, ph);
     }
 
     fn press(&mut self, i: usize) {
+        shell::poke(PREVIEW.get(), 1);
         let Some(it) = self.items.get(i) else { return };
         let at = it.wins.iter().position(|w| w.hwnd == self.foreground);
         match (it.wins.len(), at) {
             (0, _) => apps::launch(&it.key),
-            (1, Some(_)) => unsafe { _ = ShowWindowAsync(apps::hwnd(self.foreground), SW_MINIMIZE) },
+            // As the taskbar does it, so that the app can do something else, such as going to the tray.
+            (1, Some(_)) => apps::command(self.foreground, SC_MINIMIZE),
             (n, at) => activate(apps::hwnd(it.wins[at.map_or(0, |a| (a + 1) % n)].hwnd)),
         }
+    }
+
+    fn preview(&self, h: HWND) {
+        let i = self.hover.wrapping_sub(ITEM);
+        let Some(it) = self.items.get(i).filter(|it| !it.wins.is_empty()) else { return };
+        if let Some(mut from) = rect_of(h, ITEM + i) {
+            from.top -= (2. * scale(h)) as i32;
+            preview::open(PREVIEW.get(), it.wins.clone(), from);
+        }
+    }
+
+    /// Opens the menu of an item once its files are known.
+    fn menu(&self, h: HWND) {
+        let Some(it) = self.items.iter().find(|i| i.key == self.menu_for) else { return };
+        let mut m: Vec<(String, usize)> = vec![];
+        for (i, f) in FILES_LATELY.lock().unwrap().iter().enumerate() {
+            m.push((f.file_name().unwrap_or_default().to_string_lossy().into_owned(), RECENT + i));
+        }
+        let mut add = |line: bool, entries: &[(&str, usize, bool)]| {
+            let new = entries.iter().filter(|e| e.2).map(|e| (e.0.to_string(), e.1));
+            if line && !m.is_empty() {
+                m.push((String::new(), 0));
+            }
+            m.extend(new);
+        };
+        let bin = it.key == RECYCLE_BIN;
+        let open = if it.wins.is_empty() || bin { "Open" } else { "Open new window" };
+        let exe = it.exe().is_some();
+        add(true, &[
+            (open, NEW, true),
+            ("Empty Recycle Bin", EMPTY, bin),
+            ("Run as administrator", ADMIN, exe),
+            ("Open file location", PLACE, exe),
+        ]);
+        add(true, &[(if it.pinned { "Unpin from dock" } else { "Pin to dock" }, PIN, true)]);
+        let close = if it.wins.len() > 1 { "Close all windows" } else { "Close window" };
+        add(false, &[(close, CLOSE_ALL, !it.wins.is_empty())]);
+        popup(h, self.menu_at, m);
+    }
+
+    fn chosen(&mut self, h: HWND, entry: usize) {
+        let Some(it) = self.items.iter().find(|i| i.key == self.menu_for) else { return };
+        match entry {
+            NEW => apps::launch(&it.key),
+            ADMIN => apps::launch_as(&it.key, true),
+            PLACE => {
+                if let Some(folder) = it.exe().and_then(|e| Path::new(e).parent()) {
+                    apps::spawn_self(&["files", &folder.to_string_lossy()]);
+                }
+            }
+            EMPTY => apps::empty_recycle_bin(),
+            CLOSE_ALL => it.wins.iter().for_each(|w| apps::close(w.hwnd)),
+            PIN if it.pinned => {
+                let key = it.key.clone();
+                update(|c| c.pins = Some(pins().into_iter().filter(|k| *k != key).collect()));
+                self.refresh(h);
+            }
+            PIN => self.pin(it.key.clone(), pins().len()),
+            i if i >= RECENT => {
+                if let Some(f) = FILES_LATELY.lock().unwrap().get(i - RECENT) {
+                    apps::launch(&f.to_string_lossy());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Pins a running app. Finding its shortcut reads the whole Start menu, so not on this thread.
+    fn pin(&self, key: String, at: usize) {
+        std::thread::spawn(move || {
+            apps::with_com(|| {
+                let (key, mut all) = (apps::pin_for(&key), pins());
+                all.insert(at.min(all.len()), key);
+                update(|c| c.pins = Some(all));
+            })
+        });
+    }
+
+    /// Moves an item to where the mouse let go of it. An app that was only running is pinned there.
+    fn drop(&mut self, h: HWND, i: usize) {
+        let (mut all, Some(it)) = (pins(), self.items.get(i)) else { return };
+        if it.pinned {
+            let k = all.remove(i);
+            all.insert(self.place.min(all.len()), k);
+            update(|c| c.pins = Some(all));
+            self.refresh(h);
+        } else if self.place < all.len() {
+            self.pin(it.key.clone(), self.place);
+        }
+    }
+}
+
+/// The line that shows how far an app is.
+fn progress_colour(ui: &Ui, kind: Kind) -> u32 {
+    match kind {
+        Kind::Busy => a(ui.accent(), 0.45),
+        Kind::Running => a(ui.accent(), 1.),
+        Kind::Paused => a(0xe8b339, 1.),
+        Kind::Failed => a(0xe5484d, 1.),
     }
 }
 
 impl View for Dock {
     fn draw(&mut self, ui: &mut Ui) {
-        let n = self.items.len();
-        let width = n as f32 * CELL + 10.;
+        let (n, cell) = (self.items.len(), self.cell);
+        let width = n as f32 * cell + 10.;
         let left = (ui.w - width) / 2.;
         ui.glass((left, LABEL, width, PANEL), 12., 0.72);
+        let pinned = self.items.iter().filter(|i| i.pinned).count();
+        if pinned > 0 && pinned < n {
+            ui.fill((left + 4.5 + pinned as f32 * cell, LABEL + 13., 1., PANEL - 26.), a(WHITE, 0.14), 0.);
+        }
+        let dragged = ui.dragged().checked_sub(ITEM).filter(|&d| d < n);
+        if let Some(d) = dragged {
+            let at = ((ui.mouse().0 - left - 5.) / cell).max(0.) as usize;
+            // Pinned apps stay among each other.
+            self.place = at.min(if self.items[d].pinned { pinned - 1 } else { n - 1 });
+        }
         let mut label = None;
         for (i, it) in self.items.iter().enumerate() {
-            let x = left + 5. + i as f32 * CELL;
-            let r = (x, LABEL + 2., CELL, PANEL - 4.);
+            // The others make room for the one that is being moved.
+            let slot = match dragged {
+                Some(d) if d != i => {
+                    let j = if i > d { i - 1 } else { i };
+                    if j >= self.place { j + 1 } else { j }
+                }
+                _ => i,
+            };
+            let moved = dragged == Some(i);
+            let x = if moved { ui.mouse().0 - cell / 2. } else { left + 5. + slot as f32 * cell };
+            let r = (x, LABEL + 2., cell, PANEL - 4.);
             let hv = ui.hot(r, ITEM + i).min(1.);
+            ui.name(ITEM + i, it.label());
             let active = it.wins.iter().any(|w| w.hwnd == self.foreground);
-            let cell = (x + 3., LABEL + 5., CELL - 6., PANEL - 10.);
-            ui.fill(cell, a(WHITE, 0.07 * hv + if active { 0.09 } else { 0. }), 8.);
-            let (s, lift) = (26. + 3. * hv, 2. * hv);
-            app_icon(ui, (x + (CELL - s) / 2., LABEL + 9. - lift, s, s), &it.key);
-            if !it.wins.is_empty() {
-                let w = ui.anim(ITEM + i + 1_000_000, if active { 14. } else { 4. });
-                let c = if active { a(ui.accent(), 1.) } else { a(WHITE, 0.5) };
-                ui.fill((x + (CELL - w) / 2., LABEL + PANEL - 7., w, 2.5), c, 1.25);
+            let b = taskband::of(it.wins.iter().map(|w| w.hwnd));
+            let round = (x + 3., LABEL + 5., cell - 6., PANEL - 10.);
+            if b.attention && !active {
+                ui.fill(round, a(ui.accent(), 0.34), 8.);
             }
-            if hv > 0.3 {
-                label = Some((it.name(), x + CELL / 2., hv));
+            ui.fill(round, a(WHITE, 0.07 * hv + if active { 0.09 } else { 0. }), 8.);
+            let full = 26. * (cell / CELL);
+            let (s, lift) = (full + 3. * hv, 2. * hv);
+            let icon = (x + (cell - s) / 2., LABEL + 22. - full / 2. - lift, s, s);
+            app_icon(ui, icon, &it.key);
+            if let Some(badge) = &b.badge {
+                ui.image((icon.0 + s - 9., icon.1 - 3., 14., 14.), badge, 1.);
+            }
+            if let Some(p) = b.progress {
+                let w = cell - 14.;
+                ui.fill((x + 7., LABEL + PANEL - 8., w, 3.), a(WHITE, 0.16), 1.5);
+                ui.fill((x + 7., LABEL + PANEL - 8., w * taskband::part(p), 3.), progress_colour(ui, p.0), 1.5);
+            } else if !it.wins.is_empty() {
+                let w = ui.anim(ITEM + i + 1_000_000, if active { 14. } else { 4. });
+                let c = if active || b.attention { a(ui.accent(), 1.) } else { a(WHITE, 0.5) };
+                ui.fill((x + (cell - w) / 2., LABEL + PANEL - 7., w, 2.5), c, 1.25);
+            }
+            if hv > 0.3 && dragged.is_none() {
+                label = Some((it.label(), x + cell / 2., hv));
             }
         }
         if let Some((name, cx, hv)) = label {
@@ -149,6 +331,7 @@ impl View for Dock {
     fn event(&mut self, h: HWND, ev: Ev) {
         match ev {
             Ev::Poke(0) => self.refresh(h),
+            Ev::Poke(MENU) => self.menu(h),
             Ev::Poke(n) => self.press(n - 1),
             Ev::Click(i) if i >= ITEM => self.press(i - ITEM),
             Ev::Middle(i) if i >= ITEM => {
@@ -156,39 +339,40 @@ impl View for Dock {
                     apps::launch(&it.key);
                 }
             }
+            Ev::Hover(i) => {
+                self.hover = i;
+                // Shorter when the previews of another app are open already.
+                let wait = if visible(PREVIEW.get()) { 60 } else { 450 };
+                unsafe { SetTimer(Some(h), T_TICK, wait, None) };
+            }
+            Ev::Tick => {
+                unsafe { _ = KillTimer(Some(h), T_TICK) };
+                self.preview(h);
+            }
+            Ev::Drag(_) => {
+                self.hover = 0;
+                shell::poke(PREVIEW.get(), 1);
+            }
+            Ev::Drop(i) if i >= ITEM => self.drop(h, i - ITEM),
             Ev::Right(i) if i >= ITEM => {
                 let Some(it) = self.items.get(i - ITEM) else { return };
-                self.menu_for = i - ITEM;
-                let mut m = vec![
-                    ("Open new window".into(), NEW),
-                    (if it.pinned { "Unpin from dock" } else { "Pin to dock" }.into(), PIN),
-                ];
-                if !it.wins.is_empty() {
-                    m.push((if it.wins.len() > 1 { "Close all windows" } else { "Close window" }.into(), CLOSE_ALL));
-                }
-                popup(h, cursor(), m);
+                shell::poke(PREVIEW.get(), 1);
+                (self.menu_for, self.menu_at, self.hover) = (it.key.clone(), cursor(), 0);
+                let (key, h) = (it.exe().unwrap_or(&it.key).to_string(), h.0 as isize);
+                std::thread::spawn(move || {
+                    let found = apps::with_com(|| apps::recent(&key));
+                    *FILES_LATELY.lock().unwrap() = found;
+                    shell::poke(apps::hwnd(h), MENU);
+                });
             }
-            Ev::Menu(c) => {
-                let Some(it) = self.items.get(self.menu_for) else { return };
-                match c {
-                    NEW => apps::launch(&it.key),
-                    CLOSE_ALL => {
-                        for w in &it.wins {
-                            unsafe { _ = PostMessageW(Some(apps::hwnd(w.hwnd)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
-                        }
-                    }
-                    PIN => {
-                        let mut p = pins();
-                        if it.pinned { p.retain(|k| *k != it.key) } else { p.push(it.key.clone()) }
-                        update(|c| c.pins = Some(p));
-                        self.refresh(h);
-                    }
-                    _ => {}
-                }
-            }
+            Ev::Menu(entry) => self.chosen(h, entry),
             Ev::Key(VK_ESCAPE) => {}
             _ => {}
         }
+    }
+
+    fn drags(&self, id: usize) -> bool {
+        id >= ITEM && self.items.len() > 1
     }
 }
 

@@ -1,10 +1,15 @@
 #![windows_subsystem = "windows"]
+mod access;
 mod apps;
 mod config;
 mod files;
 mod gfx;
+mod media;
+mod mixer;
+mod notes;
 mod shell;
 mod sys;
+mod taskband;
 mod tray;
 mod views;
 

@@ -7,8 +7,8 @@ use crate::{
     apps::{self, class},
     config::{self, cfg, delete, get_bin, get_dword, get_str, set_dword, set_str},
     gfx::{self, M_POKE, redraw},
-    sys, tray,
-    views::{bar, dock, suite, switcher},
+    media, notes, sys, taskband, tray,
+    views::{bar, calendar, clip, dock, layouts, notes as note_views, preview, sound, suite, switcher},
 };
 use std::{
     cell::{Cell, OnceCell},
@@ -36,6 +36,17 @@ pub enum Cmd {
     Settings,
     Files,
     Suite,
+    Calendar,
+    Sound,
+    Notes,
+    /// The tray icons that do not fit in the bar.
+    More,
+    Clipboard,
+    Layouts,
+    /// All windows at a glance.
+    Overview,
+    /// Keeps the window in use above the others, or no longer.
+    OnTop,
     /// Activate the n-th dock item.
     Dock,
     /// Alt+Tab: 1 forwards, -1 back.
@@ -46,20 +57,31 @@ pub enum Cmd {
     Volume,
     /// Something the bar shows has changed; 1 also shows the volume overlay.
     Stats,
+    /// A notification has come, changed or gone.
+    Toast,
     Config,
     Quit,
 }
-const CMDS: [Cmd; 12] = [
+const CMDS: [Cmd; 21] = [
     Cmd::Launcher,
     Cmd::Settings,
     Cmd::Files,
     Cmd::Suite,
+    Cmd::Calendar,
+    Cmd::Sound,
+    Cmd::Notes,
+    Cmd::More,
+    Cmd::Clipboard,
+    Cmd::Layouts,
+    Cmd::Overview,
+    Cmd::OnTop,
     Cmd::Dock,
     Cmd::Switch,
     Cmd::Commit,
     Cmd::Cancel,
     Cmd::Volume,
     Cmd::Stats,
+    Cmd::Toast,
     Cmd::Config,
     Cmd::Quit,
 ];
@@ -95,10 +117,19 @@ struct Surfaces {
     suite: HWND,
     switcher: HWND,
     osd: HWND,
+    calendar: HWND,
+    sound: HWND,
+    notes: HWND,
+    toast: HWND,
+    more: HWND,
+    preview: HWND,
+    clip: HWND,
+    layouts: HWND,
 }
 thread_local! {
     static SURFACES: OnceCell<Surfaces> = const { OnceCell::new() };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
+    static SHELL_HOOK: Cell<u32> = const { Cell::new(0) };
     /// The size of the screen, and since when.
     static SCREEN: Cell<((i32, i32), u64)> = const { Cell::new(((0, 0), 0)) };
     /// The fullscreen window that had the focus last.
@@ -150,22 +181,36 @@ pub fn run() -> Result<()> {
         };
         RegisterClassW(&wc);
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(tray_proc), lpszClassName: w!("Shell_TrayWnd"), ..wc });
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(plain_proc), lpszClassName: w!("TrayNotifyWnd"), ..wc });
         TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
+        SHELL_HOOK.set(RegisterWindowMessageW(w!("SHELLHOOK")));
         let ex = WS_EX_TOOLWINDOW;
         let hub = CreateWindowExW(ex, HUB_CLASS, w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst), None)?;
+        _ = RegisterShellHookWindow(hub);
 
+        let preview = preview::create();
         let s = Surfaces {
             bar: bar::create(),
-            dock: dock::create(),
+            dock: dock::create(preview),
             suite: suite::create(),
             switcher: switcher::create(),
             osd: switcher::create_osd(),
+            calendar: calendar::create(),
+            sound: sound::create(),
+            notes: note_views::create(),
+            toast: note_views::create_toast(),
+            more: bar::create_more(),
+            preview,
+            clip: clip::create(),
+            layouts: layouts::create(),
         };
         _ = SURFACES.with(|c| c.set(s));
         HUB.store(hub.0 as isize, Relaxed);
 
         std::thread::spawn(keyboard_thread);
         sys::watch();
+        media::watch();
+        notes::watch();
         let (tx, rx) = sync_channel(1); // One waiting request covers all that follow.
         _ = ENFORCE.set(tx);
         std::thread::spawn(move || enforcer(rx));
@@ -225,6 +270,7 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
                     if tray::prune() {
                         redraw(s.bar);
                     }
+                    taskband::prune();
                     stay_in_front(s);
                 });
             }
@@ -235,10 +281,28 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
             M_EXPLORER => stand_in(w.0 != 0),
             WM_DISPLAYCHANGE => _ = SetTimer(Some(h), T_WINDOWS, 50, None),
             _ if msg == TASKBAR_CREATED.get() && msg != 0 => enforce(), // Explorer restarted.
+            _ if msg == SHELL_HOOK.get() && msg != 0 => {
+                let on = match w.0 as u32 {
+                    HSHELL_FLASH => true,
+                    HSHELL_WINDOWACTIVATED | HSHELL_RUDEAPPACTIVATED => false,
+                    _ => return LRESULT(0),
+                };
+                if taskband::attention(HWND(l.0 as _), on) {
+                    with(|s| redraw(s.dock));
+                }
+            }
             _ => return DefWindowProcW(h, msg, w, l),
         }
         LRESULT(0)
     }
+}
+
+/// A window wants attention. The other one that activates is for fullscreen programs.
+const HSHELL_FLASH: u32 = HSHELL_HIGHBIT | 6;
+const HSHELL_RUDEAPPACTIVATED: u32 = HSHELL_HIGHBIT | HSHELL_WINDOWACTIVATED;
+
+extern "system" fn plain_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe { DefWindowProcW(h, msg, w, l) }
 }
 
 /// Puts up or takes down the window that apps take for the taskbar.
@@ -256,9 +320,28 @@ fn stand_in(up: bool) {
         let Ok(h) = CreateWindowExW(ex, class, w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None) else {
             return;
         };
+        // Programs look here for the window to tell about progress and badges.
+        _ = SetPropW(h, TASK_BAND, Some(HANDLE(h.0)));
+        _ = CreateWindowExW(Default::default(), NOTIFY_CLASS, w!(""), WS_CHILD, 0, 0, 0, 0, Some(h), None, None, None);
         TRAY.store(h.0 as isize, Relaxed);
         // Apps answer this by adding their tray icons again, now to NOIR.
         _ = SendNotifyMessageW(HWND_BROADCAST, TASKBAR_CREATED.get(), WPARAM(0), LPARAM(0));
+    }
+}
+const TASK_BAND: PCWSTR = w!("TaskbandHWND");
+const NOTIFY_CLASS: PCWSTR = w!("TrayNotifyWnd");
+
+/// Some apps open their tray menu where the taskbar window is, or its part with the icons.
+fn place_stand_in(bar: HWND) {
+    let (h, mut r) = (apps::hwnd(TRAY.load(Relaxed)), RECT::default());
+    unsafe {
+        if !h.is_invalid() && GetWindowRect(bar, &mut r).is_ok() {
+            let (w, hh) = (r.right - r.left, r.bottom - r.top);
+            gfx::place(h, r.left, r.top, w, hh);
+            if let Ok(c) = FindWindowExW(Some(h), None, NOTIFY_CLASS, None) {
+                gfx::place(c, w * 2 / 3, 0, w / 3, hh);
+            }
+        }
     }
 }
 
@@ -266,25 +349,57 @@ extern "system" fn tray_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
     unsafe {
         match msg {
             WM_COPYDATA => {
-                let handled = tray::receive(&*(l.0 as *const COPYDATASTRUCT));
-                let mut result = 0usize;
-                // shortcut: Explorer misses icon changes while it is stuck, resend them if that shows after leaving NOIR.
-                if let Some(real) = taskbars().first().filter(|_| !EXPLORER_SLOW.get()) {
-                    // Without SMTO_BLOCK every message that arrives meanwhile starts the 250 ms again.
-                    let how = SMTO_ABORTIFHUNG | SMTO_BLOCK;
-                    let sent = SendMessageTimeoutW(*real, msg, w, l, how, 250, Some(&mut result));
-                    EXPLORER_SLOW.set(sent.0 == 0);
+                let cds = &*(l.0 as *const COPYDATASTRUCT);
+                if let Some((what, icon)) = tray::rect_wanted(cds) {
+                    let mut at = None;
+                    with(|s| at = gfx::rect_of(s.bar, bar::TRAY + icon));
+                    if let Some(r) = at {
+                        let (x, y) = if what == 1 { (r.left, r.top) } else { (r.right - r.left, r.bottom - r.top) };
+                        return LRESULT(((x as u32 & 0xffff) | (y as u32) << 16) as i32 as isize);
+                    }
                 }
+                let handled = tray::receive(cds);
+                let result = pass_on(false, msg, w, l);
                 if handled {
                     with(|s| redraw(s.bar));
                     return LRESULT(1);
                 }
-                return LRESULT(result as isize);
+                LRESULT(result)
             }
             WM_CLOSE => LRESULT(0),
+            _ if taskband::MESSAGES.contains(&msg) => {
+                if taskband::receive(msg, w, l) {
+                    with(|s| redraw(s.dock));
+                }
+                LRESULT(pass_on(true, msg, w, l))
+            }
+            _ if msg == SHELL_HOOK.get() && msg != 0 => {
+                if taskband::tab(w.0, l.0) {
+                    with(|s| poke(s.dock, 0));
+                }
+                LRESULT(pass_on(true, msg, w, l))
+            }
+            // Questions, such as whether a notification is welcome now, and orders, such as to minimise every window.
+            WM_COMMAND | WM_USER..=0x7fff => LRESULT(pass_on(false, msg, w, l)),
             _ => DefWindowProcW(h, msg, w, l),
         }
     }
+}
+
+/// Hands a message on to Explorer's taskbar, or the task band in it, and returns the answer.
+// shortcut: Explorer misses icon changes while it is stuck, resend them if that shows after leaving NOIR.
+fn pass_on(band: bool, msg: u32, w: WPARAM, l: LPARAM) -> isize {
+    let mut result = 0;
+    unsafe {
+        let real = taskbars().first().copied().filter(|_| !EXPLORER_SLOW.get());
+        let to = if band { real.map(|h| HWND(GetPropW(h, TASK_BAND).0)).filter(|h| !h.is_invalid()) } else { real };
+        if let Some(to) = to {
+            // Without SMTO_BLOCK every message that arrives meanwhile starts the 250 ms again.
+            let sent = SendMessageTimeoutW(to, msg, w, l, SMTO_ABORTIFHUNG | SMTO_BLOCK, 250, Some(&mut result));
+            EXPLORER_SLOW.set(sent.0 == 0);
+        }
+    }
+    result as isize
 }
 
 /// Explorer becomes the whole shell, virtual desktops included, only if it finds no other taskbar window while it
@@ -328,6 +443,16 @@ fn command(s: &Surfaces, c: Cmd, arg: isize) {
         Cmd::Settings => apps::launch(apps::SETTINGS),
         Cmd::Files => apps::launch(apps::FILES),
         Cmd::Suite => toggle(s.suite),
+        Cmd::Calendar => toggle(s.calendar),
+        Cmd::Sound => toggle(s.sound),
+        // Without leave to read them, Windows shows its own list.
+        Cmd::Notes if notes::count().is_some() => toggle(s.notes),
+        Cmd::Notes => send_keys(&[(VK_LWIN, true), (VK_A, true), (VK_A, false), (VK_LWIN, false)]),
+        Cmd::More => toggle(s.more),
+        Cmd::Clipboard => toggle(s.clip),
+        Cmd::Layouts => toggle(s.layouts),
+        Cmd::Overview => poke(s.switcher, switcher::ALL),
+        Cmd::OnTop => switcher::say(s.osd, toggle_on_top()),
         Cmd::Dock => {
             if quiet() {
                 poke(s.dock, 0); // It has not looked at the open windows for a while.
@@ -337,20 +462,60 @@ fn command(s: &Surfaces, c: Cmd, arg: isize) {
         Cmd::Switch => poke(s.switcher, if arg > 0 { switcher::NEXT } else { switcher::PREV }),
         Cmd::Commit => poke(s.switcher, switcher::COMMIT),
         Cmd::Cancel => poke(s.switcher, switcher::CANCEL),
-        Cmd::Volume => {
-            sys::change_volume(arg as i32, true)
-        }
+        Cmd::Volume if arg == 0 => sys::order(sys::Order::Mute(true)),
+        Cmd::Volume => sys::order(sys::Order::Volume(arg as f32, true)),
         Cmd::Stats => {
             redraw(s.bar);
-            if arg != 0 {
-                poke(s.osd, 0);
+            redraw(s.calendar);
+            for h in [s.sound, s.notes] {
+                if gfx::visible(h) {
+                    poke(h, 1);
+                }
+            }
+            redraw(s.toast);
+            if arg != 0 && !owns_screen() {
+                switcher::say(s.osd, "");
             }
         }
+        Cmd::Toast => poke(s.toast, 0),
         Cmd::Config => apply_config(),
         Cmd::Quit => unsafe {
             apps::tell("exit");
             PostQuitMessage(0)
         }, // The guard process puts Windows back.
+    }
+}
+
+/// A game that has the screen to itself loses it to any window that is put over it.
+fn owns_screen() -> bool {
+    let state = unsafe { SHQueryUserNotificationState() };
+    state.is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE)
+}
+
+/// Opens a panel below a button of the bar, or in the corner if there is no bar.
+pub fn below_bar(h: HWND, button: usize, (w, hh): (f32, f32)) {
+    let m = gfx::monitor_rect(h, true);
+    let corner = RECT { left: m.right, right: m.right, top: m.top, bottom: m.top };
+    with(|s| {
+        let at = gfx::rect_of(s.bar, button).filter(|_| gfx::visible(s.bar)).unwrap_or(corner);
+        gfx::drop_down(h, at, w, hh);
+    });
+}
+
+fn toggle_on_top() -> &'static str {
+    unsafe {
+        let h = GetForegroundWindow();
+        if !apps::is_app_window(h) {
+            return "No window in use";
+        }
+        let on = GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0;
+        let after = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+        match SetWindowPos(h, Some(after), 0, 0, 0, 0, flags) {
+            Err(_) => "Windows does not allow it for this window",
+            Ok(()) if on => "Always on top",
+            Ok(()) => "No longer on top",
+        }
     }
 }
 
@@ -388,6 +553,7 @@ fn windows_changed() {
         }
         poke(s.bar, 0);
         poke(s.dock, 0);
+        place_stand_in(s.bar);
         stay_in_front(s);
     });
 }
@@ -397,7 +563,7 @@ fn windows_changed() {
 fn stay_in_front(s: &Surfaces) {
     let on_top = |h| unsafe { GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 };
     let above = |h: &HWND| unsafe { GetWindow(*h, GW_HWNDPREV).ok() };
-    for h in [s.bar, s.dock, s.suite, s.switcher, s.osd] {
+    for h in [s.bar, s.dock, s.suite, s.switcher, s.osd, s.preview, s.toast] {
         // The limit is for windows that change places meanwhile.
         let behind = || std::iter::successors(above(&h), above).take(500).any(|w| !on_top(w) && apps::is_app_window(w));
         if gfx::visible(h) && (!on_top(h) || behind()) {
@@ -434,10 +600,21 @@ fn covers_screen(h: HWND) -> bool {
         if h.is_invalid() || !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || GetWindowRect(h, &mut r).is_err() {
             return false;
         }
+        // A game on another virtual desktop, or what a screenshot tool puts over everything.
+        if apps::cloaked(h) || is_overlay(h) {
+            return false;
+        }
         let (w, hh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         let covers = r.left <= 0 && r.top <= 0 && r.right >= w && r.bottom >= hh;
         covers && !matches!(class(h).as_str(), "Progman" | "WorkerW" | "NOIR" | "Windows.UI.Core.CoreWindow")
     }
+}
+
+/// Always on top, but not a program of its own.
+fn is_overlay(h: HWND) -> bool {
+    let ex = WINDOW_EX_STYLE(unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32);
+    let marks = WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+    ex.contains(WS_EX_TOPMOST) && !ex.contains(WS_EX_APPWINDOW) && (ex.0 & marks.0 != 0 || apps::owned(h))
 }
 
 extern "system" fn on_window_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, child: i32, _: u32, _: u32) {
@@ -459,6 +636,9 @@ extern "system" fn on_window_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
                 }
                 _ => {}
             }
+        }
+        if ev == EVENT_OBJECT_UNCLOAKED {
+            notes::appeared(h);
         }
         if ev == EVENT_OBJECT_CREATE || ev == EVENT_OBJECT_DESTROY {
             return; // Windows tells when a window shows or hides, also right before it is destroyed. Many never show.
@@ -556,6 +736,8 @@ fn enforce() {
 fn enforcer(rx: Receiver<()>) {
     for () in rx {
         take_over();
+        // Explorer can insist on its taskbar. Hiding it without a break has crashed Explorer elsewhere.
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
 
@@ -706,6 +888,7 @@ pub fn restore(work: &[i32]) {
             _ = ShowWindow(h, SW_SHOWNOACTIVATE);
         }
     }
+    notes::give_back();
     let areas: Vec<RECT> =
         work.chunks_exact(4).map(|r| RECT { left: r[0], top: r[1], right: r[2], bottom: r[3] }).collect();
     for m in monitors() {
@@ -844,8 +1027,22 @@ fn desktop_steps(count: usize, now: usize, to: usize) -> (VIRTUAL_KEY, usize) {
 
 // ---- Keyboard ------------------------------------------------------------------------------------------------------
 
-/// (key, pressed) pairs, invisible to NOIR's own hook.
+/// (key, pressed) pairs, invisible to NOIR's own hook. They are sent from a thread of their own: from inside the hook,
+/// every other program with a keyboard hook would have to time out first.
 pub fn send_keys(keys: &[(VIRTUAL_KEY, bool)]) {
+    static OUT: OnceLock<Sender<Vec<(VIRTUAL_KEY, bool)>>> = OnceLock::new();
+    let out = OUT.get_or_init(|| {
+        let (tx, rx) = channel::<Vec<_>>();
+        std::thread::spawn(move || {
+            unsafe { _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) };
+            rx.iter().for_each(|k| send_now(&k));
+        });
+        tx
+    });
+    _ = out.send(keys.into());
+}
+
+fn send_now(keys: &[(VIRTUAL_KEY, bool)]) {
     let input: Vec<INPUT> = keys
         .iter()
         .map(|&(vk, down)| {
@@ -920,6 +1117,10 @@ fn win_shortcut(vk: VIRTUAL_KEY) -> Option<Option<(Cmd, isize)>> {
         VK_E => Some((Cmd::Files, 0)),
         VK_I => Some((Cmd::Settings, 0)),
         VK_S | VK_Q | VK_X => Some((Cmd::Launcher, 0)),
+        VK_A | VK_N => Some((Cmd::Notes, 0)),
+        VK_V => Some((Cmd::Clipboard, 0)),
+        VK_Z => Some((Cmd::Layouts, 0)),
+        VK_TAB => Some((Cmd::Overview, 0)),
         VK_B | VK_T => None, // Would move focus into the hidden taskbar.
         VIRTUAL_KEY(n @ 0x31..=0x39) => Some((Cmd::Dock, (n - 0x31) as isize)),
         _ => return None,
@@ -987,6 +1188,10 @@ fn swallow(vk: VIRTUAL_KEY, down: bool) -> bool {
         }
         _ => {
             LONE_WIN.set(false);
+            if win && ctrl && vk == VK_T && !alt && !shift {
+                post(Cmd::OnTop, 0);
+                return true;
+            }
             if !win || ctrl || alt || shift {
                 return false;
             }
@@ -1045,7 +1250,7 @@ mod tests {
     fn only_shell_shortcuts_are_taken() {
         assert_eq!(win_shortcut(VK_E), Some(Some((Cmd::Files, 0))));
         assert_eq!(win_shortcut(VK_3), Some(Some((Cmd::Dock, 2))));
-        for k in [VK_L, VK_R, VK_D, VK_V, VK_TAB, VK_0] {
+        for k in [VK_L, VK_R, VK_D, VK_P, VK_OEM_PERIOD, VK_0] {
             assert_eq!(win_shortcut(k), None);
         }
     }
