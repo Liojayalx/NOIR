@@ -25,7 +25,8 @@ Remove-Item $proof, "$dir\apps.json" -ErrorAction Ignore
 $app = Start-Process $Exe -PassThru
 Start-Sleep 6
 Check "running, starter apps.json written" (-not $app.HasExited -and (Test-Path "$dir\apps.json"))
-$h = [K]::FindWindow($null, "NOIR // LAUNCH")
+$h = [K]::FindWindow([NullString]::Value, "NOIR // LAUNCH") # A plain $null would arrive as "".
+if ($h -eq [IntPtr]::Zero) { throw "drawer window not found" }
 Check "drawer visible" ([K]::IsWindowVisible($h))
 Check "no taskbar or Alt+Tab entry" (([K]::GetWindowLong($h, -20) -band 0x80) -ne 0)
 [K]::AltSpace(); Start-Sleep 1
