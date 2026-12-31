@@ -279,7 +279,7 @@ public partial class MainWindow : Window
         if (files.Count > 0) yield return new("FILES", false, files);
     }
 
-    static IEnumerable<Tile> Commands() =>
+    IEnumerable<Tile> Commands() =>
     [
         Entry("Lock", "E72E", () => LockWorkStation()),
         Entry("Sleep", "E708", () => Task.Run(() => SetSuspendState(false, false, false))),
@@ -291,9 +291,10 @@ public partial class MainWindow : Window
     ];
 
     /// <summary>Enter picks the first result, so what closes everything asks first.</summary>
-    static void Sure(string what, string how)
+    void Sure(string what, string how)
     {
         if (NoirSettings.Ask.Sure($"{what} now?", "Apps that are open will be closed.", what)) End(how);
+        else if (previous != 0) SetForegroundWindow(previous); // Otherwise the hidden drawer would have the keyboard.
     }
 
     /// <summary>Names all settings once, in the background. Lists of devices and apps are not among them.</summary>
