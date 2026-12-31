@@ -1,5 +1,5 @@
 # Runs all of NOIR's tests in Windows Sandbox: a clean copy of Windows that is gone once its window is closed.
-# Start it with sandbox.cmd. The results are shown here and kept in %TEMP%\noir-sandbox\results.
+# Start it with sandbox.cmd. The results are shown here and kept in %LocalAppData%\Temp\noir-sandbox\results.
 param([string]$Exe, [switch]$Inside)
 $ErrorActionPreference = "Stop"
 
@@ -24,7 +24,7 @@ if ($Inside) {
 $repo = Split-Path $PSScriptRoot
 if (-not $Exe) { $Exe = "$repo\NOIR.exe", "$repo\out\NOIR.exe" | Where-Object { Test-Path $_ } | Select-Object -First 1 }
 if (-not $Exe) { throw "Put NOIR.exe next to the folder 'tests' first." }
-$box = "$env:TEMP\noir-sandbox"
+$box = "$env:LOCALAPPDATA\Temp\noir-sandbox" # $env:TEMP can hold a shortened path.
 if (Test-Path $box) { Remove-Item $box -Recurse -Force }
 [void](New-Item "$box\out", "$box\results" -ItemType Directory)
 Copy-Item $Exe "$box\out\NOIR.exe"
