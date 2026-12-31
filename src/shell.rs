@@ -83,6 +83,9 @@ const NOTHING_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0xe8);
 static HUB: AtomicIsize = AtomicIsize::new(0);
 /// The stand-in taskbar window that apps send their tray icons to. 0 while Explorer is starting.
 static TRAY: AtomicIsize = AtomicIsize::new(0);
+/// The event that the desktop sets every second, for the guard.
+static ALIVE: AtomicIsize = AtomicIsize::new(0);
+const ALIVE_NAME: PCWSTR = w!("NOIR.Alive");
 /// Wakes the worker that keeps Windows' own desktop away.
 static ENFORCE: OnceLock<SyncSender<()>> = OnceLock::new();
 
@@ -125,6 +128,7 @@ pub fn run() -> Result<()> {
             .map(|n| n.to_string())
             .collect();
         let pid = std::process::id().to_string();
+        ALIVE.store(CreateEventW(None, false, false, ALIVE_NAME)?.0 as isize, Relaxed);
         let mut args = vec!["guard", &pid];
         args.extend(work.iter().map(String::as_str));
         apps::spawn_self(&args);
@@ -195,6 +199,7 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
             M_RELOAD => config::announce(),
             WM_CLOSE => PostQuitMessage(0), // The rest of NOIR is closing.
             WM_TIMER if w.0 == T_SECOND => {
+                _ = SetEvent(HANDLE(ALIVE.load(Relaxed) as _));
                 enforce();
                 let icons = tray::prune();
                 EXPLORER_SLOW.set(false);
@@ -589,11 +594,12 @@ pub fn guard(args: &[String]) {
     unsafe {
         let rights = PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE;
         if let Ok(p) = OpenProcess(rights, false, pid as u32) {
-            let mut hung = 0;
+            let alive = CreateEventW(None, false, false, ALIVE_NAME).unwrap_or_default();
+            // Counts from the first sign of life, as the start can take long on a busy PC.
+            let mut silent = None;
             while WaitForSingleObject(p, 5000) == WAIT_TIMEOUT {
-                let stuck = FindWindowW(HUB_CLASS, None).is_ok_and(|h| IsHungAppWindow(h).as_bool());
-                hung = if stuck { hung + 1 } else { 0 };
-                if hung == 4 {
+                silent = if WaitForSingleObject(alive, 0) == WAIT_OBJECT_0 { Some(0) } else { silent.map(|n| n + 1) };
+                if silent == Some(4) {
                     _ = TerminateProcess(p, HUNG);
                 }
             }
