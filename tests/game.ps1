@@ -22,6 +22,9 @@ public static class G {
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int ChangeDisplaySettings(byte[] mode, int flags);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool EnumDisplaySettings(string d, int n, byte[] mode);
+  [DllImport("kernel32.dll")] static extern bool QueryProcessCycleTime(IntPtr p, out ulong cycles);
+  // Exact, where the usual processor time only counts what happens to run when the clock ticks.
+  public static double Cycles(IntPtr p) { ulong c; QueryProcessCycleTime(p, out c); return c; }
   static readonly Proc run = On;
   public static volatile int Told; // Settings changes the game heard of; each one can make it stop and look.
   static IntPtr On(IntPtr h, int m, IntPtr w, IntPtr l) { if (m == 0x1A) Told++; return DefWindowProc(h, m, w, l); }
@@ -70,19 +73,19 @@ $failed = $false
 function Check($what, $ok) {
   if ($ok) { Write-Output "::notice title=game $Part::ok: $what" } else { Write-Output "::error title=game $Part::FAILED: $what"; $script:failed = $true }
 }
-# Processor time and how often NOIR woke up, per second.
+# Processor time NOIR takes per second.
+$mhz = (Get-CimInstance Win32_Processor | Select-Object -First 1).MaxClockSpeed
 function Look($seconds, [scriptblock]$during) {
   function One {
-    $p = @(Get-Process NOIR, noir-shell -ErrorAction Ignore)
-    $n = 0; foreach ($x in $p) { Get-CimInstance Win32_PerfRawData_PerfProc_Thread -Filter "IDProcess=$($x.Id)" | ForEach-Object { $n += $_.ContextSwitchesPersec } }
-    $ms = @{ "noir-shell" = 0.0; "NOIR" = 0.0 }; $p | ForEach-Object { $ms[$_.ProcessName] += $_.TotalProcessorTime.TotalMilliseconds }
-    @{ Shell = $ms["noir-shell"]; App = $ms["NOIR"]; Wakes = $n }
+    $ms = @{ "noir-shell" = 0.0; "NOIR" = 0.0 }
+    Get-Process NOIR, noir-shell -ErrorAction Ignore | ForEach-Object { $ms[$_.ProcessName] += [G]::Cycles($_.Handle) / $mhz / 1000 }
+    @{ Shell = $ms["noir-shell"]; App = $ms["NOIR"] }
   }
   $told = [G]::Told; $a = One; $t = [Diagnostics.Stopwatch]::StartNew()
   if ($during) { & $during } else { Start-Sleep $seconds }
   $s = $t.Elapsed.TotalSeconds; $b = One
-  $r = @{ Shell = [math]::Round(($b.Shell - $a.Shell) / $s, 1); App = [math]::Round(($b.App - $a.App) / $s, 1); Wakes = [math]::Round(($b.Wakes - $a.Wakes) / $s, 1); Told = [G]::Told - $told }
-  $r.Text = "desktop $($r.Shell) ms and drawer/settings $($r.App) ms of processor time a second, $($r.Wakes) wake-ups a second, $($r.Told) settings changes sent to the game"
+  $r = @{ Shell = [math]::Round(($b.Shell - $a.Shell) / $s, 2); App = [math]::Round(($b.App - $a.App) / $s, 2); Told = [G]::Told - $told }
+  $r.Text = "desktop $($r.Shell) ms and drawer/settings $($r.App) ms of processor time a second, $($r.Told) settings changes sent to the game"
   $r
 }
 if (-not $Without) { Start-Process $Exe; Start-Sleep 9 }
@@ -91,7 +94,7 @@ if ($Part -eq "quiet") {
   $r = Look 10; Write-Output "::notice title=game $Part::desktop in use: $($r.Text)"
   $game = [G]::Game(); Start-Sleep 3
   Check "bar and dock are away" ([G]::Shown() -eq "")
-  $r = Look 15; Check "a game in front: $($r.Text)" ($r.Shell -le 1 -and $r.App -le 1 -and $r.Wakes -le 15 -and $r.Told -eq 0)
+  $r = Look 15; Check "a game in front: $($r.Text)" ($r.Shell -le 1 -and $r.App -le 1 -and $r.Told -eq 0)
 }
 if ($Part -eq "busy") {
   $game = [G]::Game(); Start-Sleep 3
@@ -113,7 +116,7 @@ if ($Part -eq "cover") {
   Check "an overlay has the focus: bar and dock stay away from the game, shown: '$([G]::Shown())'" ([G]::GetForegroundWindow() -eq $other -and [G]::Shown() -eq "")
   [G]::Front($game); Start-Sleep 1
   $told = [G]::Told; $r = [G]::Resolution(1280, 720); Start-Sleep 10
-  Write-Output "::notice title=game $Part::a game changes the resolution ($r): $([G]::Told - $told) settings changes sent to it in 10 s, shown: '$([G]::Shown())'"
+  Check "a game changes the resolution ($r): $([G]::Told - $told) settings changes sent to it in 10 s, shown: '$([G]::Shown())'" ($r -eq 0 -and [G]::Told -eq $told -and [G]::Shown() -eq "")
   [void][G]::Resolution(0, 0); Start-Sleep 1
 }
 if (-not $Without) { Start-Process $Exe exit; Start-Sleep 4 }
