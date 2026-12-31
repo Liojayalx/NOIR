@@ -1,0 +1,60 @@
+name: build
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo build --release --locked
+      - run: cargo test --locked
+      - run: dotnet run --project tests/launch
+      - run: dotnet run --project tests/settings
+      - run: dotnet publish app -c Release -o out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: noir
+          path: out/NOIR.exe
+  standalone: # The same program with .NET inside.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo build --release --locked
+      - run: dotnet publish app -c Release -o standalone --self-contained -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: noir-standalone
+          path: standalone/NOIR.exe
+  check:
+    needs: build
+    timeout-minutes: 6
+    runs-on: windows-2022 # Its desktop is the Windows 10 one; newer images have the Windows 11 taskbar.
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - tests\smoke.ps1
+          - tests\freeze.ps1
+          - tests\recover.ps1 apps
+          - tests\recover.ps1 keys
+          - tests\recover.ps1 explorer
+          - tests\recover.ps1 screen
+          - tests\recover.ps1 hang
+          - tests\recover.ps1 crash
+          - tests\launch\smoke.ps1
+          - tests\settings\smoke.ps1
+          - tests\settings\pages.ps1 -Part 0 -Parts 6
+          - tests\settings\pages.ps1 -Part 1 -Parts 6
+          - tests\settings\pages.ps1 -Part 2 -Parts 6
+          - tests\settings\pages.ps1 -Part 3 -Parts 6
+          - tests\settings\pages.ps1 -Part 4 -Parts 6
+          - tests\settings\pages.ps1 -Part 5 -Parts 6
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: noir
+          path: out
+      - run: ${{ matrix.run }}
+        shell: powershell

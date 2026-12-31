@@ -1,0 +1,52 @@
+# The app drawer and the settings
+
+## App drawer
+
+Each time it opens, the drawer looks through the Start menu (Store apps included), desktop shortcuts, and installed Steam
+and Epic games. New apps show up and removed ones disappear on their own. It only reads, and nothing leaves the PC.
+
+- **Favorites** are the Recycle Bin and the three apps this PC starts most, from the counters Windows keeps for the Start menu.
+- **Sections** come from the words listed under each category in `apps.json`. An app that matches none goes to AI & Utilities.
+- **Windows' own tools** are in the Tools tab and in search, not in All.
+- **Script buttons** appear only on a PC with matching scripts on the desktop.
+- **Enter** starts the first match, or opens what you typed as the Run dialog would.
+- **Power** (bottom left) locks, sleeps, signs out, restarts and shuts down.
+
+`apps.json` is created next to the exe on first run. Edit it from Settings → Personalization → NOIR to move an app to another
+section, hide one, or add one by hand; every setting is explained at the top. It is read again the next time the drawer opens.
+
+## Settings
+
+Home, thirteen categories and about a hundred pages below them, live CPU, RAM, GPU, storage and network readings, and a
+search (Alt+S). Everything shown is read from the PC it runs on, and after a change the row shows what Windows reports back.
+Controls for hardware the PC lacks are left out.
+
+Nothing changes until you click it. Settings that count for everybody on the PC, such as Windows Update, users or the
+firewall, ask for an administrator each time.
+
+A few things Windows does not let another program do. They have a button that says so and continues in Windows:
+
+- signing in with a Microsoft, work or school account, and joining the Insider Program
+- setting up a PIN, face or fingerprint
+- starting eye control, linking a phone, and the reset of the PC
+- picking a default app, which happens in Windows' own small chooser
+
+Real-time virus protection can be seen but not switched off, because Windows blocks that for every program. Not included: volume
+per app, spatial sound, the strength and schedule of night light, removing single updates, and downloading offline maps.
+
+Quick themes save their wallpaper in `%LocalAppData%\NoirSettings` and replace the current wallpaper, accent color and
+dark mode. To go back, choose your old picture under Background.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `App.xaml.cs` | One running copy; starts and closes the desktop, the drawer and the settings |
+| `App.xaml` | Colors and controls for everything |
+| `Launch/Scan.cs`, `Launch/Catalog.cs` | Finding the apps on this PC; `apps.json` and sorting |
+| `Launch/Shell.cs`, `Launch/Hotkey.cs` | Icons and launching; the keyboard shortcut |
+| `Settings/Pages.cs`, `Settings/More.cs` | Every page and row. Add or reorder settings here |
+| `Settings/Win.cs`, `Extra.cs`, `Display.cs`, `Sound.cs`, `Wireless.cs` | Reading and changing Windows |
+| `Settings/Admin.cs` | Changes that need an administrator |
+| `Settings/Live.cs` | The panels at the top of pages, and the quick themes |
+| `Settings/Logic.cs` | Small rules, tested in `tests/settings` |

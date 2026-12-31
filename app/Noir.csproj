@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- The version suffix brings in the Windows Runtime, the only way to reach Bluetooth, Wi-Fi and hotspot switches. -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <RollForward>Major</RollForward> <!-- Also runs on a newer .NET desktop runtime if 8 is not installed. -->
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms> <!-- Only for the tray icon; WPF has none. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>NOIR</AssemblyName>
+    <RootNamespace>Noir</RootNamespace>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <DebugType>embedded</DebugType>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun> <!-- Compiled ahead, so it opens faster. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The desktop shell, built first with cargo. -->
+    <Desktop>$(MSBuildThisFileDirectory)../target/release/noir-shell.exe</Desktop>
+    <Desktop Condition="!Exists('$(Desktop)')">$(MSBuildThisFileDirectory)../target/x86_64-pc-windows-gnu/release/noir-shell.exe</Desktop>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- WinForms' names clash with WPF's, so it is only used fully qualified. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+    <Resource Include="Settings/art/*.png" Link="art/%(Filename)%(Extension)" />
+    <!-- Written next to the exe on first run, so the published app really is one file. -->
+    <EmbeddedResource Include="Launch/apps.json" LogicalName="apps.json" />
+    <None Remove="Launch/apps.json" />
+    <EmbeddedResource Include="$(Desktop)" LogicalName="noir-shell.exe" />
+  </ItemGroup>
+  <Target Name="NeedsDesktop" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(Desktop)')" Text="Build the desktop shell first: cargo build --release" />
+  </Target>
+</Project>
