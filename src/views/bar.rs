@@ -164,7 +164,10 @@ impl View for Bar {
             ui.icon_button((x, 3., ICON, h - 6.), MORE, '\u{e70d}', 9., true);
             ui.tip(MORE, "More icons");
         }
-        REST.set(rest);
+        if REST.with_borrow(|old| *old != rest) {
+            REST.set(rest);
+            shell::post(Cmd::Stats, 0); // Their panel may be open.
+        }
     }
 
     fn event(&mut self, h: HWND, ev: Ev) {
@@ -217,12 +220,13 @@ impl View for Bar {
 fn tray_icon(ui: &mut Ui, r: R, i: usize) {
     ui.button(r, TRAY + i, 4.);
     let tip = tray::ICONS.with_borrow(|v| {
-        if let Some(b) = &v[i].image {
+        let icon = v.get(i)?; // Its app can have taken it away since the bar was drawn.
+        if let Some(b) = &icon.image {
             ui.image((r.0 + (r.2 - 15.) / 2., r.1 + (r.3 - 15.) / 2., 15., 15.), b, 0.9);
         }
-        v[i].name()
+        Some(icon.name())
     });
-    ui.tip(TRAY + i, tip);
+    ui.tip(TRAY + i, tip.unwrap_or_default());
 }
 
 /// Passes what the mouse does to a tray icon on to its app.
@@ -263,7 +267,10 @@ impl View for More {
     fn event(&mut self, h: HWND, ev: Ev) {
         match ev {
             Ev::Poke(_) => {
-                let n = REST.with_borrow(Vec::len).max(1);
+                let n = REST.with_borrow(Vec::len);
+                if n == 0 {
+                    return fade_out(h);
+                }
                 let size = (n.min(PER_ROW) as f32 * CELL + 12., n.div_ceil(PER_ROW) as f32 * CELL + 12.);
                 shell::below_bar(h, MORE, size);
             }

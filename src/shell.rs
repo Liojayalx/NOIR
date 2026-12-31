@@ -496,7 +496,7 @@ fn command(s: &Surfaces, c: Cmd, arg: isize) {
         Cmd::Stats => {
             redraw(s.bar);
             redraw(s.calendar);
-            for h in [s.sound, s.notes] {
+            for h in [s.sound, s.notes, s.more] {
                 if gfx::visible(h) {
                     poke(h, 1);
                 }

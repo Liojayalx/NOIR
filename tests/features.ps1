@@ -69,7 +69,7 @@ public static class F {
       icons.Add(t);
     }
   }
-  public static void Blank(int i, bool on) { icons[i].Icon = on ? icons[(i + 1) % icons.Count].Icon : null; }
+  public static void Untray(int n) { for (; n > 0; n--) { icons[icons.Count - 1].Dispose(); icons.RemoveAt(icons.Count - 1); } }
   struct ID { public int Size; public IntPtr H; public int Uid; public Guid G; }
   [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref ID id, out RECT r);
   public static string IconRect(int i) {
@@ -391,6 +391,8 @@ if ($Part -eq "tray") {
   [F]::Tray(40); [F]::Pump(2500); $clock = Thing "NOIR Bar" "*$((Get-Date).Year)*"; $over = @(Things "NOIR Bar" | Where-Object { $_.Name -like "Probe*" -and $_.Rect.X -lt $clock.Rect.X + $clock.Rect.Width }).Count
   Check "many icons do not run into the clock: $over do" ($over -eq 0 -and (Thing "NOIR Bar" "More icons"))
   [void](Press "NOIR Bar" "More icons"); [void](Until 4 { [F]::Shown("NOIR Tray") }); [F]::Pump(800); $n = @(Things "NOIR Tray").Count + @(Things "NOIR Bar" | Where-Object Name -like "Probe*").Count; Check "the rest is behind a button, $n in all" ($n -ge 43)
+  Point (Thing "NOIR Tray" "Probe*"); [F]::Untray(20); [F]::Pump(1500); $m = @(Things "NOIR Tray").Count + @(Things "NOIR Bar" | Where-Object Name -like "Probe*").Count; Check "icons that go while the panel is open leave it too: $m" ($m -eq $n - 20)
+  [F]::Untray(23); [F]::Pump(500); Check "and it closes with the last of them" (Until 3 { -not [F]::Shown("NOIR Tray") })
 }
 if ($pad) { Stop-Process -Id $pad.Id -Force -ErrorAction Ignore }; Get-Process notepad -ErrorAction Ignore | Stop-Process -Force
 $now = Desktop; Check "the desktop never had to start again: $began, $now" ($now -eq $(if ($Part -eq "notes") { "" } else { $began }))
