@@ -22,9 +22,9 @@ public static class Z {
 "@
 function State($name) { . tests\look.ps1 $name; $d = [Z]::FindWindow([NullString]::Value, "NOIR // LAUNCH"); Write-Output "--- $name; drawer $([Z]::One($d)); in front $([Z]::One([Z]::GetForegroundWindow()))"; Write-Output ([Z]::All(9)) }
 Start-Process out\NOIR.exe; Start-Sleep 14
-function Type($t) { foreach ($c in $t.ToUpper().ToCharArray()) { $k = switch ($c) { " " { 0x20 } "-" { 0xBD } default { [int]$c } }; [Z]::Keys($k) } }
+function Write($t) { foreach ($c in $t.ToUpper().ToCharArray()) { $k = if ($c -eq " ") { 0x20 } elseif ($c -eq "-") { 0xBD } else { [int]$c }; [Z]::Keys([byte]$k) } }
 [Z]::Keys(0x5B, 0x49); Start-Sleep 4
-[Z]::Keys(0x5B); Start-Sleep 2; Type "restart"; Start-Sleep 1; State "typed"; [Z]::Keys(0x0D); Start-Sleep 2; State "asks"; [Z]::Keys(0x1B); Start-Sleep 1; State "saidno"
-[Z]::Keys(0x5B); Start-Sleep 2; State "next"; Type "ping localhost -n 5"; Start-Sleep 1; [Z]::Keys(0x0D); Start-Sleep 2; State "ping"
-[Z]::Keys(0x5B); Start-Sleep 2; Type "note"; Start-Sleep 6; State "later"
+[Z]::Keys(0x5B); Start-Sleep 2; Write "restart"; Start-Sleep 1; State "typed"; [Z]::Keys(0x0D); Start-Sleep 2; State "asks"; [Z]::Keys(0x1B); Start-Sleep 1; State "saidno"
+[Z]::Keys(0x5B); Start-Sleep 2; State "next"; Write "ping localhost -n 5"; Start-Sleep 1; [Z]::Keys(0x0D); Start-Sleep 2; State "ping"
+[Z]::Keys(0x5B); Start-Sleep 2; Write "note"; Start-Sleep 6; State "later"
 [Z]::Keys(0x1B); Start-Sleep 1; State "closed"; [Z]::Keys(0x5B); Start-Sleep 2; State "last"
