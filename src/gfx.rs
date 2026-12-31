@@ -1,6 +1,11 @@
 //! Drawing (Direct2D into per-pixel-alpha layered windows) and the window host every NOIR surface runs in.
 use crate::config::{self, Config, THEMES, cfg};
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+    sync::Mutex,
+};
 use windows::Win32::{
     Foundation::*,
     Graphics::{
@@ -25,6 +30,8 @@ pub const M_MENU: u32 = WM_APP + 2;
 pub const M_POKE: u32 = WM_APP + 3;
 
 pub const M_DESTROY: u32 = WM_APP + 4;
+/// `load_later` has something for this process.
+const M_LOADED: u32 = WM_APP + 5;
 
 const T_FRAME: usize = 1;
 pub const T_TICK: usize = 2;
@@ -71,10 +78,10 @@ pub trait View {
 pub struct Gfx {
     pub rt: ID2D1DCRenderTarget,
     dw: IDWriteFactory,
-    wic: IWICImagingFactory,
     brush: ID2D1SolidColorBrush,
     formats: RefCell<HashMap<(String, u32, i32, i32), IDWriteTextFormat>>,
-    glass: RefCell<Option<Option<ID2D1Bitmap>>>,
+    glass: RefCell<Option<ID2D1Bitmap>>,
+    glass_asked: Cell<bool>,
     pub icons: RefCell<HashMap<String, Option<ID2D1Bitmap>>>,
 }
 
@@ -114,9 +121,9 @@ impl Gfx {
                 brush: rt.CreateSolidColorBrush(&color(0), None)?,
                 rt,
                 dw: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?,
-                wic: CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?,
                 formats: Default::default(),
                 glass: Default::default(),
+                glass_asked: Default::default(),
                 icons: Default::default(),
             })
         }
@@ -129,38 +136,17 @@ impl Gfx {
         unsafe { self.rt.CreateBitmap(D2D_SIZE_U { width: w, height: h }, Some(px.as_ptr() as _), w * 4, &props) }
     }
 
-    /// A tiny, heavily blurred copy of the wallpaper. Stretched back up, it is the frosted glass behind every panel.
-    fn load_glass(&self) -> Result<ID2D1Bitmap> {
-        unsafe {
-            let mut path = [0u16; 1024];
-            SystemParametersInfoW(SPI_GETDESKWALLPAPER, 1024, Some(path.as_mut_ptr() as _), Default::default())?;
-            let dec = self.wic.CreateDecoderFromFilename(
-                PCWSTR(path.as_ptr()),
-                None,
-                GENERIC_READ,
-                WICDecodeMetadataCacheOnDemand,
-            )?;
-            let frame = dec.GetFrame(0)?;
-            let (mut w, mut h) = (0, 0);
-            frame.GetSize(&mut w, &mut h)?;
-            let (sw, sh) = (192, (192 * h / w.max(1)).clamp(1, 1024));
-            let conv = self.wic.CreateFormatConverter()?;
-            conv.Initialize(
-                &frame,
-                &GUID_WICPixelFormat32bppPBGRA,
-                WICBitmapDitherTypeNone,
-                None,
-                0.,
-                WICBitmapPaletteTypeCustom,
-            )?;
-            let scaler = self.wic.CreateBitmapScaler()?;
-            scaler.Initialize(&conv, sw, sh, WICBitmapInterpolationModeFant)?;
-            let mut px = vec![0u8; (sw * sh * 4) as usize];
-            scaler.CopyPixels(std::ptr::null(), sw * 4, &mut px)?;
-            for _ in 0..3 {
-                box_blur(&mut px, sw as usize, sh as usize, 4);
-            }
-            self.bitmap(sw, sh, &px)
+    fn load_glass(&self) {
+        if !self.glass_asked.replace(true) {
+            load_later(String::new(), glass_pixels);
+        }
+    }
+
+    /// Picks up what `load_later` finished.
+    fn collect(&self) {
+        for (id, px) in LOADED.lock().unwrap().drain(..) {
+            let b = px.and_then(|(w, h, px)| self.bitmap(w, h, &px).ok());
+            if id.is_empty() { *self.glass.borrow_mut() = b } else { _ = self.icons.borrow_mut().insert(id, b) }
         }
     }
 
@@ -196,6 +182,65 @@ impl Gfx {
                 f
             })
             .clone()
+    }
+}
+
+/// Width, height and premultiplied BGRA.
+pub type Pixels = (u32, u32, Vec<u8>);
+
+/// Pictures on their way from a worker to the window's thread. An empty name is the glass.
+static LOADED: Mutex<Vec<(String, Option<Pixels>)>> = Mutex::new(vec![]);
+
+/// Loads a picture without making any window wait: a slow disk, network path or shell extension can take seconds.
+pub fn load_later(id: String, load: impl FnOnce() -> Result<Pixels> + Send + 'static) {
+    std::thread::spawn(move || unsafe {
+        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let px = load().ok();
+        CoUninitialize();
+        LOADED.lock().unwrap().push((id, px));
+        for h in noir_windows() {
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if pid == std::process::id() {
+                _ = PostMessageW(Some(h), M_LOADED, WPARAM(0), LPARAM(0));
+            }
+        }
+    });
+}
+
+/// A tiny, heavily blurred copy of the wallpaper. Stretched back up, it is the frosted glass behind every panel.
+fn glass_pixels() -> Result<Pixels> {
+    unsafe {
+        let mut path = [0u16; 1024];
+        SystemParametersInfoW(SPI_GETDESKWALLPAPER, 1024, Some(path.as_mut_ptr() as _), Default::default())?;
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let dec = wic.CreateDecoderFromFilename(
+            PCWSTR(path.as_ptr()),
+            None,
+            GENERIC_READ,
+            WICDecodeMetadataCacheOnDemand,
+        )?;
+        let frame = dec.GetFrame(0)?;
+        let (mut w, mut h) = (0, 0);
+        frame.GetSize(&mut w, &mut h)?;
+        let (sw, sh) = (192, (192 * h / w.max(1)).clamp(1, 1024));
+        let conv = wic.CreateFormatConverter()?;
+        conv.Initialize(
+            &frame,
+            &GUID_WICPixelFormat32bppPBGRA,
+            WICBitmapDitherTypeNone,
+            None,
+            0.,
+            WICBitmapPaletteTypeCustom,
+        )?;
+        let scaler = wic.CreateBitmapScaler()?;
+        scaler.Initialize(&conv, sw, sh, WICBitmapInterpolationModeFant)?;
+        let mut px = vec![0u8; (sw * sh * 4) as usize];
+        scaler.CopyPixels(std::ptr::null(), sw * 4, &mut px)?;
+        for _ in 0..3 {
+            box_blur(&mut px, sw as usize, sh as usize, 4);
+        }
+        Ok((sw, sh, px))
     }
 }
 
@@ -388,7 +433,8 @@ impl Ui<'_> {
     /// Frosted panel: the blurred wallpaper exactly where it sits behind this window, under a dark tint.
     pub fn glass(&self, r: R, radius: f32, tint: f32) {
         let base = THEMES[self.cfg.theme].2;
-        let glass = self.g.glass.borrow_mut().get_or_insert_with(|| self.g.load_glass().ok()).clone();
+        self.g.load_glass();
+        let glass = self.g.glass.borrow().clone();
         match glass.filter(|_| self.cfg.blur) {
             Some(b) => unsafe {
                 let s = b.GetSize();
@@ -757,7 +803,10 @@ extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                 redraw(h);
             }
             WM_SETTINGCHANGE | WM_DISPLAYCHANGE => {
-                *gfx().glass.borrow_mut() = None;
+                // NOIR sets the work area itself, and that says nothing about the wallpaper.
+                if msg != WM_SETTINGCHANGE || w.0 != SPI_SETWORKAREA.0 as usize {
+                    gfx().glass_asked.set(false);
+                }
                 redraw(h);
             }
             WM_MOUSEMOVE => {
@@ -871,6 +920,10 @@ extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                 }
             }
             WM_ACTIVATE if w.0 & 0xffff == WA_INACTIVE as usize => send(Ev::Blur),
+            M_LOADED => {
+                gfx().collect();
+                redraw(h);
+            }
             M_MENU => send(Ev::Menu(w.0)),
             M_POKE => send(Ev::Poke(w.0)),
             M_DESTROY => _ = DestroyWindow(h),

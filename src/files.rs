@@ -3,7 +3,7 @@
 use crate::{
     apps::{self, take_string},
     gfx::*,
-    shell::gfx_loop,
+    shell::{gfx_loop, poke},
     sys::stamp,
     views::dock::folder,
 };
@@ -13,7 +13,12 @@ use std::{
     ffi::CString,
     os::windows::fs::MetadataExt,
     path::{Path, PathBuf},
-    time::SystemTime,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+        mpsc::{Receiver, channel},
+    },
+    time::{Duration, Instant, SystemTime},
 };
 use windows::Win32::{
     Foundation::*,
@@ -68,6 +73,9 @@ const PLACES: [(&str, GUID, u32, u32, char); 6] = [
     ("Music", FOLDERID_Music, 0xf5925a, 0xc64a72, '\u{ec4f}'),
     ("Videos", FOLDERID_Videos, 0xa678ee, 0x6a35bd, '\u{e714}'),
 ];
+/// Pokes from this window's workers.
+const LOADED: usize = 1;
+const CHANGED: usize = 2;
 const COLUMNS: [&str; 4] = ["Name", "Modified", "Type", "Size"];
 
 struct Entry {
@@ -93,6 +101,13 @@ struct Drive {
     label: String,
     free: u64,
     total: u64,
+}
+
+/// What a worker read from a location.
+struct Loaded {
+    entries: std::io::Result<Vec<Entry>>,
+    changed: Option<SystemTime>,
+    drives: Option<Vec<Drive>>,
 }
 
 /// `None` is Home: the user's folders and the drives.
@@ -133,12 +148,19 @@ struct Files {
     info: bool,
     /// How many items fit across and down, from the last frame, for arrow keys and scrolling.
     fit: (usize, f32),
+    window: isize,
+    /// The folder is still being read.
+    loading: Option<Receiver<Loaded>>,
+    /// A worker is looking whether the folder has changed.
+    checking: Arc<AtomicBool>,
+    /// Files can be dropped into the open folder.
+    droppable: bool,
 }
 
 pub fn run(start: Option<PathBuf>) {
     let places = PLACES.iter().map(|p| known_folder(&p.1)).collect();
-    let mut f = Files {
-        tabs: vec![Tab { at: start.filter(|p| p.is_dir()), ..Default::default() }],
+    let f = Files {
+        tabs: vec![Tab { at: start, ..Default::default() }],
         cur: 0,
         drives: vec![],
         places,
@@ -148,8 +170,11 @@ pub fn run(start: Option<PathBuf>) {
         tiles: false,
         info: false,
         fit: (1, 100.),
+        window: 0,
+        loading: None,
+        checking: Default::default(),
+        droppable: false,
     };
-    f.load();
     let h = window("NOIR Files", false, (0, 0, 100, 100), Box::new(f));
     let (k, m) = (scale(h), monitor_rect(h, true));
     let (w, hh) = ((900. * k) as i32, (560. * k) as i32);
@@ -170,8 +195,34 @@ fn known_folder(id: &GUID) -> PathBuf {
     unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).map(take_string).unwrap_or_default().into() }
 }
 
+/// Runs `f` on a worker and waits for it at most `ms`, so a slow disk or network never stops the window.
+/// `then` runs on the worker once the answer can be received.
+fn within<T: Send + 'static>(
+    ms: u64,
+    f: impl FnOnce() -> T + Send + 'static,
+    then: impl FnOnce() + Send + 'static,
+) -> std::result::Result<T, Receiver<T>> {
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        _ = tx.send(f());
+        then();
+    });
+    rx.recv_timeout(Duration::from_millis(ms)).map_err(|_| rx)
+}
+
+fn modified(p: &Path) -> Option<SystemTime> {
+    std::fs::metadata(p).ok()?.modified().ok()
+}
+
+fn read(at: &Location) -> Loaded {
+    match at {
+        // The time first, so that a change while reading is noticed.
+        Some(p) => Loaded { changed: modified(p), entries: read_folder(p), drives: None },
+        None => Loaded { changed: None, entries: Ok(vec![]), drives: Some(read_drives()) },
+    }
+}
+
 fn read_folder(path: &Path) -> std::io::Result<Vec<Entry>> {
-    // shortcut: read on this window's thread, move to a worker if slow network folders become a problem.
     let mut v = vec![];
     for e in std::fs::read_dir(path)?.flatten() {
         let Ok(m) = e.metadata() else { continue };
@@ -207,24 +258,32 @@ fn sort_entries(v: &mut [Entry], (column, descending): (usize, bool)) {
 }
 
 fn read_drives() -> Vec<Drive> {
+    let mut b = [0u16; 512];
+    let n = unsafe { GetLogicalDriveStringsW(Some(&mut b)) } as usize;
+    let roots = b[..n.min(512)].split(|&c| c == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy);
+    // All at once: a network drive that is gone must not hold up the others.
+    let asked: Vec<_> = roots.map(|r| (r.clone(), within(0, move || read_drive(r), || ()))).collect();
+    let end = Instant::now() + Duration::from_secs(2);
+    asked
+        .into_iter()
+        .filter_map(|(root, answer)| {
+            answer
+                .or_else(|rx| rx.recv_timeout(end.saturating_duration_since(Instant::now())))
+                .unwrap_or_else(|_| Some(Drive { label: format!("No answer ({})", &root[..2]), root, free: 0, total: 0 }))
+        })
+        .collect()
+}
+
+fn read_drive(root: String) -> Option<Drive> {
+    let r = HSTRING::from(&root);
+    let (mut free, mut total, mut name) = (0, 0, [0u16; 64]);
     unsafe {
-        let mut b = [0u16; 512];
-        let n = GetLogicalDriveStringsW(Some(&mut b)) as usize;
-        b[..n.min(512)]
-            .split(|&c| c == 0)
-            .filter(|s| !s.is_empty())
-            .filter_map(|s| {
-                let root = String::from_utf16_lossy(s);
-                let r = HSTRING::from(&root);
-                let (mut free, mut total, mut name) = (0, 0, [0u16; 64]);
-                GetDiskFreeSpaceExW(&r, Some(&mut free), Some(&mut total), None).ok()?; // Fails on an empty reader.
-                _ = GetVolumeInformationW(&r, Some(&mut name), None, None, None, None);
-                let name = String::from_utf16_lossy(&name).trim_end_matches('\0').to_string();
-                let name = if name.is_empty() { "Local Disk".into() } else { name };
-                Some(Drive { label: format!("{name} ({})", root.trim_end_matches('\\')), root, free, total })
-            })
-            .collect()
+        GetDiskFreeSpaceExW(&r, Some(&mut free), Some(&mut total), None).ok()?; // Fails on an empty reader.
+        _ = GetVolumeInformationW(&r, Some(&mut name), None, None, None, None);
     }
+    let name = String::from_utf16_lossy(&name).trim_end_matches('\0').to_string();
+    let name = if name.is_empty() { "Local Disk".into() } else { name };
+    Some(Drive { label: format!("{name} ({})", root.trim_end_matches('\\')), root, free, total })
 }
 
 fn human(n: u64) -> String {
@@ -253,22 +312,36 @@ impl Files {
         &mut self.tabs[self.cur]
     }
 
-    /// Re-reads the current location, keeping the selection by name.
+    /// Re-reads the current location. A quick one is there when this returns, a slow one arrives with `LOADED`.
     fn load(&mut self) {
+        let (at, h) = (self.tab().at.clone(), self.window);
+        match within(150, move || read(&at), move || poke(apps::hwnd(h), LOADED)) {
+            Ok(l) => {
+                self.loading = None;
+                self.loaded(l);
+            }
+            Err(rx) => self.loading = Some(rx),
+        }
+    }
+
+    /// Shows what was read, keeping the selection by name.
+    fn loaded(&mut self, l: Loaded) {
         let sort = self.sort;
-        if self.tabs[self.cur].at.is_none() {
-            self.drives = read_drives();
+        if let Some(d) = l.drives {
+            self.drives = d;
         }
         let t = self.tab();
         let kept: Vec<String> = t.sel.iter().filter_map(|&i| t.entries.get(i)).map(|e| e.name.clone()).collect();
-        (t.entries, t.error) = match t.at.as_deref().map(read_folder) {
-            Some(Err(e)) => (vec![], Some(e.to_string())),
-            Some(Ok(v)) => (v, None),
-            None => (vec![], None),
+        (t.entries, t.error) = match l.entries {
+            Err(e) => (vec![], Some(e.to_string())),
+            Ok(v) => (v, None),
         };
         sort_entries(&mut t.entries, sort);
         t.sel = (0..t.entries.len()).filter(|&i| kept.contains(&t.entries[i].name)).collect();
-        t.changed = t.at.as_ref().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+        t.changed = l.changed;
+        if self.tab().error.is_none() && !self.droppable {
+            self.accept_drops(apps::hwnd(self.window));
+        }
     }
 
     fn arrive(&mut self, h: HWND) {
@@ -276,11 +349,15 @@ impl Files {
         self.search = Edit::default();
         let t = self.tab();
         t.sel.clear();
+        t.entries.clear(); // They belong to the place that was open before.
+        t.error = None;
         (t.scroll, t.cursor, t.anchor) = (0., 0, 0);
+        self.window = h.0 as isize;
+        self.droppable = false;
+        unsafe { _ = RevokeDragDrop(h) };
         self.load();
         let name = self.tabs[self.cur].at.as_deref().map_or("NOIR Files".into(), label);
         unsafe { _ = SetWindowTextW(h, &HSTRING::from(name)) };
-        self.accept_drops(h);
     }
 
     fn go(&mut self, h: HWND, to: Location) {
@@ -329,10 +406,10 @@ impl Files {
     fn accept_drops(&mut self, h: HWND) {
         unsafe {
             _ = RevokeDragDrop(h);
-            if let Some(p) = &self.tab().at {
-                let target = shell_item(p).and_then(|i| i.BindToHandler::<_, IDropTarget>(None, &BHID_SFUIObject));
+            if let Some(p) = self.tab().at.clone() {
+                let target = shell_item(&p).and_then(|i| i.BindToHandler::<_, IDropTarget>(None, &BHID_SFUIObject));
                 if let Ok(t) = target {
-                    _ = RegisterDragDrop(h, &t);
+                    self.droppable = RegisterDragDrop(h, &t).is_ok();
                 }
             }
         }
@@ -430,6 +507,9 @@ impl Files {
     }
 
     fn act(&mut self, h: HWND, verb: &str) {
+        if self.loading.is_some() {
+            return; // Windows would wait for the folder on this thread.
+        }
         let paths = if verb == "paste" { self.tab().at.iter().cloned().collect() } else { self.selected() };
         if !paths.is_empty() && context_menu(&paths).and_then(|m| invoke(h, &m, verb)).is_ok() && verb != "copy" {
             self.load();
@@ -500,6 +580,9 @@ impl Files {
 
     /// The full Windows context menu, including entries added by other apps.
     fn right_click(&mut self, h: HWND) {
+        if self.loading.is_some() {
+            return;
+        }
         let mut paths = self.selected();
         let background = paths.is_empty();
         if background {
@@ -521,12 +604,11 @@ impl Files {
     fn commit_path(&mut self, h: HWND) {
         let Focus::Path(e) = std::mem::replace(&mut self.focus, Focus::List) else { return };
         let p = PathBuf::from(e.s.trim().trim_matches('"'));
-        if p.is_dir() {
-            self.go(h, Some(p));
-        } else if p.is_file() {
-            apps::launch(&p.to_string_lossy());
-        } else {
-            self.focus = Focus::Path(e);
+        let q = p.clone();
+        match within(500, move || (p.is_dir(), p.is_file()), || ()) {
+            Ok((false, true)) => apps::launch(&q.to_string_lossy()),
+            Ok((false, false)) => self.focus = Focus::Path(e),
+            _ => self.go(h, Some(q)), // A slow one is most likely a network folder.
         }
     }
 }
@@ -841,7 +923,7 @@ impl Files {
             // A nearly full drive is the one thing here that should stand out.
             let c = if used > 0.9 { 0xe5646e } else { ui.accent() };
             ui.fill((r.0 + 52., r.1 + 25., bw * used, 7.), a(c, 1.), 2.);
-            let s = format!("{} free of {}", human(d.free), human(d.total));
+            let s = if d.total == 0 { String::new() } else { format!("{} free of {}", human(d.free), human(d.total)) };
             ui.text((r.0 + 52., r.1 + 36., bw + 8., 14.), &s, 9.5, 400, a(WHITE, 0.65), Align::Left);
         }
     }
@@ -850,7 +932,12 @@ impl Files {
         let shown = self.shown();
         if let Some(e) = self.tabs[self.cur].error.clone().or_else(|| {
             shown.is_empty().then(|| {
-                if self.search.s.is_empty() { "This folder is empty" } else { "Nothing here matches" }.into()
+                match () {
+                    _ if self.loading.is_some() => "Loading...",
+                    _ if self.search.s.is_empty() => "This folder is empty",
+                    _ => "Nothing here matches",
+                }
+                .into()
             })
         }) {
             return ui.text((x + 20., y, w - 40., h * 0.8), &e, 12.5, 400, a(WHITE, 0.55), Align::Center);
@@ -1004,13 +1091,34 @@ impl View for Files {
             }
         }
         match ev {
-            Ev::Poke(_) => self.arrive(h),
-            Ev::Tick => {
-                let t = &self.tabs[self.cur];
-                let now = t.at.as_ref().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
-                if t.at.is_some() && now != t.changed && !matches!(self.focus, Focus::Rename(..)) {
+            Ev::Poke(LOADED) => {
+                if let Some(Ok(l)) = self.loading.as_ref().map(|rx| rx.try_recv()) {
+                    self.loading = None;
+                    self.loaded(l);
+                }
+            }
+            Ev::Poke(CHANGED) => {
+                if self.loading.is_none() && !matches!(self.focus, Focus::Rename(..)) {
                     self.load();
                 }
+            }
+            Ev::Poke(_) => self.arrive(h),
+            // Events are dropped while a menu or a dialog is open, so `LOADED` can get lost.
+            Ev::Tick if self.loading.is_some() => self.event(h, Ev::Poke(LOADED)),
+            Ev::Tick => {
+                let t = &self.tabs[self.cur];
+                let Some(p) = t.at.clone() else { return };
+                if self.checking.swap(true, Relaxed) {
+                    return;
+                }
+                let (known, checking, h) = (t.changed, self.checking.clone(), self.window);
+                std::thread::spawn(move || {
+                    let now = modified(&p);
+                    checking.store(false, Relaxed);
+                    if now != known {
+                        poke(apps::hwnd(h), CHANGED);
+                    }
+                });
             }
             Ev::Click(id) => match id {
                 TAB_NEW => self.new_tab(h, None),

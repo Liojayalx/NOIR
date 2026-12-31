@@ -12,7 +12,11 @@ use crate::{
 };
 use std::{
     cell::{Cell, OnceCell},
-    sync::atomic::{AtomicIsize, Ordering::Relaxed},
+    sync::{
+        OnceLock,
+        atomic::{AtomicIsize, Ordering::Relaxed},
+        mpsc::*,
+    },
 };
 use windows::Win32::{
     Foundation::*,
@@ -40,10 +44,12 @@ pub enum Cmd {
     Cancel,
     /// Percent step; 0 toggles mute.
     Volume,
+    /// Something the bar shows has changed; 1 also shows the volume overlay.
+    Stats,
     Config,
     Quit,
 }
-const CMDS: [Cmd; 11] = [
+const CMDS: [Cmd; 12] = [
     Cmd::Launcher,
     Cmd::Settings,
     Cmd::Files,
@@ -53,6 +59,7 @@ const CMDS: [Cmd; 11] = [
     Cmd::Commit,
     Cmd::Cancel,
     Cmd::Volume,
+    Cmd::Stats,
     Cmd::Config,
     Cmd::Quit,
 ];
@@ -68,6 +75,8 @@ const OURS: usize = 0x4e4f4952;
 const NOTHING_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0xe8);
 
 static HUB: AtomicIsize = AtomicIsize::new(0);
+/// Wakes the worker that keeps Windows' own desktop away.
+static ENFORCE: OnceLock<SyncSender<()>> = OnceLock::new();
 
 struct Surfaces {
     bar: HWND,
@@ -79,6 +88,8 @@ struct Surfaces {
 thread_local! {
     static SURFACES: OnceCell<Surfaces> = const { OnceCell::new() };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
+    /// Explorer did not answer in time; it is left alone until the next second.
+    static EXPLORER_SLOW: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Sends a command to the shell from any thread. Does nothing in a NOIR Files process.
@@ -89,7 +100,7 @@ pub fn post(c: Cmd, arg: isize) {
     }
 }
 
-fn poke(h: HWND, code: usize) {
+pub fn poke(h: HWND, code: usize) {
     unsafe { _ = PostMessageW(Some(h), M_POKE, WPARAM(code), LPARAM(0)) };
 }
 
@@ -121,7 +132,6 @@ pub fn run() -> Result<()> {
         let ex = WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
         let hub = CreateWindowExW(ex, wc.lpszClassName, w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst), None)?;
 
-        sys::refresh();
         let s = Surfaces {
             bar: bar::create(),
             dock: dock::create(),
@@ -133,6 +143,10 @@ pub fn run() -> Result<()> {
         HUB.store(hub.0 as isize, Relaxed);
 
         std::thread::spawn(keyboard_thread);
+        sys::watch();
+        let (tx, rx) = sync_channel(1); // One waiting request covers all that follow.
+        _ = ENFORCE.set(tx);
+        std::thread::spawn(move || enforcer(rx));
         for (from, to) in [
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE),
@@ -142,8 +156,6 @@ pub fn run() -> Result<()> {
         }
         SetTimer(Some(hub), T_SECOND, 1000, None);
         apply_config();
-        // Apps answer this by adding their tray icons again, now to NOIR.
-        _ = SendNotifyMessageW(HWND_BROADCAST, TASKBAR_CREATED.get(), WPARAM(0), LPARAM(0));
         gfx_loop();
         // Settings are already saved, and a DLL stuck in its own cleanup would leave the guard waiting forever.
         _ = TerminateProcess(GetCurrentProcess(), 0);
@@ -174,9 +186,9 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
             WM_TIMER if w.0 == T_SECOND => {
                 enforce();
                 let icons = tray::prune();
-                let stats = sys::refresh();
+                EXPLORER_SLOW.set(false);
                 with(|s| {
-                    if icons || stats {
+                    if icons {
                         redraw(s.bar);
                     }
                     // In case the Alt key went up where the hook could not see it, such as on the lock screen.
@@ -192,8 +204,10 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
             WM_COPYDATA => {
                 let handled = tray::receive(&*(l.0 as *const COPYDATASTRUCT));
                 let mut result = 0usize;
-                if let Some(real) = taskbars().first() {
-                    SendMessageTimeoutW(*real, msg, w, l, SMTO_ABORTIFHUNG, 1000, Some(&mut result));
+                // shortcut: Explorer misses icon changes while it is stuck, resend them if that shows after leaving NOIR.
+                if let Some(real) = taskbars().first().filter(|_| !EXPLORER_SLOW.get()) {
+                    let sent = SendMessageTimeoutW(*real, msg, w, l, SMTO_ABORTIFHUNG, 250, Some(&mut result));
+                    EXPLORER_SLOW.set(sent.0 == 0);
                 }
                 if handled {
                     with(|s| redraw(s.bar));
@@ -221,9 +235,13 @@ fn command(s: &Surfaces, c: Cmd, arg: isize) {
         Cmd::Commit => poke(s.switcher, switcher::COMMIT),
         Cmd::Cancel => poke(s.switcher, switcher::CANCEL),
         Cmd::Volume => {
-            sys::change_volume(arg as i32);
+            sys::change_volume(arg as i32, true)
+        }
+        Cmd::Stats => {
             redraw(s.bar);
-            poke(s.osd, 0);
+            if arg != 0 {
+                poke(s.osd, 0);
+            }
         }
         Cmd::Config => apply_config(),
         Cmd::Quit => unsafe {
@@ -358,8 +376,28 @@ fn desktop_icons() -> Option<HWND> {
     None
 }
 
-/// Puts the desktop into its NOIR state. Cheap when nothing has moved, so it also runs every second.
+/// Asks for `take_over` without waiting for it.
 fn enforce() {
+    if let Some(tx) = ENFORCE.get() {
+        _ = tx.try_send(());
+    }
+}
+
+/// Changing another program's window waits for that program, so this never happens on the thread that draws.
+fn enforcer(rx: Receiver<()>) {
+    take_over();
+    // Apps answer this by adding their tray icons again, now to NOIR.
+    unsafe {
+        let created = RegisterWindowMessageW(w!("TaskbarCreated"));
+        _ = SendNotifyMessageW(HWND_BROADCAST, created, WPARAM(0), LPARAM(0));
+    }
+    for () in rx {
+        take_over();
+    }
+}
+
+/// Puts the desktop into its NOIR state. Cheap when nothing has moved, so it also runs every second.
+fn take_over() {
     unsafe {
         let real = taskbars();
         for &h in &real {
@@ -412,7 +450,8 @@ fn monitors() -> Vec<MONITORINFO> {
 }
 
 fn set_work_area(mut r: RECT) {
-    unsafe { _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as _), SPIF_SENDCHANGE) };
+    unsafe { _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as _), Default::default()) };
+    announce(SPI_SETWORKAREA.0 as usize, PCWSTR::null()); // SPIF_SENDCHANGE would wait for programs that hang.
 }
 
 /// `noir guard <pid> <work areas>`: waits for the shell to end, however it ends, then puts Windows back.
@@ -489,10 +528,14 @@ fn restore_theme() {
 }
 
 fn announce_theme() {
-    let tell = || unsafe {
-        let what = w!("ImmersiveColorSet");
-        let l = LPARAM(what.as_ptr() as isize);
-        SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), l, SMTO_ABORTIFHUNG, 200, None);
+    announce(0, w!("ImmersiveColorSet"));
+}
+
+/// Tells every window that a Windows setting changed. `what` has to be a literal, as other threads read it.
+fn announce(setting: usize, what: PCWSTR) {
+    let l = what.0 as isize;
+    let tell = move || unsafe {
+        SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(setting), LPARAM(l), SMTO_ABORTIFHUNG, 200, None);
     };
     // The shell must not wait on slow apps, but the short-lived guard process must not exit before they are told.
     if HUB.load(Relaxed) != 0 { _ = std::thread::spawn(tell) } else { tell() }

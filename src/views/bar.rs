@@ -3,7 +3,7 @@ use crate::{
     apps,
     gfx::*,
     shell::{self, Cmd},
-    sys::{Net, STATS, change_volume, volume_glyph},
+    sys::{self, Net, volume_glyph},
     tray,
 };
 use windows::Win32::{
@@ -56,7 +56,7 @@ impl View for Bar {
             ui.text(r, &format!("{:02}", i + 1), 11., 600, c, Align::Center);
         }
 
-        let s = STATS.with_borrow(Clone::clone);
+        let s = sys::stats();
         ui.text((0., 0., w, h), &s.clock, 11.5, 600, a(WHITE, 0.95), Align::Center);
 
         // Status, laid out from the right edge.
@@ -108,7 +108,7 @@ impl View for Bar {
             Ev::Click(i @ DESKTOP..GEAR) => shell::go_to_desktop(i - DESKTOP),
             Ev::Click(GEAR) => shell::post(Cmd::Suite, 0),
             Ev::Click(BATTERY) => apps::launch("noir:settings power"),
-            Ev::Click(VOLUME) => change_volume(0),
+            Ev::Click(VOLUME) => sys::change_volume(0, false),
             Ev::Wheel(VOLUME, d) => shell::post(Cmd::Volume, (d * 2.) as isize),
             Ev::Right(VOLUME) => apps::launch("noir:settings sound"),
             Ev::Click(NETWORK) => apps::launch("noir:settings network"),

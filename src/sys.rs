@@ -1,5 +1,10 @@
 //! Clock, CPU, memory, network, battery and volume.
-use std::cell::{Cell, RefCell};
+use crate::shell::{Cmd, post};
+use std::{
+    cell::Cell,
+    sync::{LazyLock, Mutex, OnceLock, mpsc::*},
+    time::Duration,
+};
 use windows::Win32::{
     Foundation::*,
     Globalization::*,
@@ -29,19 +34,50 @@ pub enum Net {
     Ethernet,
 }
 
-thread_local! {
-    pub static STATS: RefCell<Stats> = RefCell::default();
-    static LAST_CPU: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+static STATS: LazyLock<Mutex<Stats>> = LazyLock::new(Default::default);
+/// Volume steps on their way to the worker, and whether to show the overlay.
+static STEPS: OnceLock<Sender<(i32, bool)>> = OnceLock::new();
+thread_local! { static LAST_CPU: Cell<(u64, u64)> = const { Cell::new((0, 0)) }; }
+
+pub fn stats() -> Stats {
+    STATS.lock().unwrap().clone()
 }
 
-/// Refreshes `STATS`; returns whether anything the bar shows has changed.
-pub fn refresh() -> bool {
+/// Keeps `stats` fresh from its own thread: sound and network drivers can take seconds to answer.
+pub fn watch() {
+    let (tx, rx) = channel();
+    _ = STEPS.set(tx);
+    std::thread::spawn(move || {
+        unsafe { _ = CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let mut step = None;
+        loop {
+            let changed = match step {
+                Some((s, _)) => set_volume(s),
+                None => refresh(),
+            };
+            let overlay = step.is_some_and(|(_, o)| o);
+            if changed || overlay {
+                post(Cmd::Stats, overlay as isize);
+            }
+            step = rx.recv_timeout(Duration::from_secs(1)).ok();
+        }
+    });
+}
+
+/// `step` in percent; 0 toggles mute.
+pub fn change_volume(step: i32, overlay: bool) {
+    if let Some(tx) = STEPS.get() {
+        _ = tx.send((step, overlay));
+    }
+}
+
+/// Returns whether anything the bar shows has changed.
+fn refresh() -> bool {
     let s = Stats { clock: clock(), cpu: cpu(), ram: ram(), net: net(), battery: battery(), volume: volume() };
-    STATS.with_borrow_mut(|old| {
-        let changed = *old != s;
-        *old = s;
-        changed
-    })
+    let mut old = STATS.lock().unwrap();
+    let changed = *old != s;
+    *old = s;
+    changed
 }
 
 fn clock() -> String {
@@ -132,16 +168,15 @@ fn endpoint() -> Result<IAudioEndpointVolume> {
     }
 }
 
-pub fn volume() -> Option<(u32, bool)> {
+fn volume() -> Option<(u32, bool)> {
     unsafe {
         let v = endpoint().ok()?;
         Some(((v.GetMasterVolumeLevelScalar().ok()? * 100.).round() as u32, v.GetMute().ok()?.as_bool()))
     }
 }
 
-/// `step` in percent; 0 toggles mute.
-pub fn change_volume(step: i32) {
-    let (Ok(v), Some((now, mute))) = (endpoint(), volume()) else { return };
+fn set_volume(step: i32) -> bool {
+    let (Ok(v), Some((now, mute))) = (endpoint(), volume()) else { return false };
     unsafe {
         if step == 0 {
             _ = v.SetMute(!mute, std::ptr::null());
@@ -151,7 +186,9 @@ pub fn change_volume(step: i32) {
             _ = v.SetMasterVolumeLevelScalar(level, std::ptr::null());
         }
     }
-    STATS.with_borrow_mut(|s| s.volume = volume());
+    let now = volume();
+    STATS.lock().unwrap().volume = now;
+    true
 }
 
 pub fn volume_glyph(v: Option<(u32, bool)>) -> char {

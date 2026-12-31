@@ -4,7 +4,7 @@ use crate::{
     apps::{self, AppWin},
     gfx::*,
     shell::activate,
-    sys::{STATS, volume_glyph},
+    sys::{stats, volume_glyph},
 };
 use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 
@@ -89,7 +89,7 @@ pub fn create_osd() -> HWND {
 
 impl View for Osd {
     fn draw(&mut self, ui: &mut Ui) {
-        let v = STATS.with_borrow(|s| s.volume);
+        let v = stats().volume;
         ui.glass((0., 0., ui.w, ui.h), ui.h / 2., 0.84);
         ui.icon((16., 0., 20., ui.h), volume_glyph(v), 15., a(WHITE, 0.9));
         let (level, muted) = v.unwrap_or((0, true));

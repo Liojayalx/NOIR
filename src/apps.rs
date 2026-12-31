@@ -1,5 +1,5 @@
 //! Open windows, installed apps, their icons, and launching.
-use crate::gfx::{CLASS, Gfx, gfx};
+use crate::gfx::{CLASS, Gfx, Pixels, gfx, load_later};
 use std::{os::windows::process::CommandExt, path::Path};
 use windows::Win32::{
     Foundation::*,
@@ -168,23 +168,24 @@ fn cached(g: &Gfx, id: &str, path: &str, mono: bool) -> Option<ID2D1Bitmap> {
     if let Some(i) = g.icons.borrow().get(id) {
         return i.clone();
     }
-    let i = load_icon(g, path, mono).ok();
-    g.icons.borrow_mut().insert(id.into(), i.clone());
-    i
+    g.icons.borrow_mut().insert(id.into(), None); // A stand-in is drawn until the worker is done.
+    let path = path.to_string();
+    load_later(id.into(), move || load_icon(&path, mono));
+    None
 }
 
-fn load_icon(g: &Gfx, key: &str, mono: bool) -> Result<ID2D1Bitmap> {
+fn load_icon(key: &str, mono: bool) -> Result<Pixels> {
     unsafe {
         let f: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(key), None)?;
         let bmp = f.GetImage(SIZE { cx: 64, cy: 64 }, SIIGBF_ICONONLY)?;
-        let r = bitmap_from(g, bmp, mono);
+        let r = pixels_from(bmp, mono);
         _ = DeleteObject(bmp.into());
         r
     }
 }
 
 /// Converts any GDI bitmap, assuming 32-bit ones carry premultiplied alpha as shell icons do.
-unsafe fn bitmap_from(g: &Gfx, bmp: HBITMAP, mono: bool) -> Result<ID2D1Bitmap> {
+unsafe fn pixels_from(bmp: HBITMAP, mono: bool) -> Result<Pixels> {
     unsafe {
         let mut info = BITMAP::default();
         GetObjectW(bmp.into(), size_of::<BITMAP>() as i32, Some(&mut info as *mut _ as _));
@@ -211,7 +212,7 @@ unsafe fn bitmap_from(g: &Gfx, bmp: HBITMAP, mono: bool) -> Result<ID2D1Bitmap> 
             return Err(E_FAIL.into()); // No picture at all; let the caller draw a stand-in.
         }
         finish_pixels(&mut px, mono);
-        g.bitmap(w as u32, h as u32, &px)
+        Ok((w as u32, h as u32, px))
     }
 }
 
@@ -269,7 +270,7 @@ pub fn take_string(p: PWSTR) -> String {
 pub fn launch(key: &str) {
     let key = key.to_string();
     match key.as_str() {
-        FILES => spawn_self(&["files"]),
+        FILES => _ = std::thread::spawn(|| spawn_self(&["files"])),
         SUITE => crate::shell::post(crate::shell::Cmd::Suite, 0),
         LAUNCHER => _ = std::thread::spawn(|| tell("launcher")),
         k if k.starts_with(SETTINGS) => _ = std::thread::spawn(move || tell(&key["noir:".len()..])),
