@@ -73,7 +73,7 @@ Press "Windows Settings"
 for ($i = 0; $i -lt 100 -and [K]::FindWindow([NullString]::Value, "NOIR Settings") -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 }
 Check "the tile of Windows' Settings opens NOIR's own, after $($i / 5) s" ($i -lt 100 -and -not [K]::IsWindowVisible($h))
 Check "Windows' own Settings stays closed" (-not (Get-Process SystemSettings -ErrorAction Ignore))
-[K]::AltSpace(); Start-Sleep 2
+Start-Sleep 1; [K]::AltSpace(); Start-Sleep 2 # Within a quarter of a second of closing, the drawer stays closed.
 Press "Test Shortcut"; Start-Sleep 3
 Check "tile launches its app" ($null -ne (Get-Process charmap -ErrorAction Ignore))
 Check "drawer hides after launching" (-not [K]::IsWindowVisible($h))

@@ -409,21 +409,12 @@ extern "system" fn tray_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
     }
 }
 
-fn diag(s: &str) {
-    use std::io::Write;
-    let f = std::env::temp_dir().join("noir-diag.txt");
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(f) {
-        _ = writeln!(f, "{} {s}", unsafe { GetTickCount64() } as u32);
-    }
-}
-
 /// Hands a message on to Explorer's taskbar, or the task band in it, and returns the answer.
 // shortcut: Explorer misses icon changes while it is stuck, resend them if that shows after leaving NOIR.
 fn pass_on(band: bool, msg: u32, w: WPARAM, l: LPARAM) -> isize {
     let mut result = 0;
     unsafe {
         let real = taskbars().first().copied().filter(|_| !EXPLORER_SLOW.get());
-        diag(&format!("passed on {msg:#x} {:#x} {:#x}, band {band}, quiet {}", w.0, l.0, quiet()));
         let to = if band { real.map(|h| HWND(GetPropW(h, TASK_BAND).0)).filter(|h| !h.is_invalid()) } else { real };
         if let Some(to) = to {
             // Without SMTO_BLOCK every message that arrives meanwhile starts the 250 ms again.
@@ -567,18 +558,16 @@ fn apply_config() {
 fn windows_changed() {
     let c = cfg();
     let full = fullscreen_app();
-    // A game that changes the resolution covers the new screen a moment later. The next second looks again.
+    // A game that changes the resolution covers the new screen a moment later. The next seconds look again.
     let now = unsafe { GetTickCount64() };
     let size = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
     if SCREEN.get().0 != size {
         SCREEN.set((size, now));
     }
-    if !full && quiet() && now - SCREEN.get().1 < 1000 {
+    if !full && quiet() && now - SCREEN.get().1 < 2000 {
         return;
     }
-    if QUIET.swap(full, Relaxed) != full {
-        diag(&format!("quiet {full}"));
-    }
+    QUIET.store(full, Relaxed);
     if !full {
         enforce();
     }
@@ -839,7 +828,6 @@ fn monitors() -> Vec<MONITORINFO> {
 }
 
 fn set_work_area(mut r: RECT) {
-    diag(&format!("noir sets the work area {},{},{},{}", r.left, r.top, r.right, r.bottom));
     unsafe { _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as _), Default::default()) };
     announce(SPI_SETWORKAREA.0 as usize, PCWSTR::null()); // SPIF_SENDCHANGE would wait for programs that hang.
 }

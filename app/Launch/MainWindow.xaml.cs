@@ -124,9 +124,10 @@ public partial class MainWindow : Window
     bool open;
     DateTime closedAt;
     IntPtr previous;
-    /// <summary>Waits until typing pauses before it looks for files.</summary>
+    /// <summary>Waits until typing pauses before a worker looks further.</summary>
     readonly System.Windows.Threading.DispatcherTimer pause = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    (string Text, List<Tile> Tiles) files = ("", []);
+    /// <summary>The program that a text names, and files. Only a worker looks for them, as that can mean a network drive that is gone.</summary>
+    (string Text, (string File, string? Args)? Program, List<Tile> Files) found = ("", null, []);
     List<(string Name, string Page, string Id, string Glyph, string Detail)> settings = [];
 
     public MainWindow()
@@ -136,7 +137,7 @@ public partial class MainWindow : Window
         // A tool window has no Alt+Tab entry either.
         SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_TOOLWINDOW);
         Deactivated += (_, _) => Close(restoreFocus: false);
-        pause.Tick += (_, _) => FindFiles();
+        pause.Tick += (_, _) => LookFurther();
     }
 
     // ---- Config -----------------------------------------------------------------------------------------------------
@@ -264,17 +265,18 @@ public partial class MainWindow : Window
     /// <summary>What else fits the text: a program by its file name, settings, commands and files.</summary>
     IEnumerable<Section> After(string text)
     {
-        if (Shell.Program(text) is { } p) yield return new("RUN", false, [Entry(text, "E756", () => Run(p.File, p.Args))]);
+        var (program, files) = found.Text == text ? (found.Program, found.Files) : (null, []);
+        if (program is { } p) yield return new("RUN", false, [Entry(text, "E756", () => Run(p.File, p.Args))]);
         bool Fits(string name) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => name.Contains(w, StringComparison.CurrentCultureIgnoreCase));
-        var found = settings.Where(s => Fits(s.Name)).Concat(settings.Where(s => !Fits(s.Name) && Fits($"{s.Page} {s.Name} {s.Detail}"))).Take(8)
+        var rows = settings.Where(s => Fits(s.Name)).Concat(settings.Where(s => !Fits(s.Name) && Fits($"{s.Page} {s.Name} {s.Detail}"))).Take(8)
             .Select(s => Entry(s.Name, s.Glyph, () => ((Noir.App)Application.Current).OpenSettings(s.Id))).ToList();
         var commands = Commands().Where(c => Fits(c.Name)).ToList();
         // Enter picks the first result, so a command that is called just that goes before a setting that only mentions it.
         bool called = commands.Any(c => text.Length > 2 && c.Name.StartsWith(text, StringComparison.CurrentCultureIgnoreCase));
         if (called) yield return new("COMMANDS", false, commands);
-        if (found.Count > 0) yield return new("SETTINGS", false, found);
+        if (rows.Count > 0) yield return new("SETTINGS", false, rows);
         if (!called && commands.Count > 0) yield return new("COMMANDS", false, commands);
-        if (files.Text == text && files.Tiles.Count > 0) yield return new("FILES", false, files.Tiles);
+        if (files.Count > 0) yield return new("FILES", false, files);
     }
 
     static IEnumerable<Tile> Commands() =>
@@ -304,19 +306,22 @@ public partial class MainWindow : Window
         static string Code(string glyph) => ((int)glyph.FirstOrDefault('\uE713')).ToString("X4");
     });
 
-    void FindFiles()
+    void LookFurther()
     {
         pause.Stop();
         var text = Search.Text.Trim();
         var worker = new Thread(() =>
         {
-            var found = Shell.Files(text).Select(Tile.Of).ToList();
-            Dispatcher.BeginInvoke(() =>
+            void Tell((string, string?)? program, List<Tile> files) => Dispatcher.BeginInvoke(() =>
             {
                 if (Search.Text.Trim() != text) return;
-                files = (text, found);
-                if (found.Count > 0) Show(tab);
+                found = (text, program, files);
+                Show(tab);
             });
+            var program = Shell.Program(text);
+            if (program != null) Tell(program, []);
+            var files = Shell.Files(text).Select(Tile.Of).ToList();
+            if (files.Count > 0) Tell(program, files);
         })
         { IsBackground = true };
         worker.SetApartmentState(ApartmentState.STA); // The icons need it.
@@ -369,7 +374,7 @@ public partial class MainWindow : Window
             menu.Items.Add(item);
         }
         Add("E8A7", "Open", () => Launch(t));
-        var file = File.Exists(t.Exe) ? t.Exe : File.Exists(path) ? path : null;
+        var file = System.IO.Path.IsPathRooted(t.Exe) ? t.Exe : System.IO.Path.IsPathRooted(path) ? path : null;
         if (t.Exe?.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) == true) Add("E7EF", "Run as administrator", () => Run(path, t.App.Args, admin: true));
         if (file != null) Add("E8DA", "Open file location", () => Run("explorer.exe", $"/select,\"{file}\""));
         if (Noir.App.DesktopWindow() != 0) Add("E718", "Pin to dock", () => Noir.App.TellDesktop("pin " + path));
@@ -392,6 +397,14 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Anything else the Run dialog would open.</summary>
+    async void RunTyped(string text)
+    {
+        if (catalog.HideOnLaunch) Close(restoreFocus: false);
+        var p = await Task.Run(() => Shell.Program(text));
+        Run(p?.File ?? text, p?.Args);
+    }
+
     void Say(string text)
     {
         Subtitle.Text = text;
@@ -405,7 +418,7 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Enter && Search.IsKeyboardFocused && Search.Text.Trim() != "")
         {
             if (first != null) Launch(first);
-            else Run(Search.Text.Trim(), null); // Anything else the Run dialog would open.
+            else RunTyped(Search.Text.Trim());
         }
         else if (e.Key == Key.Down && Search.IsKeyboardFocused) Search.MoveFocus(new(FocusNavigationDirection.Next));
         else if ((e.Key == Key.Apps || e.SystemKey == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) && Keyboard.FocusedElement is Button { DataContext: Tile } tile) Tile_Menu(tile, e);
