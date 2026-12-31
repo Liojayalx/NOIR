@@ -63,3 +63,25 @@ jobs:
           path: out
       - run: ${{ matrix.run }}
         shell: powershell
+  newer: # The Windows 11 desktop, where Explorer defends its work area.
+    needs: build
+    timeout-minutes: 6
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - tests\smoke.ps1
+          - tests\recover.ps1 keys
+          - tests\recover.ps1 explorer
+          - tests\recover.ps1 screen
+          - tests\game.ps1 busy
+          - tests\game.ps1 cover
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: noir
+          path: out
+      - run: ${{ matrix.run }}
+        shell: powershell

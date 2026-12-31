@@ -91,7 +91,10 @@ function Look($seconds, [scriptblock]$during) {
   $r.Text = "desktop $($r.Shell) ms and drawer/settings $($r.App) ms of processor time a second, $($r.Told) settings changes sent to the game"
   $r
 }
-if (-not $Without) { Start-Process $Exe; Start-Sleep 9 }
+if (-not $Without) {
+  Start-Process $Exe; Start-Sleep 5
+  for ($i = 0; $i -lt 20 -and (Look 2).App -gt 1; $i++) { } # The first look for apps takes a while on a slow PC.
+}
 
 if ($Part -eq "quiet") {
   $r = Look 10; Write-Output "::notice title=game $Part::desktop in use: $($r.Text)"
@@ -104,7 +107,7 @@ if ($Part -eq "busy") {
   $r = Look 15 { [G]::Churn(15) }; Check "a game, and small windows that come and go: $($r.Text)" ($r.Shell -le 10 -and $r.App -le 1 -and $r.Told -eq 0)
 }
 if ($Part -eq "settings") {
-  Start-Process $Exe settings; Start-Sleep 12
+  Start-Process $Exe settings; Start-Sleep 8
   $r = Look 8; Write-Output "::notice title=game $Part::Settings in use: $($r.Text)"
   $game = [G]::Game(); Start-Sleep 3
   $r = Look 15; Check "Settings left open behind a game: $($r.Text)" ($r.App -le 2)
@@ -119,6 +122,7 @@ if ($Part -eq "cover") {
   Check "an overlay has the focus: bar and dock stay away from the game, shown: '$([G]::Shown())'" ([G]::GetForegroundWindow() -eq $other -and [G]::Shown() -eq "")
   [G]::Front($game); Start-Sleep 1
   $told = [G]::Told; $r = [G]::Resolution(1280, 720); Start-Sleep 2
+  if ($r -ne 0 -and -not $env:CI) { Write-Output "skipped: this screen cannot change its resolution, as in Windows Sandbox"; Start-Process $Exe exit; exit [int]$failed }
   # Explorer answers a new resolution with its own work area, once: 47 is SPI_SETWORKAREA.
   Write-Output "::notice title=game $Part::settings changes at the switch: $([G]::Told - $told), about$([G]::What)"
   $told = [G]::Told; Start-Sleep 8

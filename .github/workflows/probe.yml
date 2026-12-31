@@ -4,39 +4,23 @@ permissions:
   contents: read
   actions: read
 jobs:
-  keys:
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022, windows-2025]
-        n: [1, 2]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v8
-        with: { name: noir, path: out, run-id: 53000459572, github-token: '${{ github.token }}' }
-      - run: tests\probe2.ps1
-        shell: powershell
-  newer:
-    needs: build
-    timeout-minutes: 6
-    runs-on: windows-2025
-    strategy:
-      fail-fast: false
-      matrix:
-        run: ['probe.ps1 area', 'smoke.ps1', 'recover.ps1 screen', 'recover.ps1 explorer', 'game.ps1 quiet', 'game.ps1 busy', 'game.ps1 settings', 'freeze.ps1', 'launch\smoke.ps1']
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v8
-        with: { name: noir-new, path: out }
-      - run: tests\${{ matrix.run }}
-        shell: powershell
-  build:
+  sandbox:
+    timeout-minutes: 12
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v6
-      - run: cargo build --release --locked
-      - run: dotnet publish app -c Release -o out
-      - uses: actions/upload-artifact@v7
-        with: { name: noir-new, path: out/NOIR.exe }
+      - uses: actions/download-artifact@v8
+        with: { name: noir-new, path: ., run-id: 53010598551, github-token: '${{ github.token }}' }
+      - shell: cmd
+        run: tests\sandbox.cmd < nul || ver
+      - shell: powershell
+        run: |
+          Get-Content $env:TEMP\noir-sandbox\noir.wsb, $env:TEMP\noir-sandbox\list.txt
+          [void][xml](Get-Content $env:TEMP\noir-sandbox\noir.wsb -Raw)
+          Copy-Item $env:TEMP\noir-sandbox C:\noir -Recurse
+          Set-Content C:\noir\list.txt "smoke.ps1", "recover.ps1 apps", "launch\smoke.ps1", "game.ps1 quiet", "nothing.ps1"
+          $env:CI = $null
+          powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\noir\tests\sandbox.ps1 -Inside
+          Get-ChildItem C:\noir\results | ForEach-Object { "result file: $($_.Name) $($_.Length)" }
+          Get-Content C:\noir\results\all.txt
+          "still open: $(@(Get-Process NOIR -ErrorAction Ignore).Count)"

@@ -134,7 +134,7 @@ Stop-Process -Id $pad.Id -Force
 if ($Part -eq "keys") {
 Start-Noir
 # ---- Windows drops a keyboard hook that answers too late ----
-$drawer = [R]::FindWindowEx($none, $none, $any, "NOIR // LAUNCH")
+[void](Until 30 { $script:drawer = [R]::FindWindowEx($none, $none, $any, "NOIR // LAUNCH"); $script:drawer -ne $none })
 $p = Get-Process -Id (Desktop)
 [void][R]::NtSuspendProcess($p.Handle)
 $t = [Diagnostics.Stopwatch]::StartNew()
@@ -170,6 +170,7 @@ if ($Part -eq "screen") {
 $before = [R]::Screen()
 Start-Noir
 $r = [R]::Resolution(1280, 720)
+if ($r -ne 0 -and -not $env:CI) { Write-Output "skipped: this screen cannot change its resolution, as in Windows Sandbox"; Stop-Noir; exit }
 Start-Sleep 5
 $now = [R]::Screen()
 Check "the resolution changed ($r): $before to $now" ($r -eq 0 -and $now -eq "1280x720")
