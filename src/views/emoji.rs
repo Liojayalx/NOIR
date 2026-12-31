@@ -7,7 +7,7 @@ use crate::{
 };
 use std::{collections::HashSet, time::Duration};
 use windows::Win32::{
-    Foundation::{HWND, POINT, RECT},
+    Foundation::{HWND, POINT},
     Graphics::DirectWrite::IDWriteFont,
     UI::Input::KeyboardAndMouse::*,
 };
@@ -262,7 +262,7 @@ impl View for Emoji {
                 ui.hit(r, id);
                 if at == self.sel {
                     ui.fill(r, a(WHITE, 0.09), 6.);
-                    ui.chosen(r, id);
+                    ui.chosen(r, id, 6.);
                 }
                 match self.all[i].tab {
                     SIGNS => ui.text(r, self.all[i].s, 18., 400, a(WHITE, 0.95), Align::Center),
@@ -296,9 +296,7 @@ impl View for Emoji {
                 (self.find, self.picked) = Default::default();
                 self.tab = if self.recent.is_empty() { RECENT + 1 } else { RECENT };
                 self.look();
-                let m = monitor_rect(h, true);
-                let bottom = RECT { left: m.left, right: m.right, top: m.bottom, bottom: m.bottom };
-                drop_down(h, caret().unwrap_or(bottom), W, H);
+                drop_down(h, caret(), W, H);
             }
             Ev::Hover(id) if id >= ITEM => {
                 let p = cursor();

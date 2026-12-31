@@ -33,7 +33,7 @@ public static class Units
     /// <summary>The number to show and its unit, or null if the text asks for nothing of the kind.</summary>
     public static (string Value, string Unit)? Of(string text)
     {
-        if (text.Length > 100 || Regex.Match(Plain(text), @"\A(?:convert )?(.+?) (?:in|to|as|into) (\S+)\z") is not { Success: true } m) return null;
+        if (text.Length > 100 || !Regex.IsMatch(text, " (in|to|as|into) ", RegexOptions.IgnoreCase) || Regex.Match(Plain(text), @"\A(?:convert )?(.+?) (?:in|to|as|into) (\S+)\z") is not { Success: true } m) return null;
         var (from, to) = (m.Groups[1].Value, m.Groups[2].Value);
         if (Base(from, to) is { } digits) return (digits, "");
         if (!all.TryGetValue(to, out var goal)) return null;
@@ -59,8 +59,9 @@ public static class Units
         if (text.Length > 100 || Regex.Match(text.Trim(), @"\A(?:(?:set a )?timer (?:for )?(.+)|(.+) timer)\z", RegexOptions.IgnoreCase) is not { Success: true } m) return null;
         var name = m.Groups[1].Value + m.Groups[2].Value;
         if (double.TryParse(name, out _)) name += " min";
+        var spelled = Regex.Replace(Regex.Replace(name, @"(\p{L})(\d)", "$1 $2"), @"(?<=\d ?)m\b", "min", RegexOptions.IgnoreCase); // 1h30m
         // Up to a day, as it ends with NOIR.
-        return Of(name + " in s") is var (seconds, _) && double.TryParse(seconds, out var s) && s is >= 1 and <= 86400 ? (name, TimeSpan.FromSeconds(s)) : null;
+        return Of(spelled + " in s") is var (seconds, _) && double.TryParse(seconds, out var s) && s is >= 1 and <= 86400 ? (name, TimeSpan.FromSeconds(s)) : null;
     }
 
     /// <summary>Small letters, single spaces, and each unit as one word.</summary>

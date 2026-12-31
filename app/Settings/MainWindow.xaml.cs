@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -25,8 +26,6 @@ public partial class MainWindow : Window
         clock.Tick += (_, _) => Tick();
         clock.Start();
         SizeChanged += (_, _) => Arrange();
-        // Without a border Windows would hide the edges of a maximised window off screen.
-        StateChanged += (_, _) => Root.Margin = new(WindowState == WindowState.Maximized ? 7 : 0);
         Win.Run(() =>
         {
             Live.Now.LoadPerson();
@@ -43,6 +42,7 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
         Live.Window = new WindowInteropHelper(this).Handle;
+        HwndSource.FromHwnd(Live.Window).AddHook(Maximise);
         Wallpapers.Scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
     }
 
@@ -227,6 +227,26 @@ public partial class MainWindow : Window
         }
         e.Handled = true;
     }
+
+    /// <summary>A window without a title bar of Windows' own covers the whole screen when it is maximised. The desktop would take it for a
+    /// game then, and put its bar and dock away.</summary>
+    static IntPtr Maximise(IntPtr h, int message, IntPtr w, IntPtr l, ref bool handled)
+    {
+        var screen = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+        if (message != 0x24 || !GetMonitorInfo(MonitorFromWindow(h, 2), ref screen)) return 0; // WM_GETMINMAXINFO
+        var size = Marshal.PtrToStructure<MINMAXINFO>(l);
+        (size.MaxPosition.X, size.MaxPosition.Y) = (screen.Work.Left - screen.Whole.Left, screen.Work.Top - screen.Whole.Top);
+        (size.MaxSize.X, size.MaxSize.Y) = (screen.Work.Right - screen.Work.Left, screen.Work.Bottom - screen.Work.Top);
+        Marshal.StructureToPtr(size, l, false);
+        return 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct MINMAXINFO { public POINT Reserved, MaxSize, MaxPosition, MinTrack, MaxTrack; }
+    [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int Size; public RECT Whole, Work; public int Flags; }
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int how);
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
 
     void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     void Maximize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;

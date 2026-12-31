@@ -133,15 +133,18 @@ fn read(i: &ClipboardHistoryItem) -> Result<(String, bool)> {
     Ok((id, true))
 }
 
-/// Where text is being typed.
-pub fn caret() -> Option<RECT> {
+/// Where text is being typed, or the bottom of that screen if the program does not say.
+pub fn caret() -> RECT {
     unsafe {
         let mut g = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
-        GetGUIThreadInfo(0, &mut g).ok()?;
+        _ = GetGUIThreadInfo(0, &mut g);
         let mut at = windows::Win32::Foundation::POINT { x: g.rcCaret.left, y: g.rcCaret.top };
-        let there = !g.hwndCaret.is_invalid() && ClientToScreen(g.hwndCaret, &mut at).as_bool();
-        let high = g.rcCaret.bottom - g.rcCaret.top;
-        there.then_some(RECT { left: at.x, top: at.y, right: at.x + 1, bottom: at.y + high })
+        if !g.hwndCaret.is_invalid() && ClientToScreen(g.hwndCaret, &mut at).as_bool() {
+            let high = g.rcCaret.bottom - g.rcCaret.top;
+            return RECT { left: at.x, top: at.y, right: at.x + 1, bottom: at.y + high };
+        }
+        let m = monitor_rect(GetForegroundWindow(), true);
+        RECT { top: m.bottom, ..m }
     }
 }
 
@@ -202,19 +205,14 @@ impl View for Clip {
                     return;
                 }
                 let rows = LIST.lock().unwrap().as_ref().map_or(1.6, |l| (l.len() as f32).clamp(1.4, 7.));
-                let m = monitor_rect(h, true);
-                let bottom = RECT { left: m.left, right: m.right, top: m.bottom, bottom: m.bottom };
-                // Where it opened, once it is open.
-                let mut now = RECT::default();
-                unsafe { _ = GetWindowRect(h, &mut now) };
-                let above = RECT { top: now.top - 8, bottom: now.top - 8, ..now };
-                let from = if again == 0 { caret().unwrap_or(bottom) } else { above };
-                let k = scale(h);
                 let size = (W, HEAD + rows * ROW + 8.);
                 if again == 0 {
-                    drop_down(h, from, size.0, size.1);
+                    drop_down(h, caret(), size.0, size.1);
                     order(Order::Look, h);
                 } else {
+                    // It stays where it opened.
+                    let (k, m, mut now) = (scale(h), monitor_rect(h, true), RECT::default());
+                    unsafe { _ = GetWindowRect(h, &mut now) };
                     let high = (size.1 * k) as i32;
                     let top = if now.bottom > m.bottom - 40 { now.bottom - high } else { now.top };
                     place(h, now.left, top, (W * k) as i32, high);

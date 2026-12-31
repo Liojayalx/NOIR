@@ -111,7 +111,7 @@ Converts("en-US", ("10 km in miles", "6.213712 miles"), ("10km to mi", "6.213712
     ("10 stone in kg", "63.50293 kg"), ("1 light year in km", "9460730472581 km"), ("90 deg in rad", "1.570796 rad"), ("1 nm in ly", "1.057001E-25 ly"), ("255 in hex", "0xFF"), ("0xff to decimal", "255"), ("0b1010 in dec", "10"), ("10 to binary", "0b1010"),
     ("10 km in kg", "-"), ("10 km in", "-"), ("km", "-"), ("word in pdf", "-"), ("made in abyss", "-"), ("1.2.3 km in m", "-"), ("ff in hex", "-"), ("99999999999999999999 in hex", "-"), ("", "-"), (new string('1', 500) + " km in m", "-"));
 Converts("de-DE", ("1,5 km in m", "1500 m"), ("10 km in miles", "6,213712 miles"));
-Answers("timers", "en-US", text => Units.Timer(text) is var (name, time) ? $"{name} {time.TotalSeconds}" : "-", ("timer 10 min", "10 min 600"), ("Timer 1 h 30 min", "1 h 30 min 5400"), ("5 timer", "5 min 300"), ("set a timer for 90 seconds", "90 seconds 90"),
+Answers("timers", "en-US", text => Units.Timer(text) is var (name, time) ? $"{name} {time.TotalSeconds}" : "-", ("timer 10 min", "10 min 600"), ("Timer 1 h 30 min", "1 h 30 min 5400"), ("5 timer", "5 min 300"), ("timer 10m", "10m 600"), ("timer 1h30m", "1h30m 5400"), ("set a timer for 90 seconds", "90 seconds 90"),
     ("timer", "-"), ("timer 10 km", "-"), ("timer 3 days", "-"), ("egg timer", "-"), ("timer 0 s", "-"));
 
 // The time elsewhere, seen from Berlin on an evening in winter.

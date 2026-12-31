@@ -657,8 +657,8 @@ impl Ui<'_> {
     }
 
     /// Marks what Enter would choose, where the arrow keys go through a view's own list. Screen readers hear about it.
-    pub fn chosen(&mut self, r: R, id: usize) {
-        self.stroke(r, a(self.accent(), 0.95), 6.);
+    pub fn chosen(&mut self, r: R, id: usize, radius: f32) {
+        self.stroke(r, a(self.accent(), 0.95), radius);
         self.st.chosen = id;
     }
 
@@ -907,8 +907,12 @@ pub fn scale(h: HWND) -> f32 {
 }
 
 pub fn monitor_rect(h: HWND, work: bool) -> RECT {
+    screen_rect(unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) }, work)
+}
+
+fn screen_rect(m: HMONITOR, work: bool) -> RECT {
     let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-    unsafe { _ = GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi) };
+    unsafe { _ = GetMonitorInfoW(m, &mut mi) };
     if work { mi.rcWork } else { mi.rcMonitor }
 }
 
@@ -1030,7 +1034,7 @@ pub fn fade_out(h: HWND) {
 pub fn show(h: HWND, activate: bool) {
     if !visible(h) {
         if let Some(Ok(mut st)) = host(h).map(|x| x.st.try_borrow_mut()) {
-            (st.hiding, st.alpha, st.focus, st.hover) = (false, 0., 0, 0);
+            (st.hiding, st.alpha, st.focus, st.hover, st.chosen) = (false, 0., 0, 0, 0);
             if st.flyout {
                 st.before = unsafe { GetForegroundWindow() }.0 as isize;
             }
@@ -1045,7 +1049,7 @@ pub fn show(h: HWND, activate: bool) {
 
 /// Opens a flyout below (or above) a button elsewhere, as wide and high as given, or just fits it if it is open already.
 pub fn drop_down(h: HWND, from: RECT, w: f32, hh: f32) {
-    let (k, m) = (scale(h), monitor_rect(h, false));
+    let (k, m) = (scale(h), screen_rect(unsafe { MonitorFromRect(&from, MONITOR_DEFAULTTONEAREST) }, false));
     let (w, hh) = ((w * k) as i32, (hh * k) as i32);
     let x = ((from.left + from.right - w) / 2).min(m.right - w - 8).max(m.left + 8);
     let y = if from.top < (m.top + m.bottom) / 2 { from.bottom + 8 } else { from.top - hh - 8 };

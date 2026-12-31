@@ -14,6 +14,7 @@ public static class F {
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int n);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int r, int n);
@@ -29,6 +30,14 @@ public static class F {
   public static IntPtr Noir(string t) { return FindWindowEx(IntPtr.Zero, IntPtr.Zero, "NOIR", t); }
   public static bool Shown(string t) { var h = Noir(t); return h != IntPtr.Zero && IsWindowVisible(h); }
   public static RECT Rect(IntPtr h) { RECT r; if (DwmGetWindowAttribute(h, 9, out r, 16) != 0) GetWindowRect(h, out r); return r; }
+  // What is written in a window of Notepad.
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, StringBuilder s);
+  public static string TextIn(IntPtr h) {
+    var text = ""; EnumChildWindows(h, (c, l) => { var s = new StringBuilder(4000); GetClassName(c, s, 100); if (!s.ToString().StartsWith("Edit") && !s.ToString().StartsWith("RichEdit")) return true; SendMessage(c, 13, (IntPtr)4000, s); text = s.ToString(); return false; }, IntPtr.Zero); return text.Trim();
+  }
   public static int Cloaked(IntPtr h) { int c; DwmGetWindowAttribute(h, 14, out c, 4); return c; }
   public static bool Topmost(IntPtr h) { return (GetWindowLong(h, -20) & 8) != 0; }
   static void Key(byte k, bool up) { keybd_event(k, 0, (up ? 2 : 0) | (k == 0x5B || k >= 0x21 && k <= 0x2E ? 1 : 0), IntPtr.Zero); }
@@ -141,9 +150,15 @@ function Point($t) { [F]::Move([int]($t.Rect.X + $t.Rect.Width / 2), [int]($t.Re
 function Names($window) { (Things $window | ForEach-Object { $_.Name }) -join " | " }
 function Overlaps($window) { $b = @(Things $window | Where-Object Button | Sort-Object { $_.Rect.X }); (1..($b.Count - 1) | Where-Object { $b[$_].Rect.X -lt $b[$_ - 1].Rect.X + $b[$_ - 1].Rect.Width - 1 } | ForEach-Object { "$($b[$_ - 1].Name) and $($b[$_].Name)" }) -join "; " }
 function Notepad($text) { Set-Content "$env:TEMP\$text.txt" $text; $p = Start-Process notepad "$env:TEMP\$text.txt" -PassThru; [void](Until 10 { $p.Refresh(); $p.MainWindowHandle -ne $none }); $p }
-# What is written in a window of Notepad.
-function Written($pad) { $all = $A::FromHandle($pad.MainWindowHandle).FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | Where-Object { @($_.GetSupportedPatterns()) -contains [Windows.Automation.TextPattern]::Pattern }; @($all)[0].GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(500).Trim() }
 function Pins($keys) { [void](New-Item HKCU:\Software\NOIR -Force); Set-ItemProperty HKCU:\Software\NOIR Pins ($keys -join "|") }
+
+# Windows 11 holds notifications back by itself on a new installation.
+function Quiet { Things "NOIR Notifications" | Where-Object { $_.Name -in "Focus assist", "Do not disturb" } }
+function Loud {
+  [void](Press "NOIR Bar" "*otification*"); [void](Until 10 { Quiet }); Start-Sleep 1; $q = Quiet; Write-Output "$($q.Name): $($q.Help)"
+  if ($q.Help -eq "On") { [void](Press "NOIR Notifications" $q.Name); Start-Sleep 3; Check "do not disturb can be turned off, and the bell knows: $((Thing 'NOIR Bar' '*otification*').Name) $((Thing 'NOIR Bar' '*otification*').Help)" ((Quiet).Help -eq "Off" -and -not (Thing "NOIR Bar" "*do not pop up*")) }
+  [F]::Keys(0x1B); Start-Sleep 1
+}
 
 $state = [F]::State(); [F]::Animate()
 if ($env:CI -and $Part -in "tray", "media") { Write-Output "screen: $([F]::Widest())" }
@@ -254,12 +269,7 @@ if ($Part -eq "notes") {
   }
   function Windows { $h = $none; while (($h = [F]::FindWindowEx($none, $h, "Windows.UI.Core.CoreWindow", "New notification")) -ne $none) { if ([F]::IsWindowVisible($h) -and [F]::Cloaked($h) -eq 0) { return $true } }; $false }
   function Settings { $ok = Until 8 { Get-Process SystemSettings -ErrorAction Ignore }; Start-Sleep 1; Get-Process SystemSettings -ErrorAction Ignore | Stop-Process -Force; $ok }
-  $old = Thing "NOIR Bar" "*otification*"; Check "the bell: $($old.Name) $($old.Help)" ($null -ne $old)
-  # Windows 11 holds notifications back by itself on a new installation.
-  function Quiet { Things "NOIR Notifications" | Where-Object { $_.Name -in "Focus assist", "Do not disturb" } }
-  [void](Press "NOIR Bar" "*otification*"); [void](Until 10 { Quiet }); Start-Sleep 1; $q = Quiet; Write-Output "$($q.Name): $($q.Help)"
-  if ($q.Help -eq "On") { [void](Press "NOIR Notifications" $q.Name); Start-Sleep 3; Check "do not disturb can be turned off, and the bell knows: $((Thing 'NOIR Bar' '*otification*').Name) $((Thing 'NOIR Bar' '*otification*').Help)" ((Quiet).Help -eq "Off" -and -not (Thing "NOIR Bar" "*do not pop up*")) }
-  [F]::Keys(0x1B); Start-Sleep 1
+  $old = Thing "NOIR Bar" "*otification*"; Check "the bell: $($old.Name) $($old.Help)" ($null -ne $old); Loud
   Toast "One"; $seen = Until 8 { [F]::Shown("NOIR Notification") }; Start-Sleep 1; Check "a notification pops up in NOIR's style: $(Names 'NOIR Notification')" ($seen -and (Names "NOIR Notification") -like "*One*A line*Open display*Later*")
   Check "and Windows' own does not" (-not (Windows))
   [void](Press "NOIR Notification" "*One*"); Check "a click on it does what the app wants" (Settings); Check "it goes" (Until 4 { -not [F]::Shown("NOIR Notification") })
@@ -316,12 +326,12 @@ if ($Part -eq "clip") {
     "first line", "second line", "third line" | ForEach-Object { Set-Clipboard $_; Start-Sleep 1 }; $b = New-Object Drawing.Bitmap 60, 40; [Drawing.Graphics]::FromImage($b).Clear([Drawing.Color]::Red); [Windows.Forms.Clipboard]::SetImage($b); Start-Sleep 1
     [F]::Front($pad.MainWindowHandle); [F]::Hold(0x5B); [F]::Keys(0x56); [F]::Release(0x5B); [void](Until 4 { [F]::Shown("NOIR Clipboard") }); Start-Sleep 2
     Check "it lists what was copied: $(Names 'NOIR Clipboard')" ((Names "NOIR Clipboard") -like "*Picture*third line*second line*first line*")
-    [void](Press "NOIR Clipboard" "*second line*"); Start-Sleep 2; $t = Written $pad; Check "and pastes it into the window in use: '$t'" ($t -like "*second line*")
+    [void](Press "NOIR Clipboard" "*second line*"); Start-Sleep 2; $t = [F]::TextIn($pad.MainWindowHandle); Check "and pastes it into the window in use: '$t'" ($t -like "*second line*")
   }
 }
 if ($Part -eq "emoji") {
   $E = "NOIR Emoji"; $pad = Notepad "typed"
-  function Typed { Written $pad }
+  function Typed { [F]::TextIn($pad.MainWindowHandle) }
   function Panel { [F]::Front($pad.MainWindowHandle); [F]::Hold(0x5B); [F]::Keys(0xBE); [F]::Release(0x5B); $ok = Until 10 { [F]::Shown($E) }; Start-Sleep 1; $ok }
   function Letters($text) { $text.ToUpper().ToCharArray() | ForEach-Object { [F]::Keys([byte]$_) }; Start-Sleep 1 }
   function At { (Things $E | Where-Object Focus).Name }
@@ -397,9 +407,12 @@ if ($Part -eq "drawer") {
   Start-Sleep 6; Search "12 * (3 + 4)"; $title = @(Title); Check "a sum: $(All)" ($null -ne (Find "= 84" (Drawer))); [F]::Keys(0x0D); Start-Sleep 1; Check "Enter copies the result: $([Windows.Forms.Clipboard]::GetText())" ([Windows.Forms.Clipboard]::GetText() -eq "84")
   Search "10 km in miles"; Check "another unit: $(All)" ($null -ne (Find "= 6.213712 miles" (Drawer))); [F]::Keys(0x0D); Start-Sleep 1; Check "Enter copies the number: $([Windows.Forms.Clipboard]::GetText())" ([Windows.Forms.Clipboard]::GetText() -eq "6.213712")
   Search "time in tokyo"; $tokyo = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, "UTC", "Tokyo Standard Time"); $shown = All; Check "the time in Tokyo, which is $($tokyo.ToShortTimeString()): $shown" ($shown -match "\b$($tokyo.Hour % 12 + $(if ($tokyo.Hour % 12) { 0 } else { 12 })):\d\d.+ in Tokyo \|")
-  Search "timer 2 s"; [F]::Keys(0x0D); $said = Until 12 { (Names "NOIR Notification") -like "*Time is up: 2 s*" }; Check "a timer says when the time is up: $(Names 'NOIR Notification')" $said
+  Loud; Search "timer 2 s"; [F]::Keys(0x0D); $said = Until 12 { (Names "NOIR Notification") -like "*Time is up: 2 s*" }; Check "a timer says when the time is up: $(Names 'NOIR Notification')" $said
   $pad = Notepad "faces"; [F]::Front($pad.MainWindowHandle); Search "emoji"; [void](Hit "Emoji and signs"); $seen = Until 5 { [F]::Shown("NOIR Emoji") }; Start-Sleep 1; [F]::Keys(0x48); [F]::Keys(0x49); Start-Sleep 1; [F]::Keys(0x1B); Start-Sleep 1
-  Check "the search opens the panel with emoji, for the window that was in use" ($seen -and [F]::GetForegroundWindow() -eq $pad.MainWindowHandle -and (Written $pad) -eq "faces"); Stop-Process $pad
+  Check "the search opens the panel with emoji, for the window that was in use" ($seen -and [F]::GetForegroundWindow() -eq $pad.MainWindowHandle -and [F]::TextIn($pad.MainWindowHandle) -eq "faces"); Stop-Process $pad
+  [F]::Hold(0x5B); [F]::Keys(0x49); [F]::Release(0x5B); [void](Until 15 { [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR Settings") -ne $none }); $h = [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR Settings"); Start-Sleep 2; [void][F]::ShowWindow($h, 3); Start-Sleep 3
+  $r = [F]::Rect($h); $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea; Check "a maximised settings window leaves room for the bar and the dock: $r of $area" ([F]::Shown("NOIR Bar") -and [F]::Shown("NOIR Dock") -and $r.Top -eq $area.Top -and $r.Bottom -eq $area.Bottom -and $r.Left -eq $area.Left -and $r.Right -eq $area.Right)
+  [void][F]::PostMessage($h, 0x10, $none, $none); Start-Sleep 1
   Search "zzqx nothing"; Check "the web is there for the rest: $(All)" ($null -ne (Find "Search the web" (Drawer)) -and (All) -like "*Press Enter to run*")
   Search "mono audio"; Check "a setting: $(All)" ($null -ne (Find "Mono audio" (Drawer))); $drawn = (All) -split " \| "; [void](Hit "Mono audio")
   $S = $null; $seen = Until 15 { $script:S = $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR Settings"))); $script:S -and (Find "Mono audio" $script:S) }; Check "opens where it is" $seen
