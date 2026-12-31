@@ -184,29 +184,46 @@ function Pic($name, $h, $margin = 6) {
   $b = New-Object Drawing.Bitmap $w, $hh; [Drawing.Graphics]::FromImage($b).CopyFromScreen($x, $y, 0, 0, $b.Size); $m = New-Object IO.MemoryStream; $b.Save($m, $codec, $quality)
   $t = [Convert]::ToBase64String($m.ToArray()); for ($i = 0; $i -lt $t.Length; $i += 8000) { "PIC ${name}: " + $t.Substring($i, [math]::Min(8000, $t.Length - $i)) }
 }
-# The two things that failed once, many times.
-$D = "NOIR // LAUNCH"; $none = [IntPtr]::Zero; $d = [F]::FindWindowEx($none, $none, [NullString]::Value, $D)
-function Drawer { $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $D))) }
+# (1) The Windows key right after another program began to listen to the keyboard, each time a new program. (2) Themes from the panel.
+$none = [IntPtr]::Zero; $win = [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR // LAUNCH")
+function Drawer { $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR // LAUNCH"))) }
 function Line { $r = (Drawer).FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "Search apps and tools"))).Current.BoundingRectangle; $b = New-Object Drawing.Bitmap 1, 24; [Drawing.Graphics]::FromImage($b).CopyFromScreen([int]($r.X + $r.Width / 2), [int]$r.Y - 22, 0, 0, $b.Size); 0..23 | ForEach-Object { $b.GetPixel(0, $_) } | Sort-Object { [math]::Max($_.R, [math]::Max($_.G, $_.B)) - [math]::Min($_.R, [math]::Min($_.G, $_.B)) } | Select-Object -Last 1 }
-function Title($h) { ([Windows.Automation.AutomationElement]::FromHandle($h)).Current.Name }
-$pad = Notepad "in use"
-$bad = 0; $slow = 0; [F]::Listen()
-foreach ($i in 1..40) {
-  [F]::Front($pad.MainWindowHandle); $t = [Diagnostics.Stopwatch]::StartNew(); [F]::Keys(0x5B); $shown = 0; $front = 0
-  while ($t.ElapsedMilliseconds -lt 2500 -and -not $front) { if (-not $shown -and [F]::IsWindowVisible($d)) { $shown = $t.ElapsedMilliseconds }; if ([F]::GetForegroundWindow() -eq $d) { $front = $t.ElapsedMilliseconds }; Start-Sleep -Milliseconds 10 }
-  $slow = [math]::Max($slow, $front)
-  if (-not $front) { $bad++; "opening $i`: shown after $shown ms, but in front is '$(Title ([F]::GetForegroundWindow()))'" ; if ([F]::IsWindowVisible($d)) { [F]::Keys(0x5B) } } else { [F]::Keys(0x1B) }
-  [void](Until 3 { -not [F]::IsWindowVisible($d) }); Start-Sleep -Milliseconds 300
-}
-"the drawer: $bad of 40 openings without the keyboard, the slowest after $slow ms"
+function Title($h) { if ($h -eq $none) { "nothing" } else { ([Windows.Automation.AutomationElement]::FromHandle($h)).Current.Name } }
 $bad = 0
-foreach ($i in 1..12) {
+foreach ($i in 1..14) {
   $want = if ($i % 2) { "Toxic", 8 } else { "Dark Angel Noir", 0 }
   if (-not [F]::Shown("NOIR Suite")) { [void](Press "NOIR Bar" "NOIR Suite"); [void](Until 4 { [F]::Shown("NOIR Suite") }) }
-  $pressed = Press "NOIR Suite" $want[0]; Start-Sleep 2; $reg = (Get-ItemProperty HKCU:\Software\NOIR -ErrorAction Ignore).Theme; [void](Press "NOIR Suite" "Close"); Start-Sleep 1
-  [F]::Keys(0x5B); [void](Until 3 { [F]::IsWindowVisible($d) }); Start-Sleep 1; $c = Line; $ok = if ($i % 2) { $c.G -gt $c.B + 60 } else { $c.B -gt $c.G + 30 }
+  $pressed = Press "NOIR Suite" $want[0]; Start-Sleep 1; $reg = (Get-ItemProperty HKCU:\Software\NOIR -ErrorAction Ignore).Theme; [void](Press "NOIR Suite" "Close"); Start-Sleep 1
+  [F]::Keys(0x5B); [void](Until 3 { [F]::IsWindowVisible($win) }); Start-Sleep 1; $c = Line; $ok = if ($i % 2) { $c.G -gt $c.B + 60 } else { $c.B -gt $c.G + 30 }
   if (-not $ok) { $bad++; "theme $i ($($want[0])): pressed $pressed, registry $reg, line $($c.R) $($c.G) $($c.B), in front '$(Title ([F]::GetForegroundWindow()))'" }
-  [F]::Keys(0x1B); [void](Until 3 { -not [F]::IsWindowVisible($d) }); Start-Sleep -Milliseconds 300
+  [F]::Keys(0x1B); [void](Until 3 { -not [F]::IsWindowVisible($win) }); Start-Sleep -Milliseconds 300
 }
-"themes: $bad of 12 did not reach the drawer"
-Stop-Process $pad; Start-Process $Exe exit; Start-Sleep 3
+"themes: $bad of 14 did not reach the drawer"
+$child = @'
+param([int]$Warm, [long]$Win)
+Add-Type @"
+using System; using System.Runtime.InteropServices; using System.Threading;
+public static class C {
+  delegate IntPtr Hook(int n, IntPtr w, IntPtr l); public static int Calls, Slowest;
+  [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr h; public int m; public IntPtr w, l; public int t, x, y, p; }
+  [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, Hook p, IntPtr m, int t);
+  [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int n, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetMessage(out MSG m, IntPtr h, int a, int b);
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern IntPtr GetModuleHandle(string n);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  static Hook hears = (n, w, l) => { var t = System.Diagnostics.Stopwatch.StartNew(); var r = CallNextHookEx(IntPtr.Zero, n, w, l); Calls++; Slowest = Math.Max(Slowest, (int)t.ElapsedMilliseconds); return r; };
+  public static void Listen() { var t = new Thread(() => { SetWindowsHookEx(13, hears, GetModuleHandle(null), 0); MSG m; while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { } }); t.IsBackground = true; t.Start(); Thread.Sleep(500); }
+  public static void Tap(byte k) { keybd_event(k, 0, k == 0x5B ? 1 : 0, IntPtr.Zero); Thread.Sleep(30); keybd_event(k, 0, k == 0x5B ? 3 : 2, IntPtr.Zero); Thread.Sleep(30); }
+}
+"@
+[C]::Listen(); if ($Warm) { [C]::Tap(0x87); Start-Sleep -Milliseconds 300 }
+$t = [Diagnostics.Stopwatch]::StartNew(); [C]::Tap(0x5B); while ($t.ElapsedMilliseconds -lt 2500 -and [C]::GetForegroundWindow() -ne [IntPtr]$Win) { Start-Sleep -Milliseconds 10 }
+"$([int]([C]::GetForegroundWindow() -eq [IntPtr]$Win)) $($t.ElapsedMilliseconds) calls $([C]::Calls) slowest $([C]::Slowest)"
+'@
+Set-Content child.ps1 $child
+foreach ($warm in 0, 1) {
+  $bad = 0; foreach ($i in 1..10) { $o = powershell -NoProfile -File child.ps1 -Warm $warm -Win $win.ToInt64(); if ("$o" -notlike "1 *") { $bad++; "warm $warm, try $i`: $o, in front '$(Title ([F]::GetForegroundWindow()))', drawer shown $([F]::IsWindowVisible($win))" }; if ([F]::IsWindowVisible($win)) { [F]::Keys(0x1B) } else { [F]::Keys(0x1B) }; [void](Until 2 { -not [F]::IsWindowVisible($win) }); Start-Sleep -Milliseconds 300 }
+  "a listener that is $(if ($warm) { 'warm' } else { 'cold' }): $bad of 10 without the drawer; last one: $o"
+}
+Start-Process $Exe exit; Start-Sleep 3
