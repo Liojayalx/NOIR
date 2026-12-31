@@ -1,0 +1,62 @@
+# Drives the published drawer on a real Windows desktop through UI Automation.
+param([string]$Exe = "out\NoirLaunch.exe")
+$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class K {
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+  public static void AltSpace() { keybd_event(0x12,0,0,UIntPtr.Zero); keybd_event(0x20,0,0,UIntPtr.Zero); keybd_event(0x20,0,2,UIntPtr.Zero); keybd_event(0x12,0,2,UIntPtr.Zero); }
+}
+"@
+$failed = $false
+function Check($what, $ok) {
+  if ($ok) { Write-Output "::notice title=launch::ok: $what" } else { Write-Output "::error title=launch::FAILED: $what"; $script:failed = $true }
+}
+$dir = Split-Path (Resolve-Path $Exe); $desktop = [Environment]::GetFolderPath("Desktop"); $proof = Join-Path $env:TEMP "noir-proof.txt"
+$link = (New-Object -ComObject WScript.Shell).CreateShortcut("$desktop\Test Shortcut.lnk")
+$link.TargetPath = "$env:windir\System32\charmap.exe"; $link.Save()
+Set-Content "$desktop\apply_custom.ps1" "Set-Content '$proof' done"
+Remove-Item $proof, "$dir\apps.json" -ErrorAction Ignore
+
+$app = Start-Process $Exe -PassThru
+Start-Sleep 6
+Check "running, starter apps.json written" (-not $app.HasExited -and (Test-Path "$dir\apps.json"))
+$h = [K]::FindWindow($null, "NOIR // LAUNCH")
+Check "drawer visible" ([K]::IsWindowVisible($h))
+Check "no taskbar or Alt+Tab entry" (([K]::GetWindowLong($h, -20) -band 0x80) -ne 0)
+[K]::AltSpace(); Start-Sleep 1
+Check "Alt+Space hides it" (-not [K]::IsWindowVisible($h))
+
+@'
+{ "categories": [ { "name": "TEST", "apps": [
+  { "name": "Test Shortcut" }, { "name": "Internet Explorer", "find": "Windows PowerShell" }, { "name": "Not Installed" } ] } ],
+  "scripts": [ { "name": "Apply Custom", "target": "%DESKTOP%\\apply_cust*.ps1" } ] }
+'@ | Set-Content "$dir\apps.json"
+[K]::AltSpace(); Start-Sleep 4
+Check "Alt+Space shows it again" ([K]::IsWindowVisible($h))
+
+function Tile($name) {
+  $w = [Windows.Automation.AutomationElement]::FromHandle($h)
+  $w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $name)))
+}
+function Press($name) { (Tile $name).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+Check "edited apps.json was loaded" ($null -ne (Tile "Not Installed"))
+Check "missing app says so" ((Tile "Not Installed").Current.HelpText -like "Not found*")
+Check "desktop shortcut found by name" ((Tile "Test Shortcut").Current.HelpText -eq "")
+Check "installed app found by name" ((Tile "Internet Explorer").Current.HelpText -eq "")
+Press "Test Shortcut"; Start-Sleep 3
+Check "tile launches its app" ($null -ne (Get-Process charmap -ErrorAction Ignore))
+Check "drawer hides after launching" (-not [K]::IsWindowVisible($h))
+[K]::AltSpace(); Start-Sleep 2
+Press "Apply Custom"; Start-Sleep 5
+Check "script button runs the script" (Test-Path $proof)
+Start-Process $Exe; Start-Sleep 3
+Check "second start reuses the first" (@(Get-Process NoirLaunch).Count -eq 1 -and [K]::IsWindowVisible($h))
+$cpu = (Get-Process -Id $app.Id).TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $p = Get-Process -Id $app.Id
+Check "idle: $([int]($p.TotalProcessorTime.TotalMilliseconds - $cpu)) ms CPU in 5 s, $([int]($p.PrivateMemorySize64 / 1MB)) MB private" ($p.TotalProcessorTime.TotalMilliseconds - $cpu -lt 250)
+Stop-Process -Id $app.Id; Stop-Process -Name charmap -ErrorAction Ignore
+if ($failed) { exit 1 }

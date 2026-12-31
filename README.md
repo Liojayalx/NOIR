@@ -50,3 +50,7 @@ Notification pop-ups and their list (the bell), the Settings app, right-click me
 insides of other apps. Explorer keeps running underneath because Store apps and notifications depend on it, so the old
 taskbar can show for a moment at sign-in. While an app running as administrator has focus, Windows does not let NOIR see the
 keyboard, so the Win key opens the old Start menu there. On several monitors the bar and dock are on the main one only.
+
+## NOIR // LAUNCH
+
+A separate, optional app drawer in C# (.NET 8, WPF). It works with or without the shell above: see [launch/](launch/).

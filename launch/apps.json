@@ -1,0 +1,74 @@
+{
+  // Edit and save; the drawer picks up changes the next time it opens.
+  //
+  // target  .exe, .lnk, .ps1, a folder, a URL or a shell: name. %VARIABLES% work, plus %DESKTOP%.
+  //         A * matches any part of a name; the newest match wins.
+  //         Leave it out, or let it point nowhere, and the app is looked up by name among your
+  //         desktop shortcuts and installed apps.
+  // find    name to look up, when it differs from the tile's name
+  // args    command line arguments
+  // icon    .png, .jpg, .ico, .exe or .dll, or "glyph:E74D" for a Segoe MDL2 Assets symbol
+  // status  small text on favourites: "process" shows Running or Idle, "recyclebin" shows its contents,
+  //         anything else is shown as it is
+  // badge   a number, or "title" to read "(3)" from the start of the app's window title
+  // filter  which tab a category belongs to: Games, Tools or Dev
+
+  "hotkey": "Alt+Space",
+  "hideOnLaunch": true,
+
+  "categories": [
+    {
+      "name": "FAVORITES & ESSENTIALS",
+      "featured": true,
+      "apps": [
+        { "name": "Recycle Bin", "target": "shell:RecycleBinFolder", "icon": "glyph:E74D", "status": "recyclebin" },
+        { "name": "VS Code", "target": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe", "find": "Visual Studio Code", "status": "process" },
+        { "name": "Spotify", "target": "%APPDATA%\\Spotify\\Spotify.exe" },
+        { "name": "Discord", "target": "%LOCALAPPDATA%\\Discord\\app-*\\Discord.exe", "badge": "title" }
+      ]
+    },
+    {
+      "name": "DEVELOPMENT & CREATIVE",
+      "filter": "Dev",
+      "apps": [
+        { "name": "Visual Studio Code", "target": "%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe" },
+        { "name": "Antigravity IDE", "target": "%LOCALAPPDATA%\\Programs\\Antigravity\\Antigravity.exe", "find": "Antigravity" },
+        { "name": "Blender 5.3", "target": "%ProgramFiles%\\Blender Foundation\\Blender 5.3\\blender-launcher.exe" },
+        { "name": "OBS Studio", "target": "%ProgramFiles%\\obs-studio\\bin\\64bit\\obs64.exe" }
+      ]
+    },
+    {
+      "name": "GAMING & CLIENTS",
+      "filter": "Games",
+      "apps": [
+        { "name": "Roblox Studio", "target": "%LOCALAPPDATA%\\Roblox\\Versions\\*\\RobloxStudioBeta.exe" },
+        { "name": "Roblox Player", "target": "%LOCALAPPDATA%\\Roblox\\Versions\\*\\RobloxPlayerBeta.exe" },
+        { "name": "Lunar Client", "target": "%LOCALAPPDATA%\\Programs\\lunarclient\\Lunar Client.exe" },
+        { "name": "SKlauncher" },
+        { "name": "Steam", "target": "%ProgramFiles(x86)%\\Steam\\steam.exe" },
+        { "name": "Epic Games", "target": "%ProgramFiles(x86)%\\Epic Games\\Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe" },
+        { "name": "MSI App Player 5", "find": "MSI App Player" },
+        { "name": "sparkle" }
+      ]
+    },
+    {
+      "name": "AI & UTILITIES",
+      "filter": "Tools",
+      "apps": [
+        { "name": "Claude", "target": "%LOCALAPPDATA%\\AnthropicClaude\\claude.exe" },
+        { "name": "ChatGPT" },
+        { "name": "VLC Media Player", "target": "%ProgramFiles%\\VideoLAN\\VLC\\vlc.exe" },
+        { "name": "WinRAR", "target": "%ProgramFiles%\\WinRAR\\WinRAR.exe" },
+        { "name": "Lively Wallpaper", "target": "%LOCALAPPDATA%\\Programs\\Lively Wallpaper\\Lively.exe" },
+        { "name": "Display Driver Uninstaller" },
+        { "name": "Oracle VirtualBox", "target": "%ProgramFiles%\\Oracle\\VirtualBox\\VirtualBox.exe" }
+      ]
+    }
+  ],
+
+  // Two .ps1 files on the desktop. A * that matches more than one script is refused rather than guessed.
+  "scripts": [
+    { "name": "Apply Custom", "target": "%DESKTOP%\\apply_cust*.ps1", "icon": "glyph:E73E" },
+    { "name": "Undo Custom", "target": "%DESKTOP%\\undo_cust*.ps1", "icon": "glyph:E7A7" }
+  ]
+}
