@@ -104,6 +104,8 @@ static class Ask
             Content = new Border { BorderBrush = Brush("Muted"), BorderThickness = new(1), Child = all },
         };
         yes.Click += (_, _) => window.DialogResult = true;
+        // An Enter that is still held from before is no answer.
+        window.PreviewKeyDown += (_, e) => e.Handled = e.IsRepeat && e.Key == Key.Enter;
         window.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) window.DragMove(); };
         return window;
     }
