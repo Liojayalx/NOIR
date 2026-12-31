@@ -352,22 +352,21 @@ if ($Part -eq "sound") {
 if ($Part -eq "drawer") {
   $D = "NOIR // LAUNCH"; function Drawer { $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $D))) }
   function Find($name, $from) { $from.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name))) }
-  function Search($text) { $h = [F]::FindWindowEx($none, $none, [NullString]::Value, $D); if (-not [F]::IsWindowVisible($h)) { [F]::Keys(0x5B); [void](Until 5 { [F]::IsWindowVisible($h) }); Start-Sleep 1 }; (Find "Search apps and tools" (Drawer)).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($text); Start-Sleep 1 }
+  function Search($text) { $h = [F]::FindWindowEx($none, $none, [NullString]::Value, $D); Start-Sleep -Milliseconds 400 <# It fades out for a moment. #>; if (-not [F]::IsWindowVisible($h)) { [F]::Keys(0x5B); [void](Until 5 { [F]::IsWindowVisible($h) }); Start-Sleep 1 }; (Find "Search apps and tools" (Drawer)).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($text); Start-Sleep 1 }
   function All { ((Drawer).FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join " | " }
   $buttons = New-Object Windows.Automation.PropertyCondition($A::IsInvokePatternAvailableProperty, $true)
   function Button($name) { (Drawer).FindFirst("Descendants", (New-Object Windows.Automation.AndCondition($buttons, (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name))))) }
   function Hit($name) { $e = Button $name; if ($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true } }
-  Start-Sleep 6; Search "12 * (3 + 4)"; Check "a sum: $(All)" ($null -ne (Find "= 84" (Drawer))); [F]::Keys(0x0D); Start-Sleep 1; Check "Enter copies the result: $([Windows.Forms.Clipboard]::GetText())" ([Windows.Forms.Clipboard]::GetText() -eq "84")
+  $index = Service WSearch; if ($index) { Start-Sleep 3; try { Write-Output "index: $([F]::Index("$env:USERPROFILE\Documents"))" } catch { $index = $false; Write-Output "index: $_" } }
+  Set-Content "$env:USERPROFILE\Documents\Quarterly zebra plan.txt" "x"
+  function Title { $r = [F]::Rect([F]::FindWindowEx($none, $none, [NullString]::Value, $D)); $b = New-Object Drawing.Bitmap 180, 30; [Drawing.Graphics]::FromImage($b).CopyFromScreen($r.Left + 24, $r.Top + 30, 0, 0, $b.Size); foreach ($y in 0..29) { foreach ($x in 0..179) { if ($b.GetPixel($x, $y).R -gt 190) { "$x,$y" } } } }
+  Start-Sleep 6; Search "12 * (3 + 4)"; $title = @(Title); Check "a sum: $(All)" ($null -ne (Find "= 84" (Drawer))); [F]::Keys(0x0D); Start-Sleep 1; Check "Enter copies the result: $([Windows.Forms.Clipboard]::GetText())" ([Windows.Forms.Clipboard]::GetText() -eq "84")
   Search "mono audio"; Check "a setting: $(All)" ($null -ne (Find "Mono audio" (Drawer))); $drawn = (All) -split " \| "; [void](Hit "Mono audio")
   $S = $null; $seen = Until 15 { $script:S = $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR Settings"))); $script:S -and (Find "Mono audio" $script:S) }; Check "opens where it is" $seen
   $code = @($drawn + @($S.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) | Where-Object { $_ -match "Noir(Launch|Settings)|\{ |System\." }); Check "a screen reader hears names, not code: $($code -join ' ~ ')" ($code.Count -eq 0)
-  Search "restart"; Check "a command, before the settings that mention it: $(All)" ((All) -match "COMMANDS.*SETTINGS" -and $null -ne (Find "Restart" (Drawer))); [void](Hit "Restart"); $seen = Until 5 { $A::RootElement.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "Restart now?"))) }; Check "which asks first" $seen; [F]::Keys(0x1B); Start-Sleep 1
-  Search "ping localhost -n 9"; $seen = Until 6 { Find "ping localhost -n 9" (Drawer) }; Check "a program with arguments: $(All)" $seen; [F]::Keys(0x0D); Check "runs" (Until 6 { Get-Process ping -ErrorAction Ignore })
+  Search "restart"; Check "a command, before the settings that mention it: $(All)" ((All) -match "COMMANDS.*SETTINGS" -and $null -ne (Find "Restart" (Drawer))); [void](Hit "Restart"); $seen = Until 5 { $A::RootElement.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "Restart now?"))) }; Check "which asks first" $seen; Start-Sleep 1; [F]::Keys(0x1B); Start-Sleep 1; $front = $A::FromHandle([F]::GetForegroundWindow()).Current.Name; Check "after a no, the window in use before has the keyboard again: $front" ($front -eq "NOIR Settings")
+  Search "ping localhost -n 9"; $same = @(Title | Where-Object { $_ -in $title }).Count; Check "the drawer can be seen after that: $same of $($title.Count) bright points of its title" ($title.Count -gt 60 -and $same -gt $title.Count * 0.8); $seen = Until 6 { Find "ping localhost -n 9" (Drawer) }; Check "a program with arguments: $(All)" $seen; [F]::Keys(0x0D); Check "runs" (Until 6 { Get-Process ping -ErrorAction Ignore })
   $t = [Diagnostics.Stopwatch]::StartNew(); "\\10.255.255.1\share\x", "\\10.255.255.1\share\xy" | ForEach-Object { Search $_ }; [void](All); Check "a network folder that does not answer does not hold up the drawer: $($t.ElapsedMilliseconds) ms" ($t.ElapsedMilliseconds -lt 6000)
-  $index = Service WSearch; if ($index) { Start-Sleep 3; try { Write-Output "index: $([F]::Index("$env:USERPROFILE\Documents"))" } catch { $index = $false; Write-Output "index: $_" } }
-  Set-Content "$env:USERPROFILE\Documents\Quarterly zebra plan.txt" "x"
-  if (-not $index) { Write-Output "::notice title=features drawer::skipped: finding files, as Windows Search does not run on this machine" }
-  $seen = $index -and (Until 100 { Search "zebra quar"; $null -ne (Find "Quarterly zebra plan.txt" (Drawer)) }); if ($index) { Check "a file, by the beginnings of words in its name: $(All)" $seen }; if ($seen) { [void](Hit "Quarterly zebra plan.txt"); Check "opens" (Until 6 { Get-Process notepad -ErrorAction Ignore | Where-Object MainWindowTitle -like "Quarterly zebra*" }) }
   function PinIt($name) {
     Search $name; $e = Button $name; $r = $e.Current.BoundingRectangle; [F]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + 20)); [F]::Click(8); Start-Sleep 1
     $m = $A::RootElement.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "Pin to dock"))); if ($m) { $m.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3 }
@@ -375,6 +374,8 @@ if ($Part -eq "drawer") {
   }
   $n = PinIt "Character Map"; $pins = (Get-ItemProperty HKCU:\Software\NOIR).Pins; Check "an app has a menu in the drawer, which pins it to the dock: $n, $pins" ($n -eq 1 -and $pins -like "*AppsFolder*charmap*")
   $n = PinIt "Microsoft Edge"; Check "one that is there already is not pinned again: $n" ($n -eq 1)
+  if (-not $index) { Write-Output "::notice title=features drawer::skipped: finding files, as Windows Search does not run on this machine" }
+  $seen = $index -and (Until 150 { Search "zebra quar"; $null -ne (Find "Quarterly zebra plan.txt" (Drawer)) }); if ($index) { Check "a file, by the beginnings of words in its name: $(All)" $seen }; if ($seen) { [void](Hit "Quarterly zebra plan.txt"); Check "opens" (Until 6 { Get-Process notepad -ErrorAction Ignore | Where-Object MainWindowTitle -like "Quarterly zebra*" }) }
 }
 if ($Part -eq "tray") {
   [F]::Tray(3); [F]::Pump(1500); $t = Thing "NOIR Bar" "Probe 1"; Check "tray icons have their names: $(Names 'NOIR Bar')" ($null -ne $t)

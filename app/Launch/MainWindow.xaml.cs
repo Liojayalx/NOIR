@@ -385,7 +385,8 @@ public partial class MainWindow : Window
         if (t.Exe?.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) == true) Add("E7EF", "Run as administrator", () => Run(path, t.App.Args, admin: true));
         if (file != null) Add("E8DA", "Open file location", () => Run("explorer.exe", $"/select,\"{file}\""));
         if (Noir.App.DesktopWindow() != 0) Add("E718", "Pin to dock", () => Noir.App.TellDesktop("pin " + path));
-        if (path.StartsWith("shell:AppsFolder", StringComparison.OrdinalIgnoreCase)) Add("E74D", "Uninstall in settings", () => { Close(restoreFocus: false); ((Noir.App)Application.Current).OpenSettings("apps"); });
+        bool windows = t.Exe?.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase) == true;
+        if (path.StartsWith("shell:AppsFolder", StringComparison.OrdinalIgnoreCase) && !windows) Add("E74D", "Uninstall in settings", () => { Close(restoreFocus: false); ((Noir.App)Application.Current).OpenSettings("apps"); });
         menu.PlacementTarget = (UIElement)sender;
         if (e is KeyEventArgs) menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; // Otherwise where the mouse is.
         menu.IsOpen = true;
