@@ -15,7 +15,7 @@ namespace NoirSettings;
 /// Everything that reads or changes Windows. Changes only ever happen in answer to a click, and use the same calls
 /// and per-user values as Windows' own Settings. Reading returns null when this PC does not have the feature.
 /// </summary>
-static class Win
+static partial class Win
 {
     /// <summary>Runs on a thread of its own: several of these calls are slow, and the COM ones want a thread like this.</summary>
     public static void Run(Action work)
@@ -44,7 +44,7 @@ static class Win
 
     // ---- Per-user values --------------------------------------------------------------------------------------------
 
-    const string Current = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\";
+    public const string Current = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\";
     public const string Personalize = Current + @"Themes\Personalize", Search = Current + "SearchSettings",
         Typing = @"HKEY_CURRENT_USER\Software\Microsoft\Input\Settings", GameBar = @"HKEY_CURRENT_USER\Software\Microsoft\GameBar",
         Captures = Current + "GameDVR", Advertising = Current + "AdvertisingInfo", Explorer = Current + @"Explorer\Advanced",
@@ -62,11 +62,12 @@ static class Win
     public static void SetPersonalize(string name, bool on)
     {
         Number(Personalize, name, on ? 1 : 0, true);
+        Keep(name, on ? 1 : 0);
         Announce();
     }
 
     /// <summary>Tells running programs to read the colours again.</summary>
-    static void Announce()
+    public static void Announce()
     {
         SendMessageTimeout(0xFFFF, 0x1A, 0, "ImmersiveColorSet", 2, 500, out _);
         SendMessageTimeout(0xFFFF, 0x31A, 0, null, 2, 500, out _); // WM_THEMECHANGED
@@ -76,6 +77,13 @@ static class Win
     {
         int abgr = Number(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", "AccentColor", unchecked((int)0xFFD77800))!.Value;
         return ((byte)abgr, (byte)(abgr >> 8), (byte)(abgr >> 16));
+    }
+
+    /// <summary>The NOIR desktop darkens some colors while it runs and puts the old ones back when it exits. This makes it put back a newer choice.</summary>
+    static void Keep(string name, int value)
+    {
+        const string backup = @"HKEY_CURRENT_USER\Software\NOIR\Backup";
+        if (Registry.GetValue(backup, name, null) is string) Registry.SetValue(backup, name, ((uint)value).ToString());
     }
 
     public static void SetAccent(byte r, byte g, byte b)
@@ -89,6 +97,7 @@ static class Win
         Number(accent, "AccentColorMenu", Abgr(3), true);
         Number(accent, "StartColorMenu", Abgr(4), true);
         Number(dwm, "AccentColor", Abgr(3), true);
+        Keep("AccentColor", Abgr(3));
         int argb = unchecked((int)0xC4000000) | r << 16 | g << 8 | b;
         Number(dwm, "ColorizationColor", argb, true);
         Number(dwm, "ColorizationAfterglow", argb, true);
@@ -116,23 +125,26 @@ static class Win
     /// <summary>Depending on the parameter Windows reads the number from one argument or the other.</summary>
     public static void SetParameter(int set, int value, bool first = false) => Check(SystemParametersInfo(set, first ? value : 0, first ? 0 : (IntPtr)value, 3));
 
-    public static bool? StickyKeys()
+    /// <summary>Sticky keys and its relatives: a size, flags, and more that is passed back as it was.</summary>
+    public static bool? Access(int get, int size, int flag)
     {
-        var k = new STICKYKEYS { Size = 8 };
-        return SystemParametersInfo(0x3A, 8, ref k, 0) ? (k.Flags & 1) != 0 : null;
+        var data = new int[size / 4];
+        data[0] = size;
+        return SystemParametersInfo(get, size, data, 0) ? (data[1] & flag) != 0 : null;
     }
 
-    public static void SetStickyKeys(bool on)
+    public static void SetAccess(int get, int size, int flag, bool on)
     {
-        var k = new STICKYKEYS { Size = 8 };
-        Check(SystemParametersInfo(0x3A, 8, ref k, 0));
-        k.Flags = on ? k.Flags | 1 : k.Flags & ~1;
-        Check(SystemParametersInfo(0x3B, 8, ref k, 3));
+        var data = new int[size / 4];
+        data[0] = size;
+        Check(SystemParametersInfo(get, size, data, 0));
+        data[1] = on ? data[1] | flag : data[1] & ~flag;
+        Check(SystemParametersInfo(get + 1, size, data, 3)); // Every setter is one after its getter.
     }
 
     public static bool LeftHanded => GetSystemMetrics(23) != 0;
 
-    static void Check(bool ok)
+    public static void Check(bool ok)
     {
         if (!ok) throw new Win32Exception();
     }
@@ -156,31 +168,9 @@ static class Win
         Thread.Sleep(700); // So the switch shows what really happened.
     }
 
-    // ---- Sound and screen -------------------------------------------------------------------------------------------
+    // ---- Screen -------------------------------------------------------------------------------------------
 
-    static IAudioEndpointVolume Speakers()
-    {
-        var devices = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new("BCDE0395-E52F-467C-8E3D-C4579291692E"))!)!;
-        devices.GetDefaultAudioEndpoint(0, 1, out var device);
-        var id = typeof(IAudioEndpointVolume).GUID;
-        device.Activate(ref id, 23, 0, out var volume);
-        return (IAudioEndpointVolume)volume;
-    }
-
-    public static int? Volume()
-    {
-        Speakers().GetMasterVolumeLevelScalar(out float v);
-        return (int)Math.Round(v * 100);
-    }
-    public static void SetVolume(int v) => Speakers().SetMasterVolumeLevelScalar(v / 100f, 0);
-    public static bool? Muted()
-    {
-        Speakers().GetMute(out int m);
-        return m != 0;
-    }
-    public static void SetMuted(bool m) => Speakers().SetMute(m ? 1 : 0, 0);
-
-    static IEnumerable<dynamic> Wmi(string space, string type)
+    public static IEnumerable<dynamic> Wmi(string space, string type)
     {
         foreach (dynamic o in ((dynamic)Marshal.BindToMoniker(@"winmgmts:\\.\root\" + space)).InstancesOf(type)) yield return o;
     }
@@ -426,8 +416,7 @@ static class Win
 
     public static (int Items, int Waiting) Index()
     {
-        var search = (ISearchManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new("7D096C5F-AC08-4F1F-BEB7-5C22C517CE39"))!)!;
-        search.GetCatalog("SystemIndex", out var catalog);
+        var catalog = Catalog();
         catalog.NumberOfItems(out int items);
         catalog.NumberOfItemsToIndex(out int waiting, out _, out _);
         return (items, waiting);
@@ -456,38 +445,26 @@ static class Win
 
     // ---- Declarations -------------------------------------------------------------------------------------------------
 
-    [StructLayout(LayoutKind.Sequential)] struct STICKYKEYS { public int Size, Flags; }
     [StructLayout(LayoutKind.Sequential)] struct POWERSTATUS { public byte Line, Flags, Percent, Saver; public int Life, FullLife; }
     [StructLayout(LayoutKind.Sequential)] struct MEMORYSTATUSEX { public int Length, Load; public ulong Total, Available, A, B, C, D, E; }
 
-    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IMMDeviceEnumerator { void EnumAudioEndpoints(); void GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device); }
-    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IMMDevice { void Activate(ref Guid id, int context, IntPtr options, [MarshalAs(UnmanagedType.IUnknown)] out object result); }
-    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IAudioEndpointVolume
-    {
-        void A(); void B(); void C(); void D();
-        void SetMasterVolumeLevelScalar(float level, IntPtr context);
-        void E();
-        void GetMasterVolumeLevelScalar(out float level);
-        void F(); void G(); void H(); void I();
-        void SetMute(int mute, IntPtr context);
-        void GetMute(out int mute);
-    }
     [ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF69"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface ISearchManager { void A(); void B(); void C(); void D(); void E(); void F(); void G(); void GetCatalog([MarshalAs(UnmanagedType.LPWStr)] string name, out ISearchCatalogManager catalog); }
     [ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF50"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface ISearchCatalogManager
     {
-        void A(); void B(); void C(); void D(); void E(); void F(); void G(); void H(); void I(); void J(); void K(); void L();
+        void A(); void B(); void C(); void D(); void E();
+        void Reindex();
+        void G(); void H(); void I(); void J(); void K(); void L();
         void NumberOfItems(out int count);
         void NumberOfItemsToIndex(out int waiting, out int notifications, out int priority);
+        void M(); void N(); void O(); void P(); void Q(); void R(); void S(); void T(); void U(); void V(); void W();
+        void GetCrawlScopeManager(out ISearchCrawlScopeManager scope);
     }
 
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool SystemParametersInfo(int action, int a, ref int b, int save);
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool SystemParametersInfo(int action, int a, IntPtr b, int save);
-    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool SystemParametersInfo(int action, int a, ref STICKYKEYS b, int save);
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool SystemParametersInfo(int action, int a, [In, Out] int[] b, int save);
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool SystemParametersInfo(int action, int a, [Out] char[] b, int save);
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool SystemParametersInfo(int action, int a, string b, int save);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendMessageTimeout(IntPtr window, int message, IntPtr w, string? l, int flags, int timeout, out IntPtr result);

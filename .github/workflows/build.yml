@@ -3,39 +3,43 @@ on: [push, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-2022 # Its desktop is the Windows 10 one; newer images have the Windows 11 taskbar.
+  build:
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - run: cargo build --release --locked
       - run: cargo test --locked
+      - run: dotnet run --project tests/launch
+      - run: dotnet run --project tests/settings
+      - run: dotnet publish app -c Release -o out
       - uses: actions/upload-artifact@v4
         with:
           name: noir
-          path: target/release/noir.exe
-      - run: tests\smoke.ps1
-        shell: pwsh
-  launch:
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v4
-      - run: dotnet run --project tests/launch
-      - run: dotnet publish launch -c Release -o out
+          path: out/NOIR.exe
+      - run: dotnet publish app -c Release -o standalone --self-contained -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
       - uses: actions/upload-artifact@v4
         with:
-          name: noir-launch
-          path: out/NoirLaunch.exe
-      - run: tests\launch\smoke.ps1
-        shell: pwsh
-  settings:
-    runs-on: windows-2022
+          name: noir-standalone
+          path: standalone/NOIR.exe
+  check:
+    needs: build
+    runs-on: windows-2022 # Its desktop is the Windows 10 one; newer images have the Windows 11 taskbar.
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - tests\smoke.ps1
+          - tests\launch\smoke.ps1
+          - tests\settings\smoke.ps1
+          - tests\settings\pages.ps1 -Part 0 -Parts 4
+          - tests\settings\pages.ps1 -Part 1 -Parts 4
+          - tests\settings\pages.ps1 -Part 2 -Parts 4
+          - tests\settings\pages.ps1 -Part 3 -Parts 4
     steps:
       - uses: actions/checkout@v4
-      - run: dotnet run --project tests/settings
-      - run: dotnet publish settings -c Release -o out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: noir-settings
-          path: out/NoirSettings.exe
-      - run: tests\settings\smoke.ps1
+          name: noir
+          path: out
+      - run: ${{ matrix.run }}
         shell: powershell

@@ -1,5 +1,5 @@
-# Opens every page of the published app on real Windows, flips every switch there and back, and checks the results.
-param([string]$Exe = "out\NoirSettings.exe")
+# Opens every main page of the published app on real Windows, flips every switch there and back, and checks the results.
+param([string]$Exe = "out\NOIR.exe")
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type @"
@@ -19,7 +19,7 @@ function Named($name) { $script:w.FindFirst("Descendants", (New-Object Windows.A
 function Press($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function State($e) { $e.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
 
-$app = Start-Process $Exe -PassThru
+$app = Start-Process $Exe settings -PassThru
 Start-Sleep 8
 Check "running" (-not $app.HasExited)
 $w = $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR Settings")))
@@ -60,17 +60,15 @@ foreach ($page in "System","Devices","Mobile devices","Network & Internet","Pers
     Press (Named "On-Screen Keyboard"); Start-Sleep 3; $on = [bool](Get-Process osk -ErrorAction Ignore)
     Press (Named "On-Screen Keyboard"); Start-Sleep 4; Check "on-screen keyboard starts and stops" ($on -and -not (Get-Process osk -ErrorAction Ignore))
   }
-  if ($page -eq "Apps") { Press (Named "Manage programs"); Start-Sleep 4; Check "programs are listed" (@(All ([Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.Name -eq "Uninstall" }).Count -gt 5) }
+  if ($page -eq "Apps") { Press (Named "Apps & features"); Start-Sleep 4; Check "programs are listed" (@(All ([Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.Name -eq "Uninstall" }).Count -gt 5) }
 }
-(Named "Find a setting").GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue("camera"); Start-Sleep 1
+(Named "Find a setting").GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue("camera"); Start-Sleep 2
 Check "search finds a setting" ($null -ne (Named "Let apps use your camera"))
 Check "$flipped switches flipped" ($flipped -gt 15)
 
-# Every Windows page this app links to should exist. Windows keeps their names in one library.
-$dll = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes("$env:windir\ImmersiveControlPanel\SystemSettings.dll"))
-$links = [regex]::Matches((Get-Content settings\Pages.cs, settings\MainWindow.xaml -Raw), 'ms-settings:([a-z-]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
-$gone = $links | Where-Object { $dll.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -lt 0 }
+# Rows stay inside NOIR. The exceptions are sign-ins and setups that Windows only allows in its own window.
+$out = @([regex]::Matches((Get-Content app\Settings\*.cs, app\Settings\*.xaml, app\Launch\*.cs, src\*.rs, src\views\*.rs -Raw), 'ms-settings:([a-z-]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+Check "only known pages open in Windows: $($out -join ', ')" (-not ($out | Where-Object { $_ -notin "emailandaccounts", "signinoptions", "easeofaccess-eyecontrol", "windowsinsider" }))
 Write-Output "::notice title=pages::$($report -join ' | ')"
-Write-Output "::notice title=links::$($links.Count) links, not in SystemSettings.dll: $($gone -join ', ')"
 Stop-Process -Id $app.Id
 if ($failed) { exit 1 }

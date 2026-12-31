@@ -91,7 +91,7 @@ public sealed class Tile(AppEntry app) : INotifyPropertyChanged
 
 public partial class MainWindow : Window
 {
-    static readonly string ConfigPath = System.IO.Path.Combine(AppContext.BaseDirectory, "apps.json");
+    public static readonly string ConfigPath = System.IO.Path.Combine(AppContext.BaseDirectory, "apps.json");
 
     /// <summary>Something the user should know even while the drawer is closed.</summary>
     public event Action<string>? Problem;
@@ -153,7 +153,7 @@ public partial class MainWindow : Window
         Show(tab);
 
         hotkey?.Dispose();
-        hotkey = new Hotkey(handle, catalog.Hotkey, () => { if (open) Close(restoreFocus: true); else Open(); });
+        hotkey = new Hotkey(handle, catalog.Hotkey, Toggle);
         if (!hotkey.Registered)
             Problem?.Invoke($"{catalog.Hotkey} is not available, probably because another app uses it. Change \"hotkey\" in apps.json.");
 
@@ -213,6 +213,7 @@ public partial class MainWindow : Window
 
         int shown = sections.SelectMany(s => s.Tiles).DistinctBy(t => t.Name).Count(); // Favourites are listed twice.
         Subtitle.Text = error ?? (all.Count == 0 ? "Looking for your apps..."
+            : shown == 0 && text.Trim() != "" ? $"Press Enter to run “{text.Trim()}”"
             : $"{shown} {(shown == 1 ? "App" : "Apps")} • {(text.Trim() != "" ? "Search" : tab == "All" ? "Active" : tab)}");
         Subtitle.Foreground = error == null ? (Brush)FindResource("Muted") : Brushes.LightCoral;
     }
@@ -227,9 +228,19 @@ public partial class MainWindow : Window
         if (IsInitialized) Show((string)((RadioButton)sender).Content);
     }
 
-    void FocusSearch_Click(object sender, RoutedEventArgs e) => Search.Focus();
+    void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        Close(restoreFocus: false);
+        ((Noir.App)Application.Current).OpenSettings(null);
+    }
 
-    void Settings_Click(object sender, RoutedEventArgs e) => Run("notepad.exe", $"\"{ConfigPath}\"");
+    void Power_Click(object sender, RoutedEventArgs e) => ((Button)sender).ContextMenu.IsOpen = true;
+    void Lock_Click(object sender, RoutedEventArgs e) => LockWorkStation();
+    void Sleep_Click(object sender, RoutedEventArgs e) => Task.Run(() => SetSuspendState(false, false, false));
+    void SignOut_Click(object sender, RoutedEventArgs e) => End("/l");
+    void Restart_Click(object sender, RoutedEventArgs e) => End("/r /t 0");
+    void ShutDown_Click(object sender, RoutedEventArgs e) => End("/s /t 0");
+    static void End(string how) => Process.Start(new ProcessStartInfo("shutdown.exe", how) { CreateNoWindow = true })?.Dispose();
 
     void Tile_Click(object sender, RoutedEventArgs e) => Launch((Tile)((Button)sender).DataContext);
 
@@ -261,7 +272,11 @@ public partial class MainWindow : Window
     {
         var first = Sections.Items.OfType<Section>().FirstOrDefault()?.Tiles[0];
         if (e.Key == Key.Escape) Close(restoreFocus: true);
-        else if (e.Key == Key.Enter && Search.IsKeyboardFocused && Search.Text != "" && first != null) Launch(first);
+        else if (e.Key == Key.Enter && Search.IsKeyboardFocused && Search.Text.Trim() != "")
+        {
+            if (first != null) Launch(first);
+            else Run(Search.Text.Trim(), null); // Anything the Run dialog would open.
+        }
         else if (e.Key == Key.Down && Search.IsKeyboardFocused) Search.MoveFocus(new(FocusNavigationDirection.Next));
         else
         {
@@ -272,6 +287,12 @@ public partial class MainWindow : Window
     }
 
     // ---- Opening and closing ------------------------------------------------------------------------------------------
+
+    public void Toggle()
+    {
+        if (open) Close(restoreFocus: true);
+        else Open();
+    }
 
     public void Open()
     {
@@ -322,6 +343,8 @@ public partial class MainWindow : Window
     }
 
     const int GWL_EXSTYLE = -20, WS_EX_TOOLWINDOW = 0x80;
+    [DllImport("user32.dll")] static extern bool LockWorkStation();
+    [DllImport("powrprof.dll")] static extern bool SetSuspendState(bool hibernate, bool force, bool noWake);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int index, int value);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();

@@ -18,9 +18,9 @@
           <Border x:Name="Art" Width="190" Margin="1" CornerRadius="7,0,0,7"><Border.Background><ImageBrush ImageSource="{Binding ArtSource}" Stretch="UniformToFill" /></Border.Background></Border>
           <TextBlock Grid.Column="1" Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="20" Width="58" TextAlignment="Center" />
           <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,8,12,8">
-            <TextBlock Style="{StaticResource Heading}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Style="{StaticResource Quiet}" Text="{Binding Detail}" Margin="0,2,0,0" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding Control.Error}" Foreground="{StaticResource Warn}" TextWrapping="Wrap" FontSize="12.5">
+            <TextBlock x:Name="Heading" Style="{StaticResource Heading}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="Detail" Style="{StaticResource Quiet}" Text="{Binding Detail}" Margin="0,2,0,0" TextWrapping="Wrap" />
+            <TextBlock AutomationProperties.AutomationId="Problem" Text="{Binding Control.Error}" Foreground="{StaticResource Warn}" TextWrapping="Wrap" FontSize="12.5">
               <TextBlock.Style>
                 <Style TargetType="TextBlock">
                   <Setter Property="Visibility" Value="Visible" />
@@ -30,7 +30,10 @@
             </TextBlock>
             <TextBlock x:Name="Where" Style="{StaticResource Quiet}" Text="{Binding Where}" Foreground="{StaticResource Accent}" />
           </StackPanel>
-          <ContentPresenter x:Name="Control" Grid.Column="3" Content="{Binding Control}" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Value}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" MaxWidth="420" TextWrapping="Wrap" TextAlignment="Right" />
+            <ContentPresenter x:Name="Control" Content="{Binding Control}" VerticalAlignment="Center" />
+          </StackPanel>
           <ItemsControl Grid.Column="4" ItemsSource="{Binding Acts}" Focusable="False" VerticalAlignment="Center">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
@@ -40,16 +43,13 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TextBlock x:Name="Goes" Grid.Column="5" Style="{StaticResource Glyph}" HorizontalAlignment="Center" FontSize="13" Foreground="{StaticResource Muted}" />
+          <TextBlock x:Name="Goes" Grid.Column="5" Style="{StaticResource Glyph}" Text="&#xE76C;" HorizontalAlignment="Center" FontSize="13" Foreground="{StaticResource Muted}" />
         </Grid>
       </Button>
       <DataTemplate.Triggers>
-        <DataTrigger Binding="{Binding InWindows}" Value="True">
-          <Setter TargetName="Goes" Property="Text" Value="&#xE8A7;" />
-          <Setter TargetName="Goes" Property="ToolTip" Value="Opens in Windows" />
-        </DataTrigger>
         <DataTrigger Binding="{Binding Art}" Value="{x:Null}"><Setter TargetName="Art" Property="Visibility" Value="Collapsed" /></DataTrigger>
-        <DataTrigger Binding="{Binding InNoir}" Value="True"><Setter TargetName="Goes" Property="Text" Value="&#xE76C;" /></DataTrigger>
+        <DataTrigger Binding="{Binding Open}" Value="{x:Null}"><Setter TargetName="Goes" Property="Text" Value="" /></DataTrigger>
+        <DataTrigger Binding="{Binding Detail}" Value=""><Setter TargetName="Detail" Property="Visibility" Value="Collapsed" /></DataTrigger>
         <DataTrigger Binding="{Binding Where}" Value="{x:Null}"><Setter TargetName="Where" Property="Visibility" Value="Collapsed" /></DataTrigger>
       </DataTemplate.Triggers>
     </DataTemplate>
@@ -178,7 +178,7 @@
       <Border Style="{StaticResource Panel}">
         <DockPanel>
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-            <Button DockPanel.Dock="Right" Style="{StaticResource Quick}" Margin="0" Tag="ms-settings-connectabledevices:devicediscovery" Content="+  Add device" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource Quick}" Margin="0" Tag="noir:pair" Content="+  Add device" />
             <TextBlock Style="{StaticResource Heading}" FontSize="17" Text="{Binding DevicesTitle}" VerticalAlignment="Center" />
           </DockPanel>
           <ItemsControl ItemsSource="{Binding Devices}" ItemTemplate="{StaticResource FactTile}" Focusable="False">
@@ -213,10 +213,10 @@
       <Border Style="{StaticResource Panel}">
         <StackPanel>
           <TextBlock Style="{StaticResource Heading}" Text="Quick actions" Margin="0,0,0,12" />
-          <Button Style="{StaticResource Quick}" Tag="ms-availablenetworks:" Content="Find a network" />
-          <Button Style="{StaticResource Quick}" Tag="ms-settings:troubleshoot" Content="Network troubleshooter" />
-          <Button Style="{StaticResource Quick}" Tag="ms-settings:network-status" Content="Network properties" />
-          <Button Style="{StaticResource Quick}" Tag="ms-settings:windowsdefender" Content="Firewall &amp; security" />
+          <Button Style="{StaticResource Quick}" Tag="noir:wifi" Content="Find a network" />
+          <Button Style="{StaticResource Quick}" Tag="noir:troubleshoot" Content="Network troubleshooter" />
+          <Button Style="{StaticResource Quick}" Tag="noir:adapters" Content="Network properties" />
+          <Button Style="{StaticResource Quick}" Tag="noir:security" Content="Firewall &amp; security" />
         </StackPanel>
       </Border>
     </DataTemplate>
@@ -295,8 +295,8 @@
       <Border Style="{StaticResource Panel}">
         <StackPanel>
           <TextBlock Style="{StaticResource Heading}" Text="Quick actions" Margin="0,0,0,12" />
-          <Button Style="{StaticResource Quick}" Tag="ms-settings:yourinfo" Content="Edit account info" />
-          <Button Style="{StaticResource Quick}" Tag="ms-settings:signinoptions" Content="Change password or PIN" />
+          <Button Style="{StaticResource Quick}" Tag="noir:info" Content="Edit account info" />
+          <Button Style="{StaticResource Quick}" Tag="noir:signin" Content="Change password or PIN" />
           <Button Style="{StaticResource Quick}" Tag="https://account.microsoft.com/security" Content="Update security info" />
           <Button Style="{StaticResource Quick}" Tag="https://account.microsoft.com/devices" Content="Manage devices" />
         </StackPanel>
@@ -359,7 +359,7 @@
         <StackPanel>
           <TextBlock Style="{StaticResource Heading}" Text="Security at a glance" Margin="0,0,0,6" />
           <ItemsControl ItemsSource="{Binding Security}" ItemTemplate="{StaticResource FactRow}" Focusable="False" />
-          <Button Style="{StaticResource Quick}" Margin="0,14,0,0" Tag="windowsdefender:" Content="Open Windows Security" />
+          <Button Style="{StaticResource Quick}" Margin="0,14,0,0" Tag="noir:security" Content="Open Windows Security" />
         </StackPanel>
       </Border>
     </DataTemplate>

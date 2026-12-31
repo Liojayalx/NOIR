@@ -60,6 +60,11 @@ pub fn update(f: impl FnOnce(&mut Config)) {
     if let Some(p) = &c.pins {
         set_str(KEY, "Pins", &p.join("|"));
     }
+    announce();
+}
+
+/// Reads the settings again and shows them everywhere.
+pub fn announce() {
     reload();
     for h in noir_windows() {
         unsafe { _ = PostMessageW(Some(h), M_CONFIG, WPARAM(0), LPARAM(0)) };

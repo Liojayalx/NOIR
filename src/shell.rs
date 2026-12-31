@@ -5,10 +5,10 @@
 //! so even if Explorer shows it again there is no pixel of it to see or touch.
 use crate::{
     apps::{self, class},
-    config::{cfg, delete, get_bin, get_dword, get_str, set_dword, set_str},
+    config::{self, cfg, delete, get_bin, get_dword, get_str, set_dword, set_str},
     gfx::{self, M_POKE, redraw},
     sys, tray,
-    views::{bar, dock, launcher, suite, switcher},
+    views::{bar, dock, suite, switcher},
 };
 use std::{
     cell::{Cell, OnceCell},
@@ -29,6 +29,7 @@ use windows::core::*;
 #[repr(usize)]
 pub enum Cmd {
     Launcher,
+    Settings,
     Files,
     Suite,
     /// Activate the n-th dock item.
@@ -42,8 +43,9 @@ pub enum Cmd {
     Config,
     Quit,
 }
-const CMDS: [Cmd; 10] = [
+const CMDS: [Cmd; 11] = [
     Cmd::Launcher,
+    Cmd::Settings,
     Cmd::Files,
     Cmd::Suite,
     Cmd::Dock,
@@ -56,6 +58,8 @@ const CMDS: [Cmd; 10] = [
 ];
 
 const M_CMD: u32 = WM_APP + 50;
+/// The settings app changed something under HKCU\Software\NOIR.
+const M_RELOAD: u32 = WM_APP + 51;
 const T_SECOND: usize = 1;
 const T_WINDOWS: usize = 2;
 /// Marks input NOIR injected itself, so its own keyboard hook lets it through.
@@ -68,7 +72,6 @@ static HUB: AtomicIsize = AtomicIsize::new(0);
 struct Surfaces {
     bar: HWND,
     dock: HWND,
-    launcher: HWND,
     suite: HWND,
     switcher: HWND,
     osd: HWND,
@@ -122,7 +125,6 @@ pub fn run() -> Result<()> {
         let s = Surfaces {
             bar: bar::create(),
             dock: dock::create(),
-            launcher: launcher::create(),
             suite: suite::create(),
             switcher: switcher::create(),
             osd: switcher::create_osd(),
@@ -167,6 +169,8 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
     unsafe {
         match msg {
             M_CMD => with(|s| command(s, CMDS[w.0], l.0)),
+            M_RELOAD => config::announce(),
+            WM_CLOSE => PostQuitMessage(0), // The rest of NOIR is closing.
             WM_TIMER if w.0 == T_SECOND => {
                 enforce();
                 let icons = tray::prune();
@@ -208,7 +212,8 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
 fn command(s: &Surfaces, c: Cmd, arg: isize) {
     let toggle = |h| if gfx::visible(h) { gfx::fade_out(h) } else { poke(h, 0) };
     match c {
-        Cmd::Launcher => toggle(s.launcher),
+        Cmd::Launcher => apps::launch(apps::LAUNCHER),
+        Cmd::Settings => apps::launch(apps::SETTINGS),
         Cmd::Files => apps::launch(apps::FILES),
         Cmd::Suite => toggle(s.suite),
         Cmd::Dock => poke(s.dock, 1 + arg as usize),
@@ -221,7 +226,10 @@ fn command(s: &Surfaces, c: Cmd, arg: isize) {
             poke(s.osd, 0);
         }
         Cmd::Config => apply_config(),
-        Cmd::Quit => unsafe { PostQuitMessage(0) }, // The guard process puts Windows back.
+        Cmd::Quit => unsafe {
+            apps::tell("exit");
+            PostQuitMessage(0)
+        }, // The guard process puts Windows back.
     }
 }
 
@@ -494,15 +502,17 @@ fn announce_theme() {
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
+/// What Windows runs at sign-in. An entry for another copy, such as an older version, does not count as on.
+fn startup() -> String {
+    format!("\"{}\"", apps::app().display())
+}
+
 pub fn autostart() -> bool {
-    get_str(RUN, "NOIR").is_some()
+    get_str(RUN, "NOIR").is_some_and(|s| s == startup())
 }
 
 pub fn set_autostart(on: bool) {
-    match std::env::current_exe() {
-        Ok(exe) if on => set_str(RUN, "NOIR", &format!("\"{}\"", exe.display())),
-        _ => delete(RUN, "NOIR"),
-    }
+    if on { set_str(RUN, "NOIR", &startup()) } else { delete(RUN, "NOIR") }
 }
 
 // ---- Virtual desktops ----------------------------------------------------------------------------------------------
@@ -593,6 +603,7 @@ fn keyboard_thread() {
 fn win_shortcut(vk: VIRTUAL_KEY) -> Option<Option<(Cmd, isize)>> {
     Some(match vk {
         VK_E => Some((Cmd::Files, 0)),
+        VK_I => Some((Cmd::Settings, 0)),
         VK_S | VK_Q | VK_X => Some((Cmd::Launcher, 0)),
         VK_B | VK_T => None, // Would move focus into the hidden taskbar.
         VIRTUAL_KEY(n @ 0x31..=0x39) => Some((Cmd::Dock, (n - 0x31) as isize)),
@@ -696,7 +707,7 @@ mod tests {
     fn only_shell_shortcuts_are_taken() {
         assert_eq!(win_shortcut(VK_E), Some(Some((Cmd::Files, 0))));
         assert_eq!(win_shortcut(VK_3), Some(Some((Cmd::Dock, 2))));
-        for k in [VK_L, VK_R, VK_D, VK_V, VK_TAB, VK_I, VK_0] {
+        for k in [VK_L, VK_R, VK_D, VK_V, VK_TAB, VK_0] {
             assert_eq!(win_shortcut(k), None);
         }
     }

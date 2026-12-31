@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 description = "A full desktop shell for Windows 10"
 
+[[bin]]
+name = "noir-shell"
+path = "src/main.rs"
+
 [dependencies]
 # Same version `windows` already pulls in; its types appear in Direct2D signatures.
 windows-numerics = "0.2"

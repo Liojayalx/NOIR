@@ -214,8 +214,24 @@ public sealed class Live : INotifyPropertyChanged
 
     // ---- Acting ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>Tells the window something went wrong. Set by the window.</summary>
-    public static Action<string> Say = _ => { };
+    /// <summary>Set by the window: shows a line above the page, reads the page again, and the window itself.</summary>
+    public static Action<string, bool> Tell = (_, _) => { };
+    public static Action Reload = () => { };
+    public static IntPtr Window;
+    public static void Say(string text, bool bad = true) => Tell(text, bad);
+
+    /// <summary>Does something that may take a while, says how it went, and shows what Windows reports afterwards.</summary>
+    public static void Work(Action work) => Win.Run(() =>
+    {
+        Say("Working...", bad: false);
+        try
+        {
+            work();
+            Say("Done.", bad: false);
+        }
+        catch (Exception e) { Say((e as AggregateException)?.InnerException?.Message ?? e.Message); }
+        Reload();
+    });
 
     static void Do(Action work) => Win.Run(() =>
     {
@@ -251,7 +267,7 @@ public sealed class Live : INotifyPropertyChanged
 
     internal static void Uninstall(Win.InstalledApp app)
     {
-        if (MessageBox.Show($"Uninstall {app.Name}?\n\nThis starts the program's own uninstaller.", "NOIR Settings", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (!Ask.Sure($"Uninstall {app.Name}?", "This starts the program's own uninstaller.", "Uninstall")) return;
         var (file, args) = Logic.SplitCommand(app.Uninstall);
         try { Win.Open(file, args); }
         catch (Exception e) { Say(e.Message); }

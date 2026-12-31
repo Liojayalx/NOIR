@@ -107,11 +107,11 @@ impl View for Bar {
             }
             Ev::Click(i @ DESKTOP..GEAR) => shell::go_to_desktop(i - DESKTOP),
             Ev::Click(GEAR) => shell::post(Cmd::Suite, 0),
-            Ev::Click(BATTERY) => apps::launch("ms-settings:powersleep"),
+            Ev::Click(BATTERY) => apps::launch("noir:settings power"),
             Ev::Click(VOLUME) => change_volume(0),
             Ev::Wheel(VOLUME, d) => shell::post(Cmd::Volume, (d * 2.) as isize),
-            Ev::Right(VOLUME) => apps::launch("ms-settings:sound"),
-            Ev::Click(NETWORK) => apps::launch("ms-settings:network"),
+            Ev::Right(VOLUME) => apps::launch("noir:settings sound"),
+            Ev::Click(NETWORK) => apps::launch("noir:settings network"),
             Ev::Click(LOAD) => apps::launch("taskmgr.exe"),
             // Notifications belong to Windows and cannot be redrawn, so this opens its own list of them.
             Ev::Click(BELL) => shell::send_keys(&[(VK_LWIN, true), (VK_A, true), (VK_A, false), (VK_LWIN, false)]),

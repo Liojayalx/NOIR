@@ -20,7 +20,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         (Width, Height) = (Math.Min(Width, SystemParameters.WorkArea.Width), Math.Min(Height, SystemParameters.WorkArea.Height));
         Menu.ItemsSource = Pages.All.Where(p => p.Listed);
-        Live.Say = text => Dispatcher.BeginInvoke(() => Say(text));
+        Live.Tell = (text, bad) => Dispatcher.BeginInvoke(() => Say(text, bad));
+        Live.Reload = () => Dispatcher.BeginInvoke(() => { if (Find.Text == "") Fetch(page); });
         clock.Tick += (_, _) => Tick();
         clock.Start();
         SizeChanged += (_, _) => Arrange();
@@ -32,11 +33,16 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(() => { if (page.Id == "home") Head(); });
         });
         Go(Pages.All.Find(p => p.Id == start) ?? page, remember: false);
+        Closed += (_, _) => clock.Stop();
     }
+
+    /// <summary>Opens a page by its name, for the desktop's buttons.</summary>
+    public void Go(string id) => Go(Pages.All.Find(p => p.Id == id) ?? page);
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        Live.Window = new WindowInteropHelper(this).Handle;
         Look.Scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
     }
 
@@ -56,20 +62,38 @@ public partial class MainWindow : Window
 
         if (to.Id == "home") Fill(Pages.All.Where(p => p.Listed && p.Id != "home").ToList(), "Category");
         else if (!to.Fresh) Fill(to.Items, "Setting");
-        else Rows.ItemsSource = null;
+        else
+        {
+            Rows.ItemsSource = null;
+            Say("Reading...", bad: false);
+        }
+        Fetch(to);
+        Tick();
+    }
 
+    /// <summary>Reads a page's values from Windows, and its rows too when they can change.</summary>
+    void Fetch(Page to)
+    {
         Win.Run(() =>
         {
             if (to.Fresh)
             {
-                to.Renew();
-                Dispatcher.BeginInvoke(() => { if (page == to && Find.Text == "") Fill(to.Items, "Setting"); });
+                string? error = null;
+                try { to.Renew(); }
+                catch (Exception e) { error = (e as AggregateException)?.InnerException?.Message ?? e.Message; }
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (page != to || Find.Text != "") return;
+                    if (error != null) Say(error);
+                    else if (Notice.Text == "Reading...") Say("");
+                    if (error == null) Fill(to.Items, "Setting");
+                });
+                if (error != null) return;
             }
             if (to.Id == "accessibility") foreach (var t in Pages.Tools) t.Control!.Load();
             if (to.Id != "home") foreach (var i in to.Items) i.Control?.Load();
             Live.Now.LoadPage(to.Id);
         });
-        Tick();
     }
 
     void Head()
@@ -123,14 +147,8 @@ public partial class MainWindow : Window
 
     void Open(string target)
     {
-        if (target.StartsWith("noir:"))
-        {
-            Go(Pages.All.Single(p => p.Id == target[5..]));
-            return;
-        }
-        var (file, args) = target.Contains(".exe ") ? Logic.SplitCommand(target) : (target, "");
-        try { Win.Open(file, args); }
-        catch (Exception e) { Say($"This page is not available on this PC. ({e.Message})"); }
+        if (target.StartsWith("noir:")) Go(Pages.All.Single(p => p.Id == target[5..]));
+        else Win.Open(target); // A website.
     }
 
     void Item_Click(object sender, RoutedEventArgs e)
@@ -165,37 +183,19 @@ public partial class MainWindow : Window
     void Nav_Loaded(object sender, RoutedEventArgs e) => MarkMenu();
     void MarkMenu()
     {
-        var shown = page.Listed ? page : Pages.All.Single(p => p.Id == "apps");
+        var shown = page;
+        while (shown.Parent != null) shown = Pages.All.Single(p => p.Id == shown.Parent);
         for (int i = 0; i < Menu.Items.Count; i++)
             if (Menu.ItemContainerGenerator.ContainerFromIndex(i) is ContentPresenter c && VisualTreeHelper.GetChildrenCount(c) > 0 && VisualTreeHelper.GetChild(c, 0) is RadioButton b)
                 b.IsChecked = (Page)b.DataContext == shown;
     }
 
-    void Rename_Click(object sender, RoutedEventArgs e)
-    {
-        var box = new TextBox { Text = Live.Now.PcName, MaxLength = 15, Margin = new(0, 10, 0, 6), Padding = new(8, 6, 8, 6), FontSize = 15, Background = Brushes.Black, Foreground = Brushes.White, CaretBrush = Brushes.White, BorderBrush = Brushes.DimGray };
-        var ok = new Button { Content = "Rename", IsDefault = true };
-        var panel = new StackPanel { Margin = new(22), Children = { new TextBlock { Text = "New name for this PC", FontSize = 16 }, box, new TextBlock { Text = "Up to 15 letters, digits, and hyphens. Windows asks for permission,\nand the name changes after a restart.", Foreground = Brushes.Gray, Margin = new(0, 0, 0, 14) }, ok } };
-        var dialog = new Window
-        {
-            Title = "Rename this PC", Owner = this, Content = panel, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = (Brush)FindResource("Pane"), Foreground = Brushes.White, FontFamily = FontFamily,
-        };
-        box.TextChanged += (_, _) => ok.IsEnabled = Logic.ValidPcName(box.Text) && box.Text != Live.Now.PcName;
-        ok.IsEnabled = false;
-        ok.Click += (_, _) => dialog.DialogResult = true;
-        dialog.PreviewKeyDown += (_, a) => { if (a.Key == Key.Escape) dialog.Close(); };
-        box.SelectAll();
-        box.Focus();
-        if (dialog.ShowDialog() != true) return;
-        // Only letters, digits and hyphens get this far, so the name cannot add anything to the command.
-        try { Win.Open("powershell.exe", $"-NoProfile -WindowStyle Hidden -Command Rename-Computer -NewName '{box.Text}'", admin: true); }
-        catch (Win32Exception ex) { Say(ex.Message); }
-    }
+    void Rename_Click(object sender, RoutedEventArgs e) => Pages.Rename.Run();
 
-    void Say(string text)
+    void Say(string text, bool bad = true)
     {
         Notice.Text = text;
+        Notice.Foreground = (Brush)FindResource(bad ? "Warn" : "Muted");
         Notice.Visibility = text == "" ? Visibility.Collapsed : Visibility.Visible;
     }
 

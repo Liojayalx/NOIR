@@ -9,8 +9,8 @@
     <NoWarn>CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../launch/Catalog.cs" />
-    <Compile Include="../../launch/Scan.cs" />
-    <EmbeddedResource Include="../../launch/apps.json" LogicalName="apps.json" />
+    <Compile Include="../../app/Launch/Catalog.cs" />
+    <Compile Include="../../app/Launch/Scan.cs" />
+    <EmbeddedResource Include="../../app/Launch/apps.json" LogicalName="apps.json" />
   </ItemGroup>
 </Project>

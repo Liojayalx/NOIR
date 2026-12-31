@@ -1,5 +1,6 @@
 //! NOIR Suite: every setting, and the way back to plain Windows.
 use crate::{
+    apps,
     config::{Config, FONTS, THEMES, update},
     gfx::*,
     shell::{self, Cmd},
@@ -11,6 +12,7 @@ const ROW: f32 = 34.;
 const FONT: usize = 100;
 const THEME: usize = 151;
 const EXIT: usize = 152;
+const ALL: usize = 153;
 
 type Field = fn(&mut Config) -> &mut bool;
 const TOGGLES: [(char, &str, Field); 6] = [
@@ -22,7 +24,7 @@ const TOGGLES: [(char, &str, Field); 6] = [
     ('\u{e7e8}', "Start with Windows", |_| unreachable!()),
 ];
 const LAST: usize = TOGGLES.len() - 1;
-const H: f32 = 40. + 44. + 8. + ROW * 7. + 8. + 38. + 8. + 38. + 14.;
+const H: f32 = 40. + 44. + 8. + ROW * 7. + 8. + 38. + 8. + 76. + 14.;
 
 /// Which list the open popup belongs to.
 #[derive(Default)]
@@ -80,7 +82,12 @@ impl View for Suite {
         ui.icon((pick.0 + 110., pick.1, 14., 24.), '\u{e70d}', 8., a(WHITE, 0.7));
 
         y += 46.;
-        card(ui, y, 38.);
+        card(ui, y, 76.);
+        ui.button((16., y + 2., inner - 4., 34.), ALL, 6.);
+        ui.icon((22., y, 20., 38.), '\u{e713}', 13., a(WHITE, 0.88));
+        ui.text((48., y, 230., 38.), "All settings", 11.5, 400, a(WHITE, 0.95), Align::Left);
+        ui.icon((ui.w - 34., y, 12., 38.), '\u{e76c}', 8., a(WHITE, 0.6));
+        y += 38.;
         ui.button((16., y + 2., inner - 4., 34.), EXIT, 6.);
         ui.icon((22., y, 20., 38.), '\u{e7a7}', 13., a(WHITE, 0.88));
         ui.text((48., y, 230., 38.), "Exit NOIR and restore Windows", 11.5, 400, a(WHITE, 0.95), Align::Left);
@@ -101,6 +108,7 @@ impl View for Suite {
             }
             Ev::Menu(i) if self.choosing_font => update(|c| c.font = FONTS[i].into()),
             Ev::Menu(i) => update(|c| c.theme = i),
+            Ev::Click(ALL) => apps::launch(apps::SETTINGS),
             Ev::Click(EXIT) => shell::post(Cmd::Quit, 0),
             Ev::Click(i) if i == FONT + 1 + LAST => shell::set_autostart(!shell::autostart()),
             Ev::Click(i) if i > FONT && i <= FONT + LAST => update(|c| {

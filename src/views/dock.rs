@@ -1,6 +1,6 @@
 //! Floating dock: pinned apps, then anything else that is running.
 use crate::{
-    apps::{self, AppWin, FILES, SUITE},
+    apps::{self, AppWin, FILES, LAUNCHER, SETTINGS, SUITE},
     config::{cfg, update},
     gfx::*,
     shell::activate,
@@ -40,6 +40,8 @@ impl Item {
         match self.key.as_str() {
             FILES => "NOIR Files".into(),
             SUITE => "NOIR Suite".into(),
+            LAUNCHER => "Apps".into(),
+            SETTINGS => "NOIR Settings".into(),
             k => Path::new(k).file_stem().unwrap_or_default().to_string_lossy().into_owned(),
         }
     }
@@ -193,10 +195,12 @@ impl View for Dock {
 /// An app's own icon in greyscale, or a drawn one for NOIR's own windows.
 pub fn app_icon(ui: &mut Ui, r: R, key: &str) {
     let (x, y, w, h) = r;
+    let own = apps::app().to_string_lossy().into_owned();
     match key {
         FILES => folder(ui, r, 0xf2f2f2, 0xa8a8a8, ' '),
         SUITE => ui.icon(r, '\u{e713}', w * 0.86, a(0xdadada, 1.)),
-        _ => match apps::icon(&ui.g, key) {
+        LAUNCHER => ui.icon(r, '\u{e71d}', w * 0.86, a(0xdadada, 1.)),
+        _ => match apps::icon(&ui.g, if key == SETTINGS { &own } else { key }) {
             Some(b) => ui.image(r, &b, 1.),
             None => {
                 ui.fill((x + 1., y + 1., w - 2., h - 2.), a(WHITE, 0.12), 6.);

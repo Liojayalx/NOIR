@@ -5,13 +5,15 @@ use windows::Win32::{
     Foundation::*,
     Graphics::{Direct2D::ID2D1Bitmap, Dwm::*, Gdi::*},
     Storage::{EnhancedStorage::PKEY_AppUserModel_ID, FileSystem::WIN32_FIND_DATAW},
-    System::{Com::*, Threading::*},
-    UI::{Shell::PropertiesSystem::*, Shell::*, WindowsAndMessaging::*},
+    System::{Com::*, DataExchange::COPYDATASTRUCT, Threading::*},
+    UI::{Input::KeyboardAndMouse::*, Shell::PropertiesSystem::*, Shell::*, WindowsAndMessaging::*},
 };
 use windows::core::*;
 
 pub const FILES: &str = "noir:files";
 pub const SUITE: &str = "noir:suite";
+pub const LAUNCHER: &str = "noir:launcher";
+pub const SETTINGS: &str = "noir:settings";
 
 #[derive(Clone, PartialEq)]
 pub struct AppWin {
@@ -76,6 +78,9 @@ fn window_key(h: HWND) -> Option<String> {
     let mut pid = 0;
     unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
     let exe = process_path(pid)?;
+    if exe.eq_ignore_ascii_case(&app().to_string_lossy()) {
+        return Some(SETTINGS.into());
+    }
     if exe.to_lowercase().ends_with("applicationframehost.exe") {
         // Store apps all share this host process; the window itself says which app it is.
         unsafe {
@@ -122,7 +127,7 @@ pub fn same_app(pin: &str, pin_target: Option<&str>, key: &str) -> bool {
         || (pin.to_lowercase().ends_with(".lnk") && stem(pin) == stem(key))
 }
 
-/// The dock's first-run contents: NOIR Files, whatever was pinned to the Windows taskbar, then NOIR Suite.
+/// The dock's first-run contents: the app drawer, NOIR Files, whatever was pinned to the Windows taskbar, then NOIR Suite.
 pub fn default_pins() -> Vec<String> {
     let dir = std::env::var("APPDATA").unwrap_or_default()
         + r"\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar";
@@ -134,7 +139,7 @@ pub fn default_pins() -> Vec<String> {
         .filter(|p| p.to_lowercase().ends_with(".lnk") && stem(p) != "file explorer")
         .collect();
     lnks.sort();
-    [FILES.into()].into_iter().chain(lnks).chain([SUITE.into()]).collect()
+    [LAUNCHER.into(), FILES.into()].into_iter().chain(lnks).chain([SUITE.into()]).collect()
 }
 
 /// Cached icon for a launch key, in greyscale to match the shell.
@@ -252,41 +257,6 @@ pub fn from_hicon(icon: HICON) -> Option<ID2D1Bitmap> {
     }
 }
 
-pub struct App {
-    pub name: String,
-    pub key: String,
-}
-
-/// Everything the Start menu would list, Store apps included.
-pub fn installed() -> Vec<App> {
-    list("shell:AppsFolder")
-}
-
-fn list(folder: &str) -> Vec<App> {
-    let read = || -> Result<Vec<App>> {
-        unsafe {
-            let root: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(folder), None)?;
-            let items: IEnumShellItems = root.BindToHandler(None, &BHID_EnumItems)?;
-            let mut v = vec![];
-            loop {
-                let mut one = [None];
-                if items.Next(&mut one, None).is_err() {
-                    break;
-                }
-                let Some(it) = one[0].take() else { break };
-                let name = |k| it.GetDisplayName(k).map(take_string);
-                if let (Ok(name), Ok(id)) = (name(SIGDN_NORMALDISPLAY), name(SIGDN_PARENTRELATIVEPARSING)) {
-                    v.push(App { name, key: format!("{folder}\\{id}") });
-                }
-            }
-            Ok(v)
-        }
-    };
-    let mut v = read().unwrap_or_default();
-    v.sort_by_cached_key(|a| a.name.to_lowercase());
-    v
-}
-
 pub fn take_string(p: PWSTR) -> String {
     unsafe {
         let s = p.to_string().unwrap_or_default();
@@ -301,11 +271,8 @@ pub fn launch(key: &str) {
     match key.as_str() {
         FILES => spawn_self(&["files"]),
         SUITE => crate::shell::post(crate::shell::Cmd::Suite, 0),
-        k if k.starts_with("ms-settings:") && noir_settings().is_some() => {
-            // shortcut: an open NOIR Settings window only comes to the front, pass the page on if that gets annoying.
-            let page = if k.contains("network") { "network" } else { "system" };
-            _ = std::process::Command::new(noir_settings().unwrap()).arg(page).spawn();
-        }
+        LAUNCHER => _ = std::thread::spawn(|| tell("launcher")),
+        k if k.starts_with(SETTINGS) => _ = std::thread::spawn(move || tell(&key["noir:".len()..])),
         _ => _ = std::thread::spawn(move || unsafe {
             _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             ShellExecuteW(None, None, &HSTRING::from(&key), None, None, SW_SHOWNORMAL);
@@ -313,9 +280,28 @@ pub fn launch(key: &str) {
     }
 }
 
-/// NOIR Settings, when it sits in the same folder as the shell.
-fn noir_settings() -> Option<std::path::PathBuf> {
-    Some(std::env::current_exe().ok()?.with_file_name("NoirSettings.exe")).filter(|p| p.exists())
+/// NOIR.exe, which unpacked and started this shell and holds the app drawer and the settings.
+pub fn app() -> std::path::PathBuf {
+    std::env::var_os("NOIR_APP").map_or_else(|| std::env::current_exe().unwrap_or_default(), Into::into)
+}
+
+/// Asks NOIR.exe for "launcher", "settings", "settings <page>" or "exit", and starts it if it is not running.
+pub fn tell(ask: &str) {
+    unsafe {
+        let Ok(h) = FindWindowExW(Some(HWND_MESSAGE), None, None, w!("NOIR.App")) else {
+            if ask != "exit" && std::env::var_os("NOIR_APP").is_some() {
+                _ = std::process::Command::new(app()).args(ask.split(' ')).spawn();
+            }
+            return;
+        };
+        // Windows only lets the process behind the latest input pass on the right to come to the front.
+        let nudge = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
+        SendInput(&[nudge], size_of::<INPUT>() as i32);
+        _ = AllowSetForegroundWindow(ASFW_ANY);
+        let text: Vec<u16> = ask.encode_utf16().collect();
+        let data = COPYDATASTRUCT { dwData: 0, cbData: text.len() as u32 * 2, lpData: text.as_ptr() as _ };
+        SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&data as *const _ as isize), SMTO_ABORTIFHUNG, 1000, None);
+    }
 }
 
 pub fn spawn_self(args: &[&str]) {
@@ -341,24 +327,6 @@ mod tests {
         assert!(same_app(r"C:\a\Discord.lnk", Some(r"C:\d\Update.exe"), r"C:\d\app-1\Discord.exe"));
         assert!(!same_app(r"C:\a\Discord.lnk", Some(r"C:\d\Update.exe"), r"C:\d\Slack.exe"));
         assert!(!same_app(r"C:\a\code.exe", None, r"C:\b\code.exe"));
-    }
-
-    #[test]
-    fn lists_a_shell_folder() {
-        if on_wine() {
-            return; // It has no BHID_EnumItems.
-        }
-        unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        let d = std::env::temp_dir().join(format!("noir-list-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        for n in ["b.txt", "A.txt", "c.txt"] {
-            std::fs::write(d.join(n), "").unwrap();
-        }
-        let v = list(&d.to_string_lossy());
-        std::fs::remove_dir_all(&d).unwrap();
-        let ids: Vec<&str> = v.iter().map(|a| a.key.rsplit('\\').next().unwrap()).collect();
-        assert_eq!(ids, ["A.txt", "b.txt", "c.txt"]);
-        assert!(!installed().is_empty());
     }
 
     #[test]

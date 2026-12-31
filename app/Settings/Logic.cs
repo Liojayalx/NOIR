@@ -22,6 +22,32 @@ public static class Logic
         return (file, args);
     }
 
+    /// <summary>A PowerShell string that means exactly this text. PowerShell also accepts curly quotes, so those are doubled too.</summary>
+    public static string Quote(string text) => "'" + Regex.Replace(text, "['\u2018\u2019\u201A\u201B]", "$0$0") + "'";
+
+    public static bool IsAddress(string text) => System.Net.IPAddress.TryParse(text, out var a) && a.ToString() == text;
+
+    /// <summary>
+    /// Night light is stored as a small packed record. Byte 18 says whether it is on; when it is, two more bytes follow at 23.
+    /// Null when the record does not look the way it should, so a future Windows is left alone.
+    /// </summary>
+    public static bool? NightLight(byte[]? data) => data is { Length: > 24 } ? data[18] switch { 0x15 => true, 0x13 => false, _ => null } : null;
+    public static byte[] NightLight(byte[] data, bool on)
+    {
+        if (NightLight(data) is not { } was || was == on) return data;
+        List<byte> next = [.. data];
+        next[18] = (byte)(on ? 0x15 : 0x13);
+        if (on) next.InsertRange(23, [0x10, 0]);
+        else next.RemoveRange(23, 2);
+        for (int i = 10; i < 15; i++) // The time stamp: only a newer record is taken over.
+            if (next[i] != 0xFF)
+            {
+                next[i]++;
+                break;
+            }
+        return [.. next];
+    }
+
     /// <summary>Every word typed must appear somewhere in the setting's name, description or page.</summary>
     public static bool Matches(string search, params string[] texts) =>
         search.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => texts.Any(t => t.Contains(w, StringComparison.OrdinalIgnoreCase)));

@@ -4,6 +4,7 @@
         Title="NOIR // LAUNCH" Width="380" FontFamily="Segoe UI" Foreground="White"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" Topmost="True" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources><ResourceDictionary Source="Style.xaml" /></Window.Resources>
   <Border x:Name="Panel" Margin="10" CornerRadius="12" Background="{StaticResource Glass}" BorderBrush="{StaticResource Line}" BorderThickness="1" Opacity="0">
     <Border.RenderTransform><TranslateTransform x:Name="Slide" /></Border.RenderTransform>
     <Grid>
@@ -22,14 +23,14 @@
             <Canvas.Resources>
               <Geometry x:Key="Wing">M16,15 C12,15 8,13.5 6,11 C8,11.6 10,11.6 11.5,11 C7.5,10.5 3.8,8 2.4,4.6 C5,6.6 8,7.4 10.5,7.2 C5.5,5.6 1.5,3 0.5,0.5 C6,2.6 12.5,2.8 14.5,6.5 C15.7,8.8 15.8,12 16,15 Z</Geometry>
             </Canvas.Resources>
-            <Path Data="{StaticResource Wing}" Stroke="#C9CFDB" StrokeThickness="1" StrokeLineJoin="Round" />
-            <Path Data="{StaticResource Wing}" Stroke="#C9CFDB" StrokeThickness="1" StrokeLineJoin="Round">
+            <Path Data="{StaticResource Wing}" Stroke="#CFCFD6" StrokeThickness="1" StrokeLineJoin="Round" />
+            <Path Data="{StaticResource Wing}" Stroke="#CFCFD6" StrokeThickness="1" StrokeLineJoin="Round">
               <Path.RenderTransform><MatrixTransform Matrix="-1,0,0,1,34,0" /></Path.RenderTransform>
             </Path>
           </Canvas>
         </StackPanel>
         <TextBlock x:Name="Subtitle" Margin="0,2,0,14" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
-        <Border x:Name="SearchBox" Height="36" CornerRadius="8" Background="#990A0C11" BorderThickness="1">
+        <Border x:Name="SearchBox" Height="36" CornerRadius="8" Background="#990A0A0C" BorderThickness="1">
           <Border.Style>
             <Style TargetType="Border">
               <Setter Property="BorderBrush" Value="{StaticResource Line}" />
@@ -70,7 +71,7 @@
                 <DataTemplate>
                   <StackPanel Margin="0,0,0,10">
                     <DockPanel Margin="4,0,4,10">
-                      <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="#A9B1C2" />
+                      <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="#B4B4BD" />
                       <Border Height="1" Margin="10,1,0,0" Background="{StaticResource Line}" VerticalAlignment="Center" />
                     </DockPanel>
                     <ItemsControl x:Name="Tiles" ItemsSource="{Binding Tiles}" Focusable="False">
@@ -90,7 +91,7 @@
             </ItemsControl>
             <StackPanel x:Name="ScriptArea">
               <DockPanel Margin="4,0,4,10">
-                <TextBlock Text="SCRIPTS &amp; SYSTEM" FontSize="12" FontWeight="SemiBold" Foreground="#A9B1C2" />
+                <TextBlock Text="SCRIPTS &amp; SYSTEM" FontSize="12" FontWeight="SemiBold" Foreground="#B4B4BD" />
                 <Border Height="1" Margin="10,1,0,0" Background="{StaticResource Line}" VerticalAlignment="Center" />
               </DockPanel>
               <ItemsControl x:Name="Scripts" Focusable="False">
@@ -105,8 +106,18 @@
 
       <!-- Filter bar -->
       <DockPanel Grid.Row="2" Margin="12,8">
-        <Button Style="{StaticResource BarButton}" Content="&#xE721;" ToolTip="Search" AutomationProperties.Name="Search" Click="FocusSearch_Click" />
-        <Button DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="&#xE713;" ToolTip="Edit apps.json" AutomationProperties.Name="Edit apps.json" Click="Settings_Click" />
+        <Button Style="{StaticResource BarButton}" Content="&#xE7E8;" ToolTip="Power" AutomationProperties.Name="Power" Click="Power_Click">
+          <Button.ContextMenu>
+            <ContextMenu>
+              <MenuItem Tag="&#xE72E;" Header="Lock" Click="Lock_Click" />
+              <MenuItem Tag="&#xE708;" Header="Sleep" Click="Sleep_Click" />
+              <MenuItem Tag="&#xF3B1;" Header="Sign out" Click="SignOut_Click" />
+              <MenuItem Tag="&#xE777;" Header="Restart" Click="Restart_Click" />
+              <MenuItem Tag="&#xE7E8;" Header="Shut down" Click="ShutDown_Click" />
+            </ContextMenu>
+          </Button.ContextMenu>
+        </Button>
+        <Button DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="&#xE713;" ToolTip="Settings" AutomationProperties.Name="Settings" Click="Settings_Click" />
         <Border DockPanel.Dock="Left" Width="1" Margin="8,6" Background="{StaticResource Line}" />
         <Border DockPanel.Dock="Right" Width="1" Margin="8,6" Background="{StaticResource Line}" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">

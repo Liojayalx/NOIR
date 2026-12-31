@@ -1,16 +1,9 @@
-<Application x:Class="NoirLaunch.App"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             ShutdownMode="OnExplicitShutdown">
-  <Application.Resources>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <SolidColorBrush x:Key="Glass" Color="#E6111319" />
-    <SolidColorBrush x:Key="Card" Color="#1A1E28" />
-    <SolidColorBrush x:Key="Line" Color="#2A3040" />
-    <SolidColorBrush x:Key="Muted" Color="#8A93A6" />
-    <SolidColorBrush x:Key="Accent" Color="#B5AAFF" />
+    <!-- The drawer's own styles; colors come from App.xaml. -->
+    <SolidColorBrush x:Key="Glass" Color="#EB121214" />
     <Color x:Key="GlowColor">#7C8CFF</Color>
-    <FontFamily x:Key="Glyphs">Segoe MDL2 Assets</FontFamily>
 
     <Duration x:Key="Fast">0:0:0.14</Duration>
     <Storyboard x:Key="GlowOn">
@@ -64,7 +57,7 @@
               </StackPanel>
               <Border x:Name="Badge" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,7,9,0" MinWidth="17" Height="17"
                       Padding="4,0" CornerRadius="8.5" Background="{StaticResource Accent}">
-                <TextBlock Text="{Binding Badge}" FontSize="10" FontWeight="SemiBold" Foreground="#111319" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Badge}" FontSize="10" FontWeight="SemiBold" Foreground="#121214" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
             </Grid>
             <ControlTemplate.Triggers>
@@ -120,7 +113,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid Height="32">
-              <Border Background="#242A37" BorderBrush="#343C4E" BorderThickness="1" CornerRadius="8" />
+              <Border Background="#26262B" BorderBrush="#3A3A41" BorderThickness="1" CornerRadius="8" />
               <Border x:Name="Glow" Opacity="0" Background="#147C8CFF" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="8" />
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Glyphs}" FontSize="12" VerticalAlignment="Center" Margin="0,1,8,0" />
@@ -142,11 +135,11 @@
         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Border>
       <ControlTemplate.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="#1E2430" /></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="#222226" /></Trigger>
         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger>
         <Trigger Property="ToggleButton.IsChecked" Value="True">
-          <Setter TargetName="Box" Property="Background" Value="#242A37" />
-          <Setter TargetName="Box" Property="BorderBrush" Value="#3A4358" />
+          <Setter TargetName="Box" Property="Background" Value="#26262B" />
+          <Setter TargetName="Box" Property="BorderBrush" Value="#45454D" />
         </Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate>
@@ -176,32 +169,4 @@
       </Style.Triggers>
     </Style>
 
-    <Style TargetType="ScrollBar">
-      <Setter Property="Width" Value="5" />
-      <Setter Property="MinWidth" Value="5" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="ScrollBar">
-            <Track x:Name="PART_Track" IsDirectionReversed="True">
-              <Track.Thumb>
-                <Thumb>
-                  <Thumb.Template>
-                    <ControlTemplate TargetType="Thumb"><Border Background="#3A4358" CornerRadius="2.5" /></ControlTemplate>
-                  </Thumb.Template>
-                </Thumb>
-              </Track.Thumb>
-            </Track>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <Style TargetType="ToolTip">
-      <Setter Property="Background" Value="{StaticResource Card}" />
-      <Setter Property="Foreground" Value="#F2F4F8" />
-      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
-      <Setter Property="MaxWidth" Value="320" />
-    </Style>
-
-  </Application.Resources>
-</Application>
+</ResourceDictionary>

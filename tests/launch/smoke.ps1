@@ -1,5 +1,5 @@
 # Drives the published drawer on a real Windows desktop through UI Automation.
-param([string]$Exe = "out\NoirLaunch.exe")
+param([string]$Exe = "out\NOIR.exe")
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type @"
@@ -23,7 +23,7 @@ Set-Content "$desktop\apply_custom.ps1" "Set-Content '$proof' done"
 Remove-Item $proof, "$dir\apps*.json" -ErrorAction Ignore
 '{ "categories": [ { "name": "FROM BEFORE", "apps": [ { "name": "Old" } ] } ] }' | Set-Content "$dir\apps.json" # The first version's format.
 
-$app = Start-Process $Exe -PassThru
+$app = Start-Process $Exe launcher -PassThru
 Start-Sleep 12
 Check "running" (-not $app.HasExited)
 Check "fixed list from before is kept and replaced" ((Get-Content "$dir\apps.old-*.json" -Raw) -match "FROM BEFORE" -and (Get-Content "$dir\apps.json" -Raw) -match '"scan": true')
@@ -70,8 +70,8 @@ Check "drawer hides after launching" (-not [K]::IsWindowVisible($h))
 [K]::AltSpace(); Start-Sleep 2
 Press "Apply Custom"; Start-Sleep 5
 Check "script button runs the script" (Test-Path $proof)
-Start-Process $Exe; Start-Sleep 3
-Check "second start reuses the first" (@(Get-Process NoirLaunch).Count -eq 1 -and [K]::IsWindowVisible($h))
+Start-Process $Exe launcher; Start-Sleep 3
+Check "second start reuses the first" (@(Get-Process NOIR).Count -eq 1 -and [K]::IsWindowVisible($h))
 $cpu = (Get-Process -Id $app.Id).TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $p = Get-Process -Id $app.Id
 $idle = "idle: $([int]($p.TotalProcessorTime.TotalMilliseconds - $cpu)) ms CPU in 5 s, $([int]($p.PrivateMemorySize64 / 1MB)) MB private"; Write-Output "::notice title=launch::$idle"
 Check $idle ($p.TotalProcessorTime.TotalMilliseconds - $cpu -lt 250)
