@@ -119,7 +119,7 @@
                 <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Glyphs}" FontSize="19" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,14,0" />
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock Text="{Binding Name}" FontSize="16" FontFamily="Segoe UI Semibold" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding Status}" FontSize="11" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Status}" FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="30" />
                 </StackPanel>
               </DockPanel>
             </Grid>

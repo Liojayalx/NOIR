@@ -35,6 +35,8 @@ const KEPT: usize = 4 * COLUMNS;
 /// On the tabs from Smileys to Symbols.
 const ICONS: [&str; 8] =
     ["\u{1f600}", "\u{1f44b}", "\u{1f43b}", "\u{1f354}", "\u{1f697}", "\u{26bd}", "\u{1f4a1}", "\u{1f523}"];
+/// What people use most, best first, to begin with when several fit.
+const LIKED: &str = "😂❤🤣👍😭🙏😘🥰😍😊🎉😁💕🥺😅🔥☺🤦♥🤷🙄😆🤗😉🎂🤔👏🙂😳🥳😎👌💜😔💪✨💖👀😋😏😢👉💗😩💯🌹💞🎈💙😃😡💐😜🙈🤞😄🤤🙌🤪❣😀💋💀👇💔😌💓🤩🙃😬😱😴🤭😐🌞😒😇🌸😈🎶✌🎊🥵😞💚☀🖤💰😚👑🎁💥🙋☹😑🥴👈💩✅👋🤮😤🤢🌟❗😥🌈💛😝😫😲🖕‼🔴🌻🤯💃👊🤬🏃😕👁⚡☕🍀💦⭐🦋🤨🌺😹🤘🌷💝💤🤝🐰😓💘🍻😟😣🧐😠🤠😻🌙😛🤙🙊";
 const TONES: [&str; 6] = ["none", "light", "medium-light", "medium", "medium-dark", "dark"];
 const EMOJI_FONT: &str = "Segoe UI Emoji";
 
@@ -63,19 +65,18 @@ fn read(file: &'static str) -> (Vec<Entry>, Vec<&'static str>) {
     (all, tabs)
 }
 
-/// How well an entry fits what is typed, best first: its name, how that starts, words in it, any words it goes by.
-fn rank(e: &Entry, typed: &str) -> Option<u8> {
+/// How well an entry fits what is typed, best first: its very name, then words in it before any others it goes by. Among
+/// those come the ones people like most, then names that begin so.
+fn rank(e: &Entry, typed: &str) -> Option<(bool, bool, usize, bool)> {
     let has = |text: &str, w: &str| text.split([' ', '-', ':', ',', '(']).any(|t| t.starts_with(w));
-    let mut words = typed.split_whitespace();
-    if e.name == typed {
-        Some(0)
-    } else if e.name.starts_with(typed) {
-        Some(1)
-    } else if words.clone().all(|w| has(e.name, w)) {
-        Some(2)
-    } else {
-        words.all(|w| has(e.name, w) || has(e.more, w)).then_some(3)
+    let (name, mut words) = (e.name.to_lowercase(), typed.split_whitespace());
+    let named = name.starts_with(typed) || words.clone().all(|w| has(&name, w));
+    if !named && !words.all(|w| has(&name, w) || has(e.more, w)) {
+        return None;
     }
+    let mut alone = e.s.trim_end_matches('\u{fe0f}').chars();
+    let liked = alone.next().filter(|_| alone.next().is_none()).and_then(|c| LIKED.find(c));
+    Some((name != typed, !named, liked.unwrap_or(usize::MAX), !name.starts_with(typed)))
 }
 
 /// The column of each thing, row by row, for how many columns each takes.
@@ -357,11 +358,17 @@ mod tests {
             fit.sort();
             fit.iter().map(|f| all[f.1].s).collect::<Vec<_>>()
         };
-        assert_eq!(best("fire")[0], "\u{1f525}");
+        for (typed, first) in [("fire", "🔥"), ("heart", "❤️"), ("christmas", "🎄"), ("ok", "👌"), ("cat", "🐈"), ("cake", "🎂"), ("→", "")] {
+            assert_eq!(best(typed).first().copied().unwrap_or_default(), first, "{typed}");
+        }
         assert_eq!(best("thumbs up")[0], "\u{1f44d}");
         assert!(best("lol").contains(&"\u{1f602}") && best("shrug").contains(&"¯\\_(ツ)_/¯"));
         assert!(best("heart red").contains(&"\u{2764}\u{fe0f}"));
         assert!(best("no such thing").is_empty());
+        // Everything can be found by its own name, capitals and all.
+        for e in &all {
+            assert!(rank(e, &e.name.to_lowercase()).is_some_and(|r| !r.0), "{}", e.name);
+        }
     }
 
     #[test]

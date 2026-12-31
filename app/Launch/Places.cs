@@ -84,7 +84,8 @@ public static class Places
             var far = gap.Duration();
             var hours = far.TotalHours == 1 ? "1 hour" : far.Minutes == 0 ? $"{far.TotalHours} hours" : $"{(int)far.TotalHours}:{far.Minutes:00} hours";
             var more = note ?? (gap == TimeSpan.Zero ? "the same as here" : $"{hours} {(gap > TimeSpan.Zero ? "ahead" : "behind")}");
-            all.Add(($"{there:t} in {p.Name}", $"{p.Country} • {(days == 0 ? there.ToString("dddd") : days > 0 ? "the next day" : "the day before")} • {more}"));
+            var day = days > 0 ? " • the next day" : days < 0 ? " • the day before" : note == null ? $" • {there:dddd}" : "";
+            all.Add(($"{there:t} in {p.Name}", $"{p.Country}{day} • {more}"));
         }
         return all;
     }
