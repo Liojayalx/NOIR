@@ -35,7 +35,7 @@ const KEPT: usize = 4 * COLUMNS;
 /// On the tabs from Smileys to Symbols.
 const ICONS: [&str; 8] =
     ["\u{1f600}", "\u{1f44b}", "\u{1f43b}", "\u{1f354}", "\u{1f697}", "\u{26bd}", "\u{1f4a1}", "\u{1f523}"];
-/// What people use most, best first, to begin with when several fit.
+/// What people use most, best first: after the last used, and to begin with when several fit.
 const LIKED: &str = "😂❤🤣👍😭🙏😘🥰😍😊🎉😁💕🥺😅🔥☺🤦♥🤷🙄😆🤗😉🎂🤔👏🙂😳🥳😎👌💜😔💪✨💖👀😋😏😢👉💗😩💯🌹💞🎈💙😃😡💐😜🙈🤞😄🤤🙌🤪❣😀💋💀👇💔😌💓🤩🙃😬😱😴🤭😐🌞😒😇🌸😈🎶✌🎊🥵😞💚☀🖤💰😚👑🎁💥🙋☹😑🥴👈💩✅👋🤮😤🤢🌟❗😥🌈💛😝😫😲🖕‼🔴🌻🤯💃👊🤬🏃😕👁⚡☕🍀💦⭐🦋🤨🌺😹🤘🌷💝💤🤝🐰😓💘🍻😟😣🧐😠🤠😻🌙😛🤙🙊";
 const TONES: [&str; 6] = ["none", "light", "medium-light", "medium", "medium-dark", "dark"];
 const EMOJI_FONT: &str = "Segoe UI Emoji";
@@ -51,7 +51,7 @@ struct Entry {
 
 /// The entries in the file, with the tab they are under, and the names of the tabs.
 fn read(file: &'static str) -> (Vec<Entry>, Vec<&'static str>) {
-    let (mut all, mut tabs) = (vec![], vec!["Recent"]);
+    let (mut all, mut tabs) = (vec![], vec!["Recent and popular"]);
     for l in file.lines().filter(|l| !l.starts_with("# ")) {
         let mut parts = l.split('\t');
         match (parts.next(), parts.next(), parts.next()) {
@@ -74,9 +74,13 @@ fn rank(e: &Entry, typed: &str) -> Option<(bool, bool, usize, bool)> {
     if !named && !words.all(|w| has(&name, w) || has(e.more, w)) {
         return None;
     }
+    Some((name != typed, !named, liked(e).unwrap_or(usize::MAX), !name.starts_with(typed)))
+}
+
+/// The place among those people use most.
+fn liked(e: &Entry) -> Option<usize> {
     let mut alone = e.s.trim_end_matches('\u{fe0f}').chars();
-    let liked = alone.next().filter(|_| alone.next().is_none()).and_then(|c| LIKED.find(c));
-    Some((name != typed, !named, liked.unwrap_or(usize::MAX), !name.starts_with(typed)))
+    alone.next().filter(|_| alone.next().is_none()).and_then(|c| LIKED.find(c))
 }
 
 /// The column of each thing, row by row, for how many columns each takes.
@@ -121,6 +125,7 @@ struct Emoji {
     scroll: f32,
     tone: u32,
     recent: Vec<usize>,
+    popular: Vec<usize>,
     /// Chosen with Shift, waiting for the last one.
     picked: String,
     /// Where the mouse was when a key went down. What moves under it is not meant.
@@ -153,6 +158,8 @@ impl Emoji {
         self.hands = all.iter().filter_map(alone).flat_map(str::chars).collect();
         let kept = get_str(KEY, "Emoji").unwrap_or_default();
         self.recent = kept.split('\t').filter_map(|s| all.iter().position(|e| e.s == s)).take(KEPT).collect();
+        self.popular = (0..all.len()).filter(|&i| liked(&all[i]).is_some()).collect();
+        self.popular.sort_by_key(|&i| liked(&all[i]));
         self.tone = get_dword(KEY, "SkinTone").unwrap_or(0).min(5);
         (self.all, self.tabs) = (all, tabs);
     }
@@ -161,7 +168,12 @@ impl Emoji {
         let typed = self.find.s.trim().to_lowercase();
         self.shown = if typed.is_empty() {
             let tab = self.tab;
-            if tab == RECENT { self.recent.clone() } else { (0..self.all.len()).filter(|&i| self.all[i].tab == tab).collect() }
+            if tab == RECENT {
+                let others = self.popular.iter().filter(|i| !self.recent.contains(i));
+                self.recent.iter().chain(others).copied().collect()
+            } else {
+                (0..self.all.len()).filter(|&i| self.all[i].tab == tab).collect()
+            }
         } else {
             let mut fit: Vec<_> = (0..self.all.len()).filter_map(|i| Some((rank(&self.all[i], &typed)?, i))).collect();
             fit.sort();
@@ -243,8 +255,7 @@ impl View for Emoji {
 
         let area = (10., HEAD + TABS, ui.w - 20., ui.h - HEAD - TABS - FOOT);
         if self.shown.is_empty() {
-            let say = if searching { "Nothing goes by that name" } else { "What you use comes here" };
-            ui.text(area, say, 12., 400, a(WHITE, 0.5), Align::Center);
+            ui.text(area, "Nothing goes by that name", 12., 400, a(WHITE, 0.5), Align::Center);
         }
         if self.rows.is_empty() {
             let span = |&i: &usize| {
@@ -293,8 +304,7 @@ impl View for Emoji {
                 if self.all.is_empty() {
                     self.load();
                 }
-                (self.find, self.picked) = Default::default();
-                self.tab = if self.recent.is_empty() { RECENT + 1 } else { RECENT };
+                (self.find, self.picked, self.tab) = Default::default();
                 self.look();
                 drop_down(h, caret(), W, H);
             }
@@ -348,6 +358,7 @@ mod tests {
         assert_eq!(once.len(), all.len());
         assert!(all.iter().all(|e| !e.s.is_empty() && !e.name.is_empty()));
         assert!(all.iter().any(|e| e.s == "+" && !e.tones)); // The plus sign itself.
+        assert_eq!(all.iter().filter_map(liked).collect::<HashSet<_>>().len(), LIKED.chars().count());
     }
 
     #[test]

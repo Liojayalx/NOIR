@@ -19,7 +19,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
         test: [features.ps1 keys, features.ps1 emoji]
-        again: [1, 2, 3, 4, 5]
+        again: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6

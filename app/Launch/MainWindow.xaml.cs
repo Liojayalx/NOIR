@@ -306,7 +306,7 @@ public partial class MainWindow : Window
         Entry("Shut down", "E7E8", () => Sure("Shut down", "/s /t 0")),
         Entry("Emoji and signs", "E76E", () =>
         {
-            if (previous != 0) SetForegroundWindow(previous); // Where they are typed.
+            GiveBack(); // They are typed there.
             Noir.App.TellDesktop("show emoji");
         }),
         Entry("Empty Recycle Bin", "E74D", () => Task.Run(() => SHEmptyRecycleBin(0, null, 0))),
@@ -317,7 +317,7 @@ public partial class MainWindow : Window
     void Sure(string what, string how)
     {
         if (NoirSettings.Ask.Sure($"{what} now?", "Apps that are open will be closed.", what)) End(how);
-        else if (previous != 0) SetForegroundWindow(previous); // Otherwise the hidden drawer would have the keyboard.
+        else GiveBack(); // Otherwise the hidden drawer would have the keyboard.
     }
 
     /// <summary>Names all settings once, in the background. Lists of devices and apps are not among them.</summary>
@@ -498,13 +498,20 @@ public partial class MainWindow : Window
         if (!open) return;
         open = false;
         closedAt = DateTime.UtcNow;
-        if (restoreFocus && previous != 0) SetForegroundWindow(previous);
+        if (restoreFocus) GiveBack();
         Animate(to: 0);
         // Not when the animation says it is done: it never does if a window opens at that moment, and the drawer would stay, unseen.
         await Task.Delay(FadeTime);
         if (open) return;
         Hide();
         then?.Invoke();
+    }
+
+    /// <summary>Gives the keyboard back to the window in use before. That can have been a panel of the desktop, which has gone since: then Windows
+    /// picks the next window when the drawer goes.</summary>
+    void GiveBack()
+    {
+        if (IsWindowVisible(previous)) SetForegroundWindow(previous);
     }
 
     static TimeSpan FadeTime => TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 170 : 0);
@@ -531,4 +538,5 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int index, int value);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
 }

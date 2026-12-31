@@ -316,7 +316,8 @@ if ($Part -eq "keys") {
   [F]::Front($two.MainWindowHandle); [F]::Hold(0x5B); $all = 1..25 | ForEach-Object { [F]::Hold(0x5A); [F]::Shown("NOIR Layouts") }; [F]::Release(0x5A); [F]::Release(0x5B); Start-Sleep 1
   Check "a shortcut that is held opens its panel once: $(($all | ForEach-Object { [int]$_ }) -join '')" ([F]::Shown("NOIR Layouts") -and ($all -join "") -notmatch "TrueFalse"); [F]::Keys(0x1B); Start-Sleep 1
   $d = [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR // LAUNCH"); [F]::Hold(0x5B); [F]::Keys(0x5A); Start-Sleep 2; [F]::Keys(0x5B); $seen = Until 3 { [F]::GetForegroundWindow() -eq $d }
-  Check "a Windows key whose release got lost, as on the lock screen, opens the drawer the next time" $seen; [F]::Keys(0x1B); Start-Sleep 1
+  Check "a Windows key whose release got lost, as on the lock screen, opens the drawer the next time" $seen; Start-Sleep 1; [F]::Keys(0x1B)
+  Check "Esc gives the keyboard to the window in use, not to the panel that was open before" (Until 3 { [F]::GetForegroundWindow() -eq $two.MainWindowHandle })
   [F]::Listen(); $t = [Diagnostics.Stopwatch]::StartNew(); [F]::Keys(0x5B); $seen = Until 5 { [F]::GetForegroundWindow() -eq $d }
   Check "with another program listening to the keyboard, the Windows key still opens the drawer: $($t.ElapsedMilliseconds) ms, shown $([F]::IsWindowVisible($d))" ($seen -and $t.ElapsedMilliseconds -lt 1500); [F]::Keys(0x1B); Start-Sleep 1
   [F]::Hold(0x5B); [F]::Keys(0x5A); [F]::Release(0x5B); Check "and shortcuts work" (Until 3 { [F]::Shown("NOIR Layouts") }); [F]::Keys(0x1B)
