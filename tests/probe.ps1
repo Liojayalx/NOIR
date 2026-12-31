@@ -15,6 +15,7 @@ public static class F {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool draw);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int n);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int r, int n);
@@ -49,7 +50,9 @@ public static class F {
   public static void Down() { mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(60); }
   public static void Up() { mouse_event(4, 0, 0, 0, IntPtr.Zero); Thread.Sleep(60); }
   public static void Wheel(int n) { mouse_event(0x800, 0, 0, n, IntPtr.Zero); Thread.Sleep(40); }
-  public static void Front(IntPtr h) { Keys(0x87); SetForegroundWindow(h); Thread.Sleep(300); }
+  // Windows now and then refuses once.
+  public static int Refused;
+  public static void Front(IntPtr h) { for (int i = 0; i < 5; i++) { Keys(0x87); SetForegroundWindow(h); Thread.Sleep(300); if (GetForegroundWindow() == h) return; Refused++; } }
   public static void Pump(int ms) { var t = System.Diagnostics.Stopwatch.StartNew(); while (t.ElapsedMilliseconds < ms) { Application.DoEvents(); Thread.Sleep(5); } }
 
   [ComImport, Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -183,7 +186,7 @@ function Pic($name, $h, $margin = 6) {
 }
 # How much memory and processor time NOIR takes, and what moving over the emoji costs.
 function Mem($what) { Get-Process NOIR, noir-shell -ErrorAction Ignore | Group-Object Name | ForEach-Object { "$what`: $($_.Name) $([int](($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB)) MB in use, $([int](($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)) MB of its own" } }
-function Used($name) { (Get-Process $name | Measure-Object { $_.TotalProcessorTime.TotalMilliseconds } -Sum).Sum }
+function Used($name) { (Get-Process $name | ForEach-Object { $_.TotalProcessorTime.TotalMilliseconds } | Measure-Object -Sum).Sum }
 $S = "NOIR Settings"; $none = [IntPtr]::Zero
 [F]::Move(5, 400); Start-Sleep 5; Mem "started"
 $a1 = Used noir-shell; $b1 = Used NOIR; Start-Sleep 15; "idle for 15 s: desktop $([int]((Used noir-shell) - $a1)) ms, drawer $([int]((Used NOIR) - $b1)) ms"

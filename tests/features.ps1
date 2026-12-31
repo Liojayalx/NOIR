@@ -15,6 +15,7 @@ public static class F {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool draw);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int n);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int r, int n);
@@ -49,7 +50,9 @@ public static class F {
   public static void Down() { mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(60); }
   public static void Up() { mouse_event(4, 0, 0, 0, IntPtr.Zero); Thread.Sleep(60); }
   public static void Wheel(int n) { mouse_event(0x800, 0, 0, n, IntPtr.Zero); Thread.Sleep(40); }
-  public static void Front(IntPtr h) { Keys(0x87); SetForegroundWindow(h); Thread.Sleep(300); }
+  // Windows now and then refuses once.
+  public static int Refused;
+  public static void Front(IntPtr h) { for (int i = 0; i < 5; i++) { Keys(0x87); SetForegroundWindow(h); Thread.Sleep(300); if (GetForegroundWindow() == h) return; Refused++; } }
   public static void Pump(int ms) { var t = System.Diagnostics.Stopwatch.StartNew(); while (t.ElapsedMilliseconds < ms) { Application.DoEvents(); Thread.Sleep(5); } }
 
   [ComImport, Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -346,7 +349,9 @@ if ($Part -eq "emoji") {
   Check "the wheel scrolls: $(($first | Select-Object -Last 1)), then $((Things $E | Where-Object Button | Select-Object -Last 1).Name)" ((Things $E | Where-Object Button | Select-Object -Last 1).Name -ne ($first | Select-Object -Last 1)); [F]::Wheel(480); Start-Sleep 1
   $was = Typed; [F]::Hold(0x10); Point (Thing $E "melon"); [F]::Click(2); Point (Thing $E "lemon"); [F]::Click(2); [F]::Release(0x10); Start-Sleep 1; Check "with Shift the panel stays" ([F]::Shown($E) -and (Typed) -eq $was)
   [F]::Click(2); Check "and all of them are typed with the last" (Until 3 { (Typed).EndsWith((Is 0x1F348, 0x1F34B, 0x1F34B)) })
-  [void](Panel); Letters "shrug"; [void](Press $E "shrug"); Check "text faces too: $((Typed).Substring([math]::Max(0, (Typed).Length - 9)))" (Until 3 { (Typed).EndsWith([char]0xAF + "\_(" + [char]0x30C4 + ")_/" + [char]0xAF) })
+  [void](Panel); Letters "shrug"; [void](Press $E "shrug"); $ok = Until 3 { (Typed).EndsWith([char]0xAF + "\_(" + [char]0x30C4 + ")_/" + [char]0xAF) }; Check "text faces too: $((Typed).Substring([math]::Max(0, (Typed).Length - 9)))" $ok
+  $places = 260, 330, 420 | ForEach-Object { [void][F]::MoveWindow($pad.MainWindowHandle, 300, $_, 500, 300, $true); [void](Panel); $r = [F]::Rect([F]::Noir($E)); [F]::Keys(0x1B); Start-Sleep 1; $r }
+  Check "wherever the text is, all of the panel is on the screen: $($places -join ' and ')" (@($places | Where-Object { $_.Top -ge 28 -and $_.Bottom -le 768 -and $_.Left -ge 0 -and $_.Right -le 1024 }).Count -eq 3)
   $was = Typed; [void](Panel); Letters "xyzzy"; Check "nothing found says so" ((Names $E) -like "*Nothing goes by that name*"); [F]::Keys(0x1B)
   Check "Esc closes it, and Notepad has the focus as before" ((Until 3 { -not [F]::Shown($E) }) -and [F]::GetForegroundWindow() -eq $pad.MainWindowHandle -and (Typed) -eq $was)
 }
@@ -446,6 +451,7 @@ if ($Part -eq "tray") {
   [F]::Untray(23); [F]::Pump(500); Check "and it closes with the last of them" (Until 3 { -not [F]::Shown("NOIR Tray") })
 }
 if ($pad) { Stop-Process -Id $pad.Id -Force -ErrorAction Ignore }; Get-Process notepad -ErrorAction Ignore | Stop-Process -Force
+if ([F]::Refused) { Write-Output "::notice title=features $Part::a window of the test did not come to the front at once: $([F]::Refused) times" }
 $now = Desktop; Check "the desktop never had to start again: $began, $now" ($now -eq $(if ($Part -eq "notes") { "" } else { $began }))
 Start-Process $Exe exit; Start-Sleep 4
 if ($failed) { exit 1 }

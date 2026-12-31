@@ -1049,11 +1049,13 @@ pub fn show(h: HWND, activate: bool) {
 
 /// Opens a flyout below (or above) a button elsewhere, as wide and high as given, or just fits it if it is open already.
 pub fn drop_down(h: HWND, from: RECT, w: f32, hh: f32) {
-    let (k, m) = (scale(h), screen_rect(unsafe { MonitorFromRect(&from, MONITOR_DEFAULTTONEAREST) }, false));
+    let screen = unsafe { MonitorFromRect(&from, MONITOR_DEFAULTTONEAREST) };
+    let (k, m, top) = (scale(h), screen_rect(screen, false), screen_rect(screen, true).top);
     let (w, hh) = ((w * k) as i32, (hh * k) as i32);
     let x = ((from.left + from.right - w) / 2).min(m.right - w - 8).max(m.left + 8);
     let y = if from.top < (m.top + m.bottom) / 2 { from.bottom + 8 } else { from.top - hh - 8 };
-    place(h, x, y, w, hh);
+    // Next to the middle of a small screen there may be too little room either way.
+    place(h, x, y.min(m.bottom - hh - 8).max(top), w, hh);
     if visible(h) { redraw(h) } else { show(h, true) }
 }
 

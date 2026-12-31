@@ -1,4 +1,4 @@
-name: "Temporary: before and after"
+name: "Temporary: what it costs, and pictures"
 on: [push]
 permissions:
   contents: read
@@ -7,30 +7,11 @@ jobs:
   before:
     timeout-minutes: 6
     runs-on: windows-2022
-    strategy:
-      fail-fast: false
-      matrix:
-        test: [probe.ps1 emoji, features.ps1 keys]
-        again: [1, 2, 3]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with: { name: noir, path: out, run-id: 53042812754, github-token: "${{ github.token }}" }
-      - run: tests\${{ matrix.test }}
-        shell: powershell
-  after:
-    timeout-minutes: 6
-    runs-on: windows-2022
-    strategy:
-      fail-fast: false
-      matrix:
-        test: [probe.ps1 emoji, features.ps1 keys]
-        again: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v8
-        with: { name: noir-probe, path: out, run-id: 53051683050, github-token: "${{ github.token }}" }
-      - run: tests\${{ matrix.test }}
+      - run: tests\probe.ps1 emoji
         shell: powershell
   build:
     runs-on: windows-2022
@@ -47,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        test: [features.ps1 emoji, features.ps1 layout, features.ps1 keys]
+        test: [probe.ps1 emoji, probe2.ps1 emoji]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
