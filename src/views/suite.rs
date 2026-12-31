@@ -8,11 +8,14 @@ use crate::{
 use windows::Win32::Foundation::HWND;
 
 const W: f32 = 314.;
-const ROW: f32 = 34.;
+const ROW: f32 = 32.;
 const FONT: usize = 100;
-const THEME: usize = 151;
 const EXIT: usize = 152;
 const ALL: usize = 153;
+const THEME: usize = 200;
+/// Themes in a row, one dot each.
+const DOTS: usize = 12;
+const DOT: f32 = 22.;
 
 type Field = fn(&mut Config) -> &mut bool;
 const TOGGLES: [(char, &str, Field); 7] = [
@@ -25,16 +28,16 @@ const TOGGLES: [(char, &str, Field); 7] = [
     ('\u{e7e8}', "Start with Windows", |_| unreachable!()),
 ];
 const LAST: usize = TOGGLES.len() - 1;
-const H: f32 = 40. + 44. + 8. + ROW * (TOGGLES.len() + 1) as f32 + 8. + 38. + 8. + 76. + 14.;
 
-/// Which list the open popup belongs to.
-#[derive(Default)]
-struct Suite {
-    choosing_font: bool,
-}
+struct Suite;
 
 pub fn create() -> HWND {
-    window("NOIR Suite", false, (0, 0, W as i32, H as i32), Box::new(Suite::default()))
+    window("NOIR Suite", false, (0, 0, W as i32, 10), Box::new(Suite))
+}
+
+/// Height of the card with the themes.
+fn themes() -> f32 {
+    40. + DOT * THEMES.len().div_ceil(DOTS) as f32
 }
 
 impl View for Suite {
@@ -73,16 +76,22 @@ impl View for Suite {
         }
 
         y += ROW + 8.;
-        card(ui, y, 38.);
-        ui.icon((22., y, 20., 38.), '\u{e790}', 14., a(WHITE, 0.88));
-        ui.text((48., y, 160., 38.), "Theme Profile", 11.5, 400, a(WHITE, 0.95), Align::Left);
-        let pick = (ui.w - 152., y + 7., 130., 24.);
-        ui.fill(pick, a(WHITE, 0.06), 5.);
-        ui.button(pick, THEME, 5.);
-        ui.text((pick.0 + 8., pick.1, 100., 24.), THEMES[c.theme].0, 11., 400, a(WHITE, 0.95), Align::Left);
-        ui.icon((pick.0 + 110., pick.1, 14., 24.), '\u{e70d}', 8., a(WHITE, 0.7));
+        card(ui, y, themes());
+        ui.icon((22., y, 20., 34.), '\u{e790}', 14., a(WHITE, 0.88));
+        ui.text((48., y, 160., 34.), "Theme Profile", 11.5, 400, a(WHITE, 0.95), Align::Left);
+        ui.text((ui.w - 172., y, 148., 34.), THEMES[c.theme].0, 11., 400, a(WHITE, 0.65), Align::Right);
+        let left = (ui.w - DOT * DOTS as f32) / 2.;
+        for (i, &(name, accent, _)) in THEMES.iter().enumerate() {
+            let r = (left + DOT * (i % DOTS) as f32, y + 34. + DOT * (i / DOTS) as f32, DOT, DOT);
+            let k = 6.5 + ui.hot(r, THEME + i).min(1.);
+            ui.fill((r.0 + 11. - k, r.1 + 11. - k, k * 2., k * 2.), a(accent, 1.), k);
+            if i == c.theme {
+                ui.stroke((r.0 + 1., r.1 + 1., 20., 20.), a(WHITE, 0.9), 10.);
+            }
+            ui.tip(THEME + i, name);
+        }
 
-        y += 46.;
+        y += themes() + 8.;
         card(ui, y, 76.);
         ui.button((16., y + 2., inner - 4., 34.), ALL, 6.);
         ui.icon((22., y, 20., 38.), '\u{e713}', 13., a(WHITE, 0.88));
@@ -98,17 +107,14 @@ impl View for Suite {
         match ev {
             Ev::Poke(_) => {
                 let (k, m) = (scale(h), monitor_rect(h, true));
-                let (w, hh) = ((W * k) as i32, (H * k) as i32);
-                place(h, m.right - w - (24. * k) as i32, m.top + (24. * k) as i32, w, hh);
+                let high = 40. + 44. + 8. + ROW * (TOGGLES.len() + 1) as f32 + 8. + themes() + 8. + 76. + 14.;
+                let (w, hh, gap) = ((W * k) as i32, (high * k) as i32, (24. * k) as i32);
+                place(h, m.right - w - gap, (m.top + gap).min(m.bottom - hh).max(m.top), w, hh);
                 show(h, true);
             }
-            Ev::Click(id @ (FONT | THEME)) => {
-                self.choosing_font = id == FONT;
-                let names: Vec<&str> = if id == FONT { FONTS.to_vec() } else { THEMES.map(|t| t.0).to_vec() };
-                popup(h, cursor(), names.iter().enumerate().map(|(i, n)| (n.to_string(), i)).collect());
-            }
-            Ev::Menu(i) if self.choosing_font => update(|c| c.font = FONTS[i].into()),
-            Ev::Menu(i) => update(|c| c.theme = i),
+            Ev::Click(FONT) => popup(h, cursor(), FONTS.iter().enumerate().map(|(i, n)| (n.to_string(), i)).collect()),
+            Ev::Menu(i) => update(|c| c.font = FONTS[i].into()),
+            Ev::Click(i) if i >= THEME => update(|c| c.theme = i - THEME),
             Ev::Click(ALL) => apps::launch(apps::SETTINGS),
             Ev::Click(EXIT) => shell::post(Cmd::Quit, 0),
             Ev::Click(i) if i == FONT + 1 + LAST => shell::set_autostart(!shell::autostart()),

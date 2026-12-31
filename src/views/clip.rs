@@ -134,7 +134,7 @@ fn read(i: &ClipboardHistoryItem) -> Result<(String, bool)> {
 }
 
 /// Where text is being typed.
-fn caret() -> Option<RECT> {
+pub fn caret() -> Option<RECT> {
     unsafe {
         let mut g = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
         GetGUIThreadInfo(0, &mut g).ok()?;

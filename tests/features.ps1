@@ -1,5 +1,5 @@
 # Uses NOIR's own parts the way a person does, with the mouse, the keyboard and a screen reader's view of them.
-param([ValidateSet("bar", "layout", "sound", "media", "tray", "notes", "dock", "crowd", "menu", "band", "keys", "clip", "drawer")][string]$Part, [string]$Exe = "out\NOIR.exe")
+param([ValidateSet("bar", "layout", "sound", "media", "tray", "notes", "dock", "crowd", "menu", "band", "keys", "clip", "emoji", "drawer")][string]$Part, [string]$Exe = "out\NOIR.exe")
 $ErrorActionPreference = "Stop"
 # They change what is pinned, the clipboard history, the keyboard layouts and more.
 if (-not $env:CI -and $env:USERNAME -ne "WDAGUtilityAccount") { throw "These tests change settings, so they only run in Windows Sandbox: open tests\sandbox.cmd." }
@@ -316,6 +316,28 @@ if ($Part -eq "clip") {
     [void](Press "NOIR Clipboard" "*second line*"); Start-Sleep 2; $e = $A::FromHandle($pad.MainWindowHandle).FindFirst("Descendants", (New-Object Windows.Automation.OrCondition (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)), (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::Document))))
     $t = $e.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(200); Check "and pastes it into the window in use: '$($t.Trim())'" ($t -like "*second line*")
   }
+}
+if ($Part -eq "emoji") {
+  $E = "NOIR Emoji"; $pad = Notepad "typed"; $kinds = [Windows.Automation.ControlType]::Edit, [Windows.Automation.ControlType]::Document | ForEach-Object { New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, $_) }
+  $doc = $A::FromHandle($pad.MainWindowHandle).FindFirst("Descendants", (New-Object Windows.Automation.OrCondition $kinds))
+  function Typed { $doc.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(500).Trim() }
+  function Panel { [F]::Front($pad.MainWindowHandle); [F]::Hold(0x5B); [F]::Keys(0xBE); [F]::Release(0x5B); $ok = Until 10 { [F]::Shown($E) }; Start-Sleep 1; $ok }
+  function Letters($text) { $text.ToUpper().ToCharArray() | ForEach-Object { [F]::Keys([byte]$_) }; Start-Sleep 1 }
+  function At { (Things $E | Where-Object Focus).Name }
+  function Is($codes) { ($codes | ForEach-Object { [char]::ConvertFromUtf32($_) }) -join "" }
+  $t = [Diagnostics.Stopwatch]::StartNew(); $ok = Panel; Check "Win+. opens the panel after $($t.ElapsedMilliseconds - 1000) ms: $((Names $E).Substring(0, 300))" ($ok -and (Names $E) -like "*grinning face*")
+  Letters "fire"; Check "typing searches: $(At)" ((At) -eq "fire"); [F]::Keys(0x0D); Check "Enter types it into Notepad" ((Until 3 { (Typed).EndsWith((Is 0x1F525)) }) -and -not [F]::Shown($E))
+  [F]::Hear(); [void](Panel); Check "it comes first the next time: $(At)" ((At) -eq "fire")
+  [void](Press $E "People"); Start-Sleep 1; [F]::Keys(0x27); Start-Sleep -Milliseconds 300; [F]::Keys(0x28); Start-Sleep 1; $down = At; [F]::Keys(0x26); [F]::Keys(0x25); Start-Sleep 1
+  Check "the arrow keys go through the rows, from $down back to $(At), and a screen reader hears it: $([F]::Heard -join ', ')" ((At) -eq "waving hand" -and $down -and $down -ne "waving hand" -and [F]::Heard -contains $down)
+  [void](Press $E "Skin tone*"); Start-Sleep 1; [void](Press $E "waving hand"); Check "hands come in the skin tone chosen" (Until 3 { (Typed).EndsWith((Is 0x1F44B, 0x1F3FB)) })
+  [void](Panel); [void](Press $E "Food"); Start-Sleep 1; $first = @(Things $E | Where-Object Button | ForEach-Object Name); [F]::Move([int](Thing $E "grapes").Rect.X + 20, [int](Thing $E "grapes").Rect.Y + 20); [F]::Wheel(-240); Start-Sleep 1
+  Check "the wheel scrolls: $(($first | Select-Object -Last 1)), then $((Things $E | Where-Object Button | Select-Object -Last 1).Name)" ((Things $E | Where-Object Button | Select-Object -Last 1).Name -ne ($first | Select-Object -Last 1)); [F]::Wheel(480); Start-Sleep 1
+  $was = Typed; [F]::Hold(0x10); Point (Thing $E "melon"); [F]::Click(2); Point (Thing $E "lemon"); [F]::Click(2); [F]::Release(0x10); Start-Sleep 1; Check "with Shift the panel stays" ([F]::Shown($E) -and (Typed) -eq $was)
+  [F]::Click(2); Check "and all of them are typed with the last" (Until 3 { (Typed).EndsWith((Is 0x1F348, 0x1F34B, 0x1F34B)) })
+  [void](Panel); Letters "shrug"; [void](Press $E "shrug"); Check "text faces too: $((Typed).Substring([math]::Max(0, (Typed).Length - 9)))" (Until 3 { (Typed).EndsWith([char]0xAF + "\_(" + [char]0x30C4 + ")_/" + [char]0xAF) })
+  $was = Typed; [void](Panel); Letters "xyzzy"; Check "nothing found says so" ((Names $E) -like "*Nothing goes by that name*"); [F]::Keys(0x1B)
+  Check "Esc closes it, and Notepad has the focus as before" ((Until 3 { -not [F]::Shown($E) }) -and [F]::GetForegroundWindow() -eq $pad.MainWindowHandle -and (Typed) -eq $was)
 }
 if ($Part -eq "media") {
   $page = "$env:TEMP\song.html"

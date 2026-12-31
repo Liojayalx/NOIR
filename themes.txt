@@ -1,0 +1,26 @@
+# NOIR's themes, for the desktop (src/config.rs) and the drawer and settings (app/Theme.cs): name, accent colour, tint of
+# the glass, and the wallpaper that goes with it. The place in the list is what is saved, so new ones go to the end.
+Dark Angel Noir	9a97e8	161616	Halo
+Blood Moon	e5646e	181112	Halo
+Halo	e4e4e4	101010	Silk
+Midnight	5b8def	0f131c	Stars
+Emerald	4cc38a	0f1613	Aurora
+Ember	f0954a	19130e	Peaks
+Sakura	f29bc1	1a1216	Silk
+Frost	8fd3f4	10161a	Peaks
+Toxic	b6e34b	12160c	Grid
+Gold	e3b341	17140c	Halo
+Violet	b57bee	150f1b	Aurora
+Ocean	3fb6c6	0d1618	Silk
+Rose	f06a92	1a1015	Halo
+Mint	7fe0c2	0f1714	Aurora
+Lava	ff6a3d	1a0f0b	Peaks
+Lavender	c6b6ff	141319	Stars
+Cyber	19e3e3	0a1416	Grid
+Neon	ff4fd8	170c16	Grid
+Forest	6faa5c	10150e	Peaks
+Sand	d9c3a1	171511	Silk
+Steel	9fb0c3	12151a	Peaks
+Cherry	d94862	170f11	Stars
+Indigo	6d78f7	0f1020	Stars
+Sunset	ff9e7d	1a1210	Grid

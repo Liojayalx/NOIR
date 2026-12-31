@@ -8,7 +8,7 @@ use crate::{
     config::{self, cfg, delete, get_bin, get_dword, get_str, set_dword, set_str},
     gfx::{self, M_POKE, redraw},
     media, notes, sys, taskband, tray,
-    views::{bar, calendar, clip, dock, layouts, notes as note_views, preview, sound, suite, switcher},
+    views::{bar, calendar, clip, dock, emoji, layouts, notes as note_views, preview, sound, suite, switcher},
 };
 use std::{
     cell::{Cell, OnceCell},
@@ -42,6 +42,7 @@ pub enum Cmd {
     /// The tray icons that do not fit in the bar.
     More,
     Clipboard,
+    Emoji,
     Layouts,
     /// All windows at a glance.
     Overview,
@@ -62,7 +63,7 @@ pub enum Cmd {
     Config,
     Quit,
 }
-const CMDS: [Cmd; 21] = [
+const CMDS: [Cmd; 22] = [
     Cmd::Launcher,
     Cmd::Settings,
     Cmd::Files,
@@ -72,6 +73,7 @@ const CMDS: [Cmd; 21] = [
     Cmd::Notes,
     Cmd::More,
     Cmd::Clipboard,
+    Cmd::Emoji,
     Cmd::Layouts,
     Cmd::Overview,
     Cmd::OnTop,
@@ -124,6 +126,7 @@ struct Surfaces {
     more: HWND,
     preview: HWND,
     clip: HWND,
+    emoji: HWND,
     layouts: HWND,
 }
 thread_local! {
@@ -202,6 +205,7 @@ pub fn run() -> Result<()> {
             more: bar::create_more(),
             preview,
             clip: clip::create(),
+            emoji: emoji::create(),
             layouts: layouts::create(),
         };
         _ = SURFACES.with(|c| c.set(s));
@@ -471,6 +475,7 @@ fn command(s: &Surfaces, c: Cmd, arg: isize) {
         Cmd::Notes => toggle(s.notes),
         Cmd::More => toggle(s.more),
         Cmd::Clipboard => toggle(s.clip),
+        Cmd::Emoji => toggle(s.emoji),
         Cmd::Layouts => toggle(s.layouts),
         Cmd::Overview => poke(s.switcher, switcher::ALL),
         Cmd::OnTop => {
@@ -1057,35 +1062,43 @@ fn desktop_steps(count: usize, now: usize, to: usize) -> (VIRTUAL_KEY, usize) {
 
 // ---- Keyboard ------------------------------------------------------------------------------------------------------
 
-/// (key, pressed) pairs, invisible to NOIR's own hook. They are sent from a thread of their own: from inside the hook,
-/// every other program with a keyboard hook would have to time out first.
+/// (key, pressed) pairs, invisible to NOIR's own hook.
 pub fn send_keys(keys: &[(VIRTUAL_KEY, bool)]) {
-    static OUT: OnceLock<Sender<Vec<(VIRTUAL_KEY, bool)>>> = OnceLock::new();
+    let one = |&(vk, down): &(VIRTUAL_KEY, bool)| {
+        let mut flags = if down { KEYBD_EVENT_FLAGS(0) } else { KEYEVENTF_KEYUP };
+        if matches!(vk, VK_LWIN | VK_RWIN | VK_LEFT | VK_RIGHT) {
+            flags |= KEYEVENTF_EXTENDEDKEY;
+        }
+        KEYBDINPUT { wVk: vk, dwFlags: flags, ..Default::default() }
+    };
+    send(keys.iter().map(one).collect());
+}
+
+/// Types a text into the window in use, as a keyboard with these characters on it would.
+pub fn type_text(s: &str) {
+    let one = |c: u16| {
+        let key = KEYBDINPUT { wScan: c, dwFlags: KEYEVENTF_UNICODE, ..Default::default() };
+        [key, KEYBDINPUT { dwFlags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, ..key }]
+    };
+    send(s.encode_utf16().flat_map(one).collect());
+}
+
+/// From a thread of its own: from inside the hook, every other program with a keyboard hook would have to time out first.
+fn send(keys: Vec<KEYBDINPUT>) {
+    static OUT: OnceLock<Sender<Vec<KEYBDINPUT>>> = OnceLock::new();
     let out = OUT.get_or_init(|| {
         let (tx, rx) = channel::<Vec<_>>();
         std::thread::spawn(move || {
             unsafe { _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) };
-            rx.iter().for_each(|k| send_now(&k));
+            for keys in rx {
+                let one = |ki| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } };
+                let input: Vec<_> = keys.into_iter().map(|k| one(KEYBDINPUT { dwExtraInfo: OURS, ..k })).collect();
+                unsafe { SendInput(&input, size_of::<INPUT>() as i32) };
+            }
         });
         tx
     });
-    _ = out.send(keys.into());
-}
-
-fn send_now(keys: &[(VIRTUAL_KEY, bool)]) {
-    let input: Vec<INPUT> = keys
-        .iter()
-        .map(|&(vk, down)| {
-            let extended = matches!(vk, VK_LWIN | VK_RWIN | VK_LEFT | VK_RIGHT);
-            let mut flags = if down { KEYBD_EVENT_FLAGS(0) } else { KEYEVENTF_KEYUP };
-            if extended {
-                flags |= KEYEVENTF_EXTENDEDKEY;
-            }
-            let ki = KEYBDINPUT { wVk: vk, dwFlags: flags, dwExtraInfo: OURS, ..Default::default() };
-            INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } }
-        })
-        .collect();
-    unsafe { SendInput(&input, size_of::<INPUT>() as i32) };
+    _ = out.send(keys);
 }
 
 /// Brings a window to the front from anywhere.
@@ -1151,6 +1164,7 @@ fn win_shortcut(vk: VIRTUAL_KEY) -> Option<Option<(Cmd, isize)>> {
         VK_S | VK_Q | VK_X => Some((Cmd::Launcher, 0)),
         VK_A | VK_N => Some((Cmd::Notes, 0)),
         VK_V => Some((Cmd::Clipboard, 0)),
+        VK_OEM_PERIOD => Some((Cmd::Emoji, 0)), // Win+; stays with Windows, whose panel has moving pictures.
         VK_Z => Some((Cmd::Layouts, 0)),
         VK_TAB => Some((Cmd::Overview, 0)),
         VK_B | VK_T => None, // Would move focus into the hidden taskbar.
@@ -1284,7 +1298,7 @@ mod tests {
     fn only_shell_shortcuts_are_taken() {
         assert_eq!(win_shortcut(VK_E), Some(Some((Cmd::Files, 0))));
         assert_eq!(win_shortcut(VK_3), Some(Some((Cmd::Dock, 2))));
-        for k in [VK_L, VK_R, VK_D, VK_P, VK_OEM_PERIOD, VK_0] {
+        for k in [VK_L, VK_R, VK_D, VK_P, VK_OEM_1, VK_0] {
             assert_eq!(win_shortcut(k), None);
         }
     }

@@ -129,6 +129,10 @@ pub fn a(rgb: u32, alpha: f32) -> u32 {
 
 pub const WHITE: u32 = 0xffffff;
 
+/// Emoji keep their colours, also in the titles and notifications of other programs.
+const TEXT_OPTIONS: D2D1_DRAW_TEXT_OPTIONS =
+    D2D1_DRAW_TEXT_OPTIONS(D2D1_DRAW_TEXT_OPTIONS_CLIP.0 | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT.0);
+
 const PIXELS: D2D1_PIXEL_FORMAT =
     D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED };
 
@@ -162,8 +166,21 @@ impl Gfx {
         unsafe { self.rt.CreateBitmap(D2D_SIZE_U { width: w, height: h }, Some(px.as_ptr() as _), w * 4, &props) }
     }
 
+    /// The installed ones among these fonts.
+    pub fn fonts(&self, names: &[&str]) -> Vec<IDWriteFont> {
+        let find = |name: &&str| unsafe {
+            let (mut all, mut at, mut there) = (None, 0, BOOL(0));
+            self.dw.GetSystemFontCollection(&mut all, false).ok()?;
+            let all = all?;
+            all.FindFamilyName(&HSTRING::from(*name), &mut at, &mut there).ok()?;
+            let family = there.as_bool().then(|| all.GetFontFamily(at).ok())??;
+            family.GetFirstMatchingFont(DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL).ok()
+        };
+        names.iter().filter_map(find).collect()
+    }
+
     /// Width and height of a text, which can have several lines.
-    fn measure(&self, font: &str, s: &str, size: f32, weight: i32) -> (f32, f32) {
+    pub fn measure(&self, font: &str, s: &str, size: f32, weight: i32) -> (f32, f32) {
         let f = self.format(font, size, weight, Align::Left);
         let s: Vec<u16> = s.encode_utf16().collect();
         let mut m = DWRITE_TEXT_METRICS::default();
@@ -391,6 +408,7 @@ struct State {
     down: usize,
     down_at: (f32, f32),
     focus: usize,
+    chosen: usize,
     alpha: f32,
     hiding: bool,
 }
@@ -475,7 +493,7 @@ impl Ui<'_> {
         self.st.texts.borrow_mut().push((r, s.into()));
         if let Ok(l) = self.g.paragraph(&self.cfg.font, s, size, r.2, r.3) {
             let at = Vector2 { X: r.0, Y: r.1 };
-            unsafe { self.g.rt.DrawTextLayout(at, &l, self.brush(rgba), D2D1_DRAW_TEXT_OPTIONS_CLIP) };
+            unsafe { self.g.rt.DrawTextLayout(at, &l, self.brush(rgba), TEXT_OPTIONS) };
         }
     }
 
@@ -484,11 +502,16 @@ impl Ui<'_> {
         self.draw_text(r, glyph.encode_utf8(&mut [0; 4]), &f, rgba)
     }
 
+    /// A picture of its own, whatever the font.
+    pub fn emoji(&self, r: R, s: &str, size: f32) {
+        self.draw_text(r, s, &self.g.format("Segoe UI Emoji", size, 400, Align::Center), a(WHITE, 1.))
+    }
+
     fn draw_text(&self, r: R, s: &str, f: &IDWriteTextFormat, rgba: u32) {
         let s: Vec<u16> = s.encode_utf16().collect();
         let b = self.brush(rgba);
         unsafe {
-            self.g.rt.DrawText(&s, f, &rect(r), b, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL)
+            self.g.rt.DrawText(&s, f, &rect(r), b, TEXT_OPTIONS, DWRITE_MEASURING_MODE_NATURAL)
         }
     }
 
@@ -626,6 +649,12 @@ impl Ui<'_> {
         let t = if self.st.hover != id { 0. } else if self.st.down == id { 1.6 } else { 1. };
         // Long lists would otherwise keep one entry per item ever hovered.
         if t == 0. && !self.st.anims.contains_key(&id) { 0. } else { self.anim(id, t) }
+    }
+
+    /// Marks what Enter would choose, where the arrow keys go through a view's own list. Screen readers hear about it.
+    pub fn chosen(&mut self, r: R, id: usize) {
+        self.stroke(r, a(self.accent(), 0.95), 6.);
+        self.st.chosen = id;
     }
 
     pub fn button(&mut self, r: R, id: usize, radius: f32) {
@@ -796,7 +825,8 @@ fn list_things(h: HWND, st: &State) -> Vec<Thing> {
                 Some((name, _)) => (name, String::new()),
                 None => (written, String::new()),
             };
-            Thing { key: id, name, help, rect: on_screen(h, r), button: true, focused: st.focus == id }
+            let focused = id == if st.focus == 0 { st.chosen } else { st.focus };
+            Thing { key: id, name, help, rect: on_screen(h, r), button: true, focused }
         })
         .collect();
     let alone = texts.iter().enumerate().filter(|(_, t)| !hits.iter().any(|h| within(h.0, t.0)));
@@ -912,6 +942,7 @@ fn render(h: HWND, host: &Host) {
         st.names.clear();
         st.sliders.clear();
         st.texts.borrow_mut().clear();
+        let chosen = std::mem::take(&mut st.chosen);
         let mut ui = Ui {
             g: g.clone(),
             window: h,
@@ -959,7 +990,9 @@ fn render(h: HWND, host: &Host) {
             ULW_ALPHA,
         );
         let hidden = st.hiding && st.alpha == 0.;
+        let now = if st.chosen == chosen { 0 } else { st.chosen };
         drop(st);
+        crate::access::focused(h, now);
         if hidden {
             _ = ShowWindow(h, SW_HIDE);
             view.event(h, Ev::Hidden);
@@ -1051,6 +1084,7 @@ pub fn window(title: &str, floating: bool, (x, y, w, h): (i32, i32, i32, i32), v
                 down: 0,
                 down_at: (0., 0.),
                 focus: 0,
+                chosen: 0,
                 alpha: 0.,
                 hiding: false,
             }),

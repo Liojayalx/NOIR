@@ -131,7 +131,7 @@ impl View for Switcher {
             let on = i == self.sel;
             ui.fill(r, a(WHITE, 0.05 + 0.05 * hv + if on { 0.07 } else { 0. }), 9.);
             if on {
-                ui.stroke(r, a(ui.accent(), 0.95), 9.);
+                ui.chosen(r, ITEM + i);
             }
             app_icon(ui, (r.0 + 10., r.1 + 7., 16., 16.), &w.key);
             ui.text((r.0 + 33., r.1, r.2 - 60., TITLE), &w.title, 11.5, 400, a(WHITE, 0.92), Align::Left);

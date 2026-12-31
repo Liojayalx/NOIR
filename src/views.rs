@@ -3,6 +3,7 @@ pub mod bar;
 pub mod calendar;
 pub mod clip;
 pub mod dock;
+pub mod emoji;
 pub mod layouts;
 pub mod notes;
 pub mod preview;

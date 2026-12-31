@@ -7,8 +7,15 @@ use windows::core::HSTRING;
 pub const KEY: &str = r"Software\NOIR";
 
 /// (name, accent, glass tint)
-pub const THEMES: [(&str, u32, u32); 3] =
-    [("Dark Angel Noir", 0x9a97e8, 0x161616), ("Blood Moon", 0xe5646e, 0x181112), ("Halo", 0xe4e4e4, 0x101010)];
+pub static THEMES: LazyLock<Vec<(&str, u32, u32)>> = LazyLock::new(|| {
+    let one = |l: &'static str| {
+        let mut parts = l.split('\t');
+        let name = parts.next()?;
+        let mut colour = || u32::from_str_radix(parts.next()?, 16).ok();
+        Some((name, colour()?, colour()?))
+    };
+    include_str!("../themes.txt").lines().filter_map(one).collect()
+});
 pub const FONTS: [&str; 5] = ["Segoe UI", "Bahnschrift", "Calibri", "Trebuchet MS", "Consolas"];
 
 #[derive(Clone)]
@@ -118,4 +125,19 @@ pub fn set_str(key: &str, name: &str, v: &str) {
 
 pub fn delete(key: &str, name: &str) {
     unsafe { _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from(name)) }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn themes_are_complete() {
+        let themes = &*super::THEMES;
+        assert_eq!(themes.len(), include_str!("../themes.txt").lines().filter(|l| !l.starts_with('#')).count());
+        // The first three are what earlier versions saved by number.
+        assert_eq!(themes[..3].iter().map(|t| t.0).collect::<Vec<_>>(), ["Dark Angel Noir", "Blood Moon", "Halo"]);
+        for (name, accent, tint) in themes {
+            let light = |c: u32| [16, 8, 0].map(|s| c >> s & 255).into_iter().max().unwrap();
+            assert!(light(*accent) >= 150 && light(*tint) <= 40, "{name}: the accent has to stand out on the glass");
+        }
+    }
 }
