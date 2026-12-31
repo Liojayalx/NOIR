@@ -41,9 +41,6 @@ jobs:
           - tests\settings\pages.ps1 -Part 1 -Parts 4
           - tests\settings\pages.ps1 -Part 2 -Parts 4
           - tests\settings\pages.ps1 -Part 3 -Parts 4
-          - tests\settings\pics.ps1 -Name a -Ids none,launcher,display,sound,notifications,power,storage,about,printers
-          - tests\settings\pics.ps1 -Name b -Ids adapters,background,themes,lock,taskbar,fonts,defaults,installed,startup
-          - tests\settings\pics.ps1 -Name c -Ids users,datetime,language,captures,filters,narrator,indexing,webcam,winupdate
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

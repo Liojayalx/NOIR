@@ -123,14 +123,15 @@ public sealed record Page(string Id, string Name, string Glyph, string Detail, s
 {
     List<Item>? items;
     /// <summary>Fixed pages keep their rows; lists of apps are read again on every visit.</summary>
-    public List<Item> Items => items ??= Build();
+    public List<Item> Items => items ??= Rows();
     /// <summary>The page this one belongs under; only pages without one are in the sidebar.</summary>
     public string? Parent { get; init; }
     public bool Listed => Parent == null;
     public bool Fresh { get; init; }
     public int Columns { get; init; } = 1;
     public string Card => $"/art/{Id}.png";
-    public void Renew() => items = Build();
+    public void Renew() => items = Rows();
+    List<Item> Rows() => Build().Where(i => i is not null).ToList(); // A row that does not apply to this PC is null.
 }
 
 static partial class Pages

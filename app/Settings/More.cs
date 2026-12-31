@@ -225,7 +225,7 @@ static partial class Pages
             new("\uE7C4", "Alt + Tab shows", "Windows, and tabs from Microsoft Edge", Control: Pick(Win.Bar, "MultiTaskingAltTabFilter", 0, [("Windows and all tabs", 0), ("Windows and 5 recent tabs", 1), ("Windows and 3 recent tabs", 2), ("Windows only", 3)])),
             new("\uE7F4", "Taskbar shows windows of", "With virtual desktops", Control: Pick(Win.Bar, "VirtualDesktopTaskbarFilter", 1, [("All desktops", 0), ("This desktop", 1)], () => Win.Tell("TraySettings"))),
             new("\uE7F4", "Alt + Tab shows windows of", "With virtual desktops", Control: Pick(Win.Bar, "VirtualDesktopAltTabFilter", 1, [("All desktops", 0), ("This desktop", 1)])),
-            new("\uE7C2", "Shake to minimize", "Shake a title bar to hide the other windows", Control: Bar("DisallowShaking", 0, 1, true)),
+            new("\uE73F", "Shake to minimize", "Shake a title bar to hide the other windows", Control: Bar("DisallowShaking", 0, 1, true)),
         ]),
 
         Sub("system", "clipboard", "Clipboard", "\uE77F", "What you copy, and where it goes.", () =>
@@ -347,7 +347,7 @@ static partial class Pages
                 new("\uE815", "Sensitivity", "To taps", Control: Pick(Pad, "AAPThreshold", 2, [("Most sensitive", 0), ("High", 1), ("Medium", 2), ("Low", 3)])),
                 new("\uE815", "Tap to click", "With one finger", Control: Flag(Pad, "TapsEnabled", -1, 0, true)),
                 new("\uE815", "Tap with two fingers", "For a right-click", Control: Flag(Pad, "TwoFingerTapEnabled", -1, 0, true)),
-                new("\uE7C2", "Tap twice and drag", "To select several things", Control: Flag(Pad, "TapAndDrag", -1, 0, true)),
+                new("\uE962", "Tap twice and drag", "To select several things", Control: Flag(Pad, "TapAndDrag", -1, 0, true)),
                 new("\uE8AB", "Right-click corner", "Press the lower right corner", Control: Flag(Pad, "RightClickZoneEnabled", -1, 0, true)),
                 new("\uE8CB", "Scroll with two fingers", "", Control: Flag(Pad, "PanEnabled", -1, 0, true)),
                 new("\uE8CB", "Scrolling direction", "", Control: Pick(Pad, "ScrollDirection", 0, [("Down moves down", -1), ("Down moves up", 0)])),
@@ -673,7 +673,7 @@ static partial class Pages
         Sub("accounts", "sync", "Sync your settings", "\uE895", "To other PCs with the same Microsoft account.", () =>
         [
             new("\uE895", "Sync settings", "", Control: Flag(Sync, "SyncPolicy", 5, 1, true)),
-            .. new (string Id, string Name, string Glyph)[] { ("Personalization", "Theme", "\uE771"), ("Credentials", "Passwords", "\uE8D7"), ("Language", "Language preferences", "\uE8C1"), ("Accessibility", "Accessibility", "\uE776"), ("Windows", "Other Windows settings", "\uE782") }
+            .. new (string Id, string Name, string Glyph)[] { ("Personalization", "Theme", "\uE771"), ("Credentials", "Passwords", "\uE8D7"), ("Language", "Language preferences", "\uE8C1"), ("Accessibility", "Accessibility", "\uE776"), ("Windows", "Other Windows settings", "\uE770") }
                 .Select(g => new Item(g.Glyph, g.Name, "", Control: Flag(Sync + @"\Groups\" + g.Id, "Enabled", 1, 0, true))),
         ]),
 

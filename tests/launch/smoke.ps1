@@ -48,16 +48,6 @@ Check "scan found a desktop shortcut" ($null -ne (Tile "Test Shortcut"))
 [K]::AltSpace(); Start-Sleep 1
 Check "Alt+Space hides it" (-not [K]::IsWindowVisible($h))
 
-[K]::AltSpace(); Start-Sleep 3
-$w = [Windows.Automation.AutomationElement]::FromHandle($h)
-$w.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, "Settings"))) | ForEach-Object { "tile: $($_.Current.ClassName) help=$($_.Current.HelpText) off=$($_.Current.IsOffscreen)" }
-$tile = $w.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, "Settings"))) | Where-Object { $_.Current.HelpText -ne "Settings" } | Select-Object -First 1
-$tile.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-for ($i = 0; $i -lt 100 -and [K]::FindWindow([NullString]::Value, "NOIR Settings") -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 }
-Check "the Settings tile opens NOIR's own, after $($i / 5) s" ($i -lt 100)
-Check "Windows' own Settings stays closed" (-not (Get-Process SystemSettings -ErrorAction Ignore))
-Check "drawer steps aside" (-not [K]::IsWindowVisible($h))
-
 Copy-Item "$desktop\Test Shortcut.lnk" "$desktop\Brand New.lnk"
 [K]::AltSpace(); Start-Sleep 5
 Check "a new app shows up without a restart" ($null -ne (Tile "Brand New"))
@@ -65,7 +55,8 @@ Check "a new app shows up without a restart" ($null -ne (Tile "Brand New"))
 
 @'
 { "scan": false, "categories": [ { "name": "TEST", "apps": [
-  { "name": "Test Shortcut" }, { "name": "Internet Explorer", "find": "Windows PowerShell" }, { "name": "Not Installed" } ] } ],
+  { "name": "Test Shortcut" }, { "name": "Internet Explorer", "find": "Windows PowerShell" }, { "name": "Not Installed" },
+  { "name": "Windows Settings", "target": "shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel" } ] } ],
   "scripts": [ { "name": "Apply Custom", "target": "%DESKTOP%\\apply_cust*.ps1" } ] }
 '@ | Set-Content "$dir\apps.json"
 [K]::AltSpace(); Start-Sleep 4
@@ -75,6 +66,11 @@ Check "edited apps.json was loaded" ($null -ne (Tile "Not Installed"))
 Check "missing app says so" ((Tile "Not Installed").Current.HelpText -like "Not found*")
 Check "desktop shortcut found by name" ((Tile "Test Shortcut").Current.HelpText -eq "")
 Check "installed app found by name" ((Tile "Internet Explorer").Current.HelpText -eq "")
+Press "Windows Settings"
+for ($i = 0; $i -lt 100 -and [K]::FindWindow([NullString]::Value, "NOIR Settings") -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 }
+Check "the tile of Windows' Settings opens NOIR's own, after $($i / 5) s" ($i -lt 100 -and -not [K]::IsWindowVisible($h))
+Check "Windows' own Settings stays closed" (-not (Get-Process SystemSettings -ErrorAction Ignore))
+[K]::AltSpace(); Start-Sleep 2
 Press "Test Shortcut"; Start-Sleep 3
 Check "tile launches its app" ($null -ne (Get-Process charmap -ErrorAction Ignore))
 Check "drawer hides after launching" (-not [K]::IsWindowVisible($h))
