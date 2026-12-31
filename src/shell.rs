@@ -101,6 +101,8 @@ struct Surfaces {
 thread_local! {
     static SURFACES: OnceCell<Surfaces> = const { OnceCell::new() };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
+    /// When the screen changed last.
+    static SCREEN_AT: Cell<u64> = const { Cell::new(0) };
     /// The fullscreen window that had the focus last.
     static FULL: Cell<isize> = const { Cell::new(0) };
     /// Explorer did not answer in time; it is left alone until the next second.
@@ -233,8 +235,10 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
                 windows_changed();
             }
             M_EXPLORER => stand_in(w.0 != 0),
-            // A moment later, as a game may be about to cover the new screen.
-            WM_DISPLAYCHANGE => _ = SetTimer(Some(h), T_WINDOWS, 50, None),
+            WM_DISPLAYCHANGE => {
+                SCREEN_AT.set(GetTickCount64());
+                SetTimer(Some(h), T_WINDOWS, 50, None);
+            }
             _ if msg == TASKBAR_CREATED.get() && msg != 0 => enforce(), // Explorer restarted.
             _ => return DefWindowProcW(h, msg, w, l),
         }
@@ -364,6 +368,10 @@ fn apply_config() {
 fn windows_changed() {
     let c = cfg();
     let full = fullscreen_app();
+    // A game that changes the resolution covers the new screen a moment later. The next second looks again.
+    if !full && quiet() && unsafe { GetTickCount64() } - SCREEN_AT.get() < 1000 {
+        return;
+    }
     QUIET.store(full, Relaxed);
     if !full {
         enforce();
