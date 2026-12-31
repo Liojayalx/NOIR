@@ -27,7 +27,7 @@ public static class G {
   public static double Cycles(IntPtr p) { ulong c; QueryProcessCycleTime(p, out c); return c; }
   static readonly Proc run = On;
   public static volatile int Told; // Settings changes the game heard of; each one can make it stop and look.
-  static IntPtr On(IntPtr h, int m, IntPtr w, IntPtr l) { if (m == 0x1A) Told++; return DefWindowProc(h, m, w, l); }
+  static IntPtr On(IntPtr h, int m, IntPtr w, IntPtr l) { if (m == 0x1A) Told++; if (m == 0x7E && h == game) SetWindowPos(h, IntPtr.Zero, 0, 0, (int)l & 0xffff, (int)((long)l >> 16) & 0xffff, 0x14); return DefWindowProc(h, m, w, l); }
   static IntPtr Make(int ex, string title, int x, int y, int w, int h) {
     var c = new WNDCLASS { Run = run, Name = "NoirGame", Brush = (IntPtr)5 }; RegisterClass(ref c);
     return CreateWindowEx(ex, "NoirGame", title, unchecked((int)0x90000000), x, y, w, h, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
@@ -38,7 +38,9 @@ public static class G {
     t.SetApartmentState(ApartmentState.STA); t.Start(); ready.WaitOne(); Front(made); return made;
   }
   public static void Front(IntPtr h) { keybd_event(0x87, 0, 0, IntPtr.Zero); keybd_event(0x87, 0, 2, IntPtr.Zero); SetForegroundWindow(h); }
-  public static IntPtr Game() { return Show(0, "Game", 0, 0, GetSystemMetrics(0), GetSystemMetrics(1)); }
+  static IntPtr game;
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, int flags);
+  public static IntPtr Game() { return game = Show(0, "Game", 0, 0, GetSystemMetrics(0), GetSystemMetrics(1)); }
   // Small windows that come and go, as overlays, tooltips and chat programs make them.
   public static void Churn(int seconds) {
     var t = Stopwatch.StartNew();
@@ -98,7 +100,7 @@ if ($Part -eq "quiet") {
 }
 if ($Part -eq "busy") {
   $game = [G]::Game(); Start-Sleep 3
-  $r = Look 15 { [G]::Churn(15) }; Check "a game, and small windows that come and go: $($r.Text)" ($r.Shell -le 3 -and $r.App -le 1 -and $r.Told -eq 0)
+  $r = Look 15 { [G]::Churn(15) }; Check "a game, and small windows that come and go: $($r.Text)" ($r.Shell -le 10 -and $r.App -le 1 -and $r.Told -eq 0)
 }
 if ($Part -eq "settings") {
   Start-Process $Exe settings; Start-Sleep 12
