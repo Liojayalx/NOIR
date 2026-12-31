@@ -301,11 +301,21 @@ pub fn launch(key: &str) {
     match key.as_str() {
         FILES => spawn_self(&["files"]),
         SUITE => crate::shell::post(crate::shell::Cmd::Suite, 0),
+        k if k.starts_with("ms-settings:") && noir_settings().is_some() => {
+            // shortcut: an open NOIR Settings window only comes to the front, pass the page on if that gets annoying.
+            let page = if k.contains("network") { "network" } else { "system" };
+            _ = std::process::Command::new(noir_settings().unwrap()).arg(page).spawn();
+        }
         _ => _ = std::thread::spawn(move || unsafe {
             _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             ShellExecuteW(None, None, &HSTRING::from(&key), None, None, SW_SHOWNORMAL);
         }),
     }
+}
+
+/// NOIR Settings, when it sits in the same folder as the shell.
+fn noir_settings() -> Option<std::path::PathBuf> {
+    Some(std::env::current_exe().ok()?.with_file_name("NoirSettings.exe")).filter(|p| p.exists())
 }
 
 pub fn spawn_self(args: &[&str]) {

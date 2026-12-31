@@ -27,3 +27,27 @@ jobs:
           path: out/NoirLaunch.exe
       - run: tests\launch\smoke.ps1
         shell: pwsh
+  settings:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet run --project tests/settings
+      - run: dotnet publish settings -c Release -o out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noir-settings
+          path: out/NoirSettings.exe
+      - run: tests\settings\smoke.ps1
+        shell: powershell
+      - name: picture home
+        if: always()
+        shell: powershell
+        run: .\pic.ps1 home
+      - name: picture personalization
+        if: always()
+        shell: powershell
+        run: .\pic.ps1 personalization
+      - name: picture apps
+        if: always()
+        shell: powershell
+        run: .\pic.ps1 apps
