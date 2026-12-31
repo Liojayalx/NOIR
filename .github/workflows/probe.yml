@@ -26,14 +26,3 @@ jobs:
         with: { name: noir-probe, path: out }
       - run: tests\features.ps1 ${{ matrix.part }}
         shell: powershell
-  clip:
-    timeout-minutes: 4
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022, windows-2025]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v6
-      - run: "[void][Reflection.Assembly]::LoadWithPartialName('System.Drawing'); tests\\clipprobe.ps1"
-        shell: powershell
