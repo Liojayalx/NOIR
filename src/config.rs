@@ -1,0 +1,111 @@
+//! Settings live in HKCU\Software\NOIR, shared by the shell and every NOIR Files window.
+use crate::gfx::{M_CONFIG, noir_windows};
+use std::sync::{LazyLock, RwLock};
+use windows::Win32::{Foundation::*, System::Registry::*, UI::WindowsAndMessaging::PostMessageW};
+use windows::core::HSTRING;
+
+pub const KEY: &str = r"Software\NOIR";
+
+/// (name, accent, glass tint)
+pub const THEMES: [(&str, u32, u32); 3] =
+    [("Dark Angel Noir", 0x9a97e8, 0x161616), ("Blood Moon", 0xe5646e, 0x181112), ("Halo", 0xe4e4e4, 0x101010)];
+pub const FONTS: [&str; 5] = ["Segoe UI", "Bahnschrift", "Calibri", "Trebuchet MS", "Consolas"];
+
+#[derive(Clone)]
+pub struct Config {
+    pub font: String,
+    pub theme: usize,
+    pub blur: bool,
+    pub borders: bool,
+    pub bar: bool,
+    pub dock: bool,
+    /// Dark title bars and accent colour for every other app.
+    pub theming: bool,
+    /// `None` until the user changes the dock; then a `|`-separated list of launch keys.
+    pub pins: Option<Vec<String>>,
+}
+
+static CFG: LazyLock<RwLock<Config>> = LazyLock::new(|| RwLock::new(load()));
+
+fn load() -> Config {
+    let on = |n| get_dword(KEY, n) != Some(0);
+    Config {
+        font: get_str(KEY, "Font").unwrap_or_else(|| FONTS[0].into()),
+        theme: (get_dword(KEY, "Theme").unwrap_or(0) as usize).min(THEMES.len() - 1),
+        blur: on("Blur"),
+        borders: on("Borders"),
+        bar: on("Bar"),
+        dock: on("Dock"),
+        theming: on("Theming"),
+        pins: get_str(KEY, "Pins").map(|s| s.split('|').filter(|p| !p.is_empty()).map(String::from).collect()),
+    }
+}
+
+pub fn cfg() -> Config {
+    CFG.read().unwrap().clone()
+}
+
+pub fn reload() {
+    *CFG.write().unwrap() = load();
+}
+
+pub fn update(f: impl FnOnce(&mut Config)) {
+    let mut c = cfg();
+    f(&mut c);
+    set_str(KEY, "Font", &c.font);
+    set_dword(KEY, "Theme", Some(c.theme as u32));
+    for (n, v) in [("Blur", c.blur), ("Borders", c.borders), ("Bar", c.bar), ("Dock", c.dock), ("Theming", c.theming)] {
+        set_dword(KEY, n, Some(v as u32));
+    }
+    if let Some(p) = &c.pins {
+        set_str(KEY, "Pins", &p.join("|"));
+    }
+    reload();
+    for h in noir_windows() {
+        unsafe { _ = PostMessageW(Some(h), M_CONFIG, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+pub fn get_bin(key: &str, name: &str, kind: REG_ROUTINE_FLAGS) -> Option<Vec<u8>> {
+    let (k, n) = (HSTRING::from(key), HSTRING::from(name));
+    unsafe {
+        let mut len = 0;
+        RegGetValueW(HKEY_CURRENT_USER, &k, &n, kind, None, None, Some(&mut len)).ok().ok()?;
+        let mut buf = vec![0u8; len as usize];
+        RegGetValueW(HKEY_CURRENT_USER, &k, &n, kind, None, Some(buf.as_mut_ptr() as _), Some(&mut len)).ok().ok()?;
+        buf.truncate(len as usize);
+        Some(buf)
+    }
+}
+
+pub fn get_dword(key: &str, name: &str) -> Option<u32> {
+    Some(u32::from_le_bytes(get_bin(key, name, RRF_RT_REG_DWORD)?.try_into().ok()?))
+}
+
+pub fn get_str(key: &str, name: &str) -> Option<String> {
+    let b = get_bin(key, name, RRF_RT_REG_SZ)?;
+    let w: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&c| c != 0).collect();
+    Some(String::from_utf16_lossy(&w))
+}
+
+fn set(key: &str, name: &str, kind: REG_VALUE_TYPE, data: &[u8]) {
+    let (k, n) = (HSTRING::from(key), HSTRING::from(name));
+    unsafe { _ = RegSetKeyValueW(HKEY_CURRENT_USER, &k, &n, kind.0, Some(data.as_ptr() as _), data.len() as u32) }
+}
+
+/// `None` deletes the value.
+pub fn set_dword(key: &str, name: &str, v: Option<u32>) {
+    match v {
+        Some(v) => set(key, name, REG_DWORD, &v.to_le_bytes()),
+        None => delete(key, name),
+    }
+}
+
+pub fn set_str(key: &str, name: &str, v: &str) {
+    let w: Vec<u8> = v.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+    set(key, name, REG_SZ, &w)
+}
+
+pub fn delete(key: &str, name: &str) {
+    unsafe { _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from(name)) }
+}
