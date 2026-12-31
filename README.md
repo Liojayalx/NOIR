@@ -35,8 +35,9 @@ it, and passes your click on. For the list behind the bell, Windows has to allow
 panel has a button for that. To have Windows' own pop-ups back, turn off **Notifications in NOIR style** in the gear's panel.
 
 **Emoji and signs.** **Win+.** opens about 1,650 emoji, 680 signs (money, maths, Greek letters, arrows, ...) and 110 text faces such as
-`¯\_(ツ)_/¯`. Type to search, use the arrow keys or the mouse, and what you choose is typed into the window in use. With Shift held you
-can choose several. The hand at the top changes the skin tone. Emoji that your version of Windows has no picture of are left out.
+`¯\_(ツ)_/¯`. It begins with the ones you used last and popular ones. Type to search, use the arrow keys or the mouse, and what you
+choose is typed into the window in use. With Shift held you can choose several. The hand at the top changes the skin tone. Emoji that
+your version of Windows has no picture of are left out.
 
 **Themes.** A dot for each in the gear's panel changes the color of everything in NOIR at once. *Quick themes* under Settings →
 Personalization also change the wallpaper, Windows' accent color and dark mode. The wallpapers come in six styles, drawn for your screen
