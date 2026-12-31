@@ -17,7 +17,10 @@ public static class F {
     EnumWindows((h, l) => { int p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) all.Add(h); return true; }, IntPtr.Zero);
     return all;
   }
-  public static bool Hung(int pid) { foreach (var h in Windows(pid)) if (IsHungAppWindow(h)) return true; return false; }
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  public static string Hung(int pid, bool ask) { foreach (var h in Windows(pid)) {
+    IntPtr r; if (ask) SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 8000, out r);
+    if (IsHungAppWindow(h)) { var t = new System.Text.StringBuilder(99); GetWindowText(h, t, 99); return "[" + t + "]"; } } return null; }
   // The longest time, in ms, that a visible window took to answer. -1: there never was one. A program that waits for
   // another one still answers this message, so Windows' own verdict counts too: 5 s without looking at its input.
   public static int Slowest(int pid, int seconds) {
@@ -48,16 +51,20 @@ function Desktop {
 
 $cdb = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe", "C:\Program Files\Windows Kits\10\Debuggers\x64\cdb.exe" -ErrorAction Ignore | Select-Object -First 1
 "cdb: $cdb"
+$stuck = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-Command', 'Add-Type -A System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Show(); [Windows.Forms.Application]::DoEvents(); [Threading.Thread]::CurrentThread.Suspend()'
+Start-Sleep 4
 Start-Process $Exe; $id = Desktop; Start-Sleep 10
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+"slowest with a stuck program: $([F]::Slowest($id, 5))"; Stop-Process -Id $stuck.Id -Force
 $icons = 1..8 | ForEach-Object { $n = New-Object Windows.Forms.NotifyIcon; $n.Icon = [Drawing.SystemIcons]::Shield; $n.Text = "$_"; $n }
 $explorer = Get-Process explorer
 $explorer | ForEach-Object { [void][F]::NtSuspendProcess($_.Handle) }
-function Look($what) {
+function Look($what, $ask) {
   $t = [Diagnostics.Stopwatch]::StartNew()
   while ($t.Elapsed.TotalSeconds -lt 12) {
-    if ([F]::Hung($id)) {
-      "== $what`: hung after $($t.Elapsed.TotalSeconds) s"
+    $w = [F]::Hung($id, $ask)
+    if ($w) {
+      "== $what`: hung $w after $($t.Elapsed.TotalSeconds) s"
       & $cdb -pv -p $id -y "srv*C:\sym*https://msdl.microsoft.com/download/symbols" -c "~*k 40;q" 2>&1 | Select-String -NotMatch "ModLoad|^$" | ForEach-Object { "S| $_" }
       return
     }
@@ -65,9 +72,10 @@ function Look($what) {
   }
   "== $what`: fine"
 }
-Look "no icons"
 $adding = [PowerShell]::Create().AddScript({ param($icons) $icons | ForEach-Object { $_.Visible = $true } }).AddArgument($icons)
 $wait = $adding.BeginInvoke()
-Look "icons"
+Look "icons, asking" $true
+Look "icons, only looking" $false
 $explorer | ForEach-Object { [void][F]::NtResumeProcess($_.Handle) }
+Look "Explorer is back" $true
 Start-Process $Exe exit; Start-Sleep 3
