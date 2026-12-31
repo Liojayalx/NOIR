@@ -36,6 +36,11 @@ jobs:
         run:
           - tests\smoke.ps1
           - tests\freeze.ps1
+          - tests\game.ps1 quiet
+          - tests\game.ps1 busy
+          - tests\game.ps1 settings
+          - tests\game.ps1 keys
+          - tests\game.ps1 cover
           - tests\recover.ps1 apps
           - tests\recover.ps1 keys
           - tests\recover.ps1 explorer

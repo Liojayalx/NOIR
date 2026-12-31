@@ -46,7 +46,7 @@ function Listing {
 Write-Output "::notice title=scan::$(Listing)"
 Check "scan found an installed app nobody listed" ($null -ne (Tile "Google Chrome"))
 Check "scan found a desktop shortcut" ($null -ne (Tile "Test Shortcut"))
-[K]::AltSpace(); Start-Sleep 1
+[K]::AltSpace(); Start-Sleep 1; for ($i = 0; $i -lt 20 -and [K]::IsWindowVisible($h); $i++) { Start-Sleep -Milliseconds 200 }
 Check "Alt+Space hides it" (-not [K]::IsWindowVisible($h))
 
 Copy-Item "$desktop\Test Shortcut.lnk" "$desktop\Brand New.lnk"

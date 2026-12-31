@@ -572,8 +572,8 @@ fn render(h: HWND, host: &Host) {
     let g = gfx();
     unsafe {
         let mut wr = RECT::default();
-        if GetWindowRect(h, &mut wr).is_err() || IsIconic(h).as_bool() {
-            return;
+        if GetWindowRect(h, &mut wr).is_err() || IsIconic(h).as_bool() || !IsWindowVisible(h).as_bool() {
+            return; // `show` asks for a frame.
         }
         let size = SIZE { cx: wr.right - wr.left, cy: wr.bottom - wr.top };
         if size.cx <= 0 || size.cy <= 0 {
