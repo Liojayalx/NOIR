@@ -246,7 +246,8 @@ public partial class MainWindow : Window
 
     void Launch(Tile t)
     {
-        if (t.Path is { } path) Run(path, t.App.Args);
+        if (t.Path?.Contains("windows.immersivecontrolpanel", StringComparison.OrdinalIgnoreCase) == true) Settings_Click(t, new()); // Windows' own settings.
+        else if (t.Path is { } path) Run(path, t.App.Args);
         else Say($"{t.Name}: {t.Tip ?? "still looking for it"}");
     }
 
