@@ -1,7 +1,7 @@
 param([string]$What)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, System.Runtime.WindowsRuntime
-Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @"
+Add-Type -IgnoreWarnings -ReferencedAssemblies System.Drawing, System.Windows.Forms @"
 using System; using System.Collections.Generic; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices; using System.Text; using System.Threading; using System.Windows.Forms;
 public static class P {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
