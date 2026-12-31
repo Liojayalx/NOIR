@@ -197,12 +197,21 @@ fn stand_in(rx: Receiver<Banner>) -> Result<()> {
             other => Some(other),
         });
         if let Some(Ok(Some(mut toast))) = first {
+            // The one that was clicked, which takes a moment to go.
+            let mut done = None;
             while !apps::cloaked(h) {
-                show(Some(toast.card.clone()));
+                show(Some(&toast.card).filter(|c| done.as_ref() != Some(*c)).cloned());
                 match rx.recv_timeout(Duration::from_millis(250)) {
-                    Ok(Banner::Press(p)) => _ = toast.press(p),
+                    Ok(Banner::Press(p)) => {
+                        done = Some(toast.card.clone());
+                        show(None);
+                        _ = toast.press(p);
+                    }
                     // An app can change it, and another can take its place.
-                    _ => toast = reader.read(h).ok().flatten().unwrap_or(toast),
+                    _ => match reader.read(h) {
+                        Ok(t) => toast = t.unwrap_or(toast),
+                        Err(_) => break,
+                    },
                 }
             }
             show(None);
@@ -315,10 +324,20 @@ fn keep_list(rx: Receiver<Order>) -> Result<()> {
                 Err(RecvTimeoutError::Disconnected) => return Ok(()),
             }
         };
+        // It takes Windows a moment to forget one, but not the list on show.
+        let forget = |id| LIST.lock().unwrap().iter_mut().for_each(|l| l.retain(|n| n.id != id));
         match next {
             Order::Look => {}
-            Order::Remove(id) => _ = from.RemoveNotification(id),
-            Order::Clear => _ = from.ClearNotifications(),
+            Order::Remove(id) => {
+                _ = from.RemoveNotification(id);
+                forget(id);
+            }
+            Order::Clear => {
+                for id in list_ids() {
+                    _ = from.RemoveNotification(id);
+                    forget(id);
+                }
+            }
             Order::Open(id) => {
                 let note = LIST.lock().unwrap().iter().flatten().find(|n| n.id == id).cloned();
                 if let Some(n) = note
@@ -327,9 +346,16 @@ fn keep_list(rx: Receiver<Order>) -> Result<()> {
                     apps::launch(&format!("{}{}", apps::APPS_FOLDER, n.aumid));
                 }
                 _ = from.RemoveNotification(id);
+                forget(id);
             }
         }
+        post(Cmd::Stats, 0);
+        std::thread::sleep(Duration::from_millis(300));
     }
+}
+
+fn list_ids() -> Vec<u32> {
+    LIST.lock().unwrap().iter().flatten().map(|n| n.id).collect()
 }
 
 fn read_list(from: &Listener) -> Option<Vec<Note>> {

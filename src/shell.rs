@@ -250,6 +250,17 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
         match msg {
             M_CMD => with(|s| command(s, CMDS[w.0], l.0)),
             M_RELOAD => config::announce(),
+            WM_COPYDATA => {
+                // The drawer has something for the dock.
+                let d = &*(l.0 as *const COPYDATASTRUCT);
+                if !d.lpData.is_null() {
+                    let text = std::slice::from_raw_parts(d.lpData as *const u16, d.cbData as usize / 2);
+                    if let Some(key) = String::from_utf16_lossy(text).strip_prefix("pin ") {
+                        dock::pin(key.into(), usize::MAX);
+                    }
+                }
+                return LRESULT(1);
+            }
             WM_CLOSE => PostQuitMessage(0), // The rest of NOIR is closing.
             WM_TIMER if w.0 == T_SECOND => {
                 _ = SetEvent(HANDLE(ALIVE.load(Relaxed) as _));
@@ -352,7 +363,10 @@ extern "system" fn tray_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 let cds = &*(l.0 as *const COPYDATASTRUCT);
                 if let Some((what, icon)) = tray::rect_wanted(cds) {
                     let mut at = None;
-                    with(|s| at = gfx::rect_of(s.bar, bar::TRAY + icon));
+                    // One that does not fit is behind a button of the bar.
+                    let (id, more) = (bar::TRAY + icon, bar::MORE);
+                    let open = |s: &Surfaces| Some(s.more).filter(|&h| gfx::visible(h)).and_then(|h| gfx::rect_of(h, id));
+                    with(|s| at = gfx::rect_of(s.bar, id).or_else(|| open(s)).or_else(|| gfx::rect_of(s.bar, more)));
                     if let Some(r) = at {
                         let (x, y) = if what == 1 { (r.left, r.top) } else { (r.right - r.left, r.bottom - r.top) };
                         return LRESULT(((x as u32 & 0xffff) | (y as u32) << 16) as i32 as isize);
@@ -452,7 +466,15 @@ fn command(s: &Surfaces, c: Cmd, arg: isize) {
         Cmd::Clipboard => toggle(s.clip),
         Cmd::Layouts => toggle(s.layouts),
         Cmd::Overview => poke(s.switcher, switcher::ALL),
-        Cmd::OnTop => switcher::say(s.osd, toggle_on_top()),
+        Cmd::OnTop => {
+            let osd = s.osd.0 as isize;
+            switcher::message(toggle_on_top());
+            // The window moves up a moment later, and the message belongs above it.
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                poke(apps::hwnd(osd), 0);
+            });
+        }
         Cmd::Dock => {
             if quiet() {
                 poke(s.dock, 0); // It has not looked at the open windows for a while.
@@ -474,7 +496,8 @@ fn command(s: &Surfaces, c: Cmd, arg: isize) {
             }
             redraw(s.toast);
             if arg != 0 && !owns_screen() {
-                switcher::say(s.osd, "");
+                switcher::message("");
+                poke(s.osd, 0);
             }
         }
         Cmd::Toast => poke(s.toast, 0),

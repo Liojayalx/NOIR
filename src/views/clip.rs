@@ -174,7 +174,7 @@ impl View for Clip {
                 if again == 1 && !visible(h) {
                     return;
                 }
-                let rows = LIST.lock().unwrap().as_ref().map_or(1.8, |l| (l.len() as f32).clamp(1.4, 7.));
+                let rows = LIST.lock().unwrap().as_ref().map_or(1.6, |l| (l.len() as f32).clamp(1.4, 7.));
                 let m = monitor_rect(h, true);
                 let bottom = RECT { left: m.left, right: m.right, top: m.bottom, bottom: m.bottom };
                 // Where it opened, once it is open.

@@ -225,10 +225,9 @@ pub fn create_osd() -> HWND {
     window("NOIR Volume", true, (0, 0, 10, 10), Box::new(Osd))
 }
 
-/// Shows a short message, or the volume if there is none.
-pub fn say(osd: HWND, message: &str) {
-    MESSAGE.set(message.into());
-    shell::poke(osd, 0);
+/// What the overlay says the next time it opens. Nothing for the volume.
+pub fn message(m: &str) {
+    MESSAGE.set(m.into());
 }
 
 impl View for Osd {
@@ -256,7 +255,8 @@ impl View for Osd {
             Ev::Poke(_) => {
                 let (k, m) = (scale(h), monitor_rect(h, true));
                 let (w, hh) = ((260. * k) as i32, (42. * k) as i32);
-                place(h, (m.left + m.right - w) / 2, m.bottom - hh - (14. * k) as i32, w, hh);
+                let (x, y) = ((m.left + m.right - w) / 2, m.bottom - hh - (14. * k) as i32);
+                unsafe { _ = SetWindowPos(h, Some(HWND_TOPMOST), x, y, w, hh, SWP_NOACTIVATE) };
                 show(h, false);
                 unsafe { SetTimer(Some(h), T_TICK, 1500, None) };
             }

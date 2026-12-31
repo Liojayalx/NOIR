@@ -167,6 +167,9 @@ public partial class App : Application
         Post(h, ask);
     }
 
+    /// <summary>Gives the desktop an order, such as "pin" and what to pin.</summary>
+    public static void TellDesktop(string order) => Post(DesktopWindow(), order);
+
     static void Post(IntPtr h, string ask)
     {
         var text = Marshal.StringToHGlobalUni(ask);

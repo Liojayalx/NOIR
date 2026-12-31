@@ -8,7 +8,7 @@ use crate::{
     tray,
 };
 use windows::Win32::{
-    Foundation::HWND,
+    Foundation::{HWND, POINT},
     System::SystemInformation::GetLocalTime,
     UI::{Input::KeyboardAndMouse::*, Shell::NIN_SELECT, WindowsAndMessaging::*},
 };
@@ -178,7 +178,8 @@ impl View for Bar {
             ev if tray_event(&ev) => {}
             Ev::Right(_) => {
                 let all = ["Show the desktop", "Task Manager", "Files", "Run…", "", "NOIR Settings", "Exit NOIR"];
-                popup(h, cursor(), all.iter().enumerate().map(|(i, s)| (s.to_string(), i)).collect());
+                let below = POINT { y: ((HEIGHT + 4.) * scale(h)) as i32, ..cursor() };
+                popup(h, below, all.iter().enumerate().map(|(i, s)| (s.to_string(), i)).collect());
             }
             Ev::Menu(i) => match i {
                 0 => shell::send_keys(&[(VK_LWIN, true), (VK_D, true), (VK_D, false), (VK_LWIN, false)]),

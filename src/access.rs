@@ -123,6 +123,7 @@ impl IRawElementProviderSimple_Impl for Item_Impl {
         let t = self.thing()?;
         Ok(match id {
             UIA_NamePropertyId => t.name.as_str().into(),
+            UIA_HelpTextPropertyId => t.help.as_str().into(),
             UIA_AutomationIdPropertyId => t.key.to_string().as_str().into(),
             UIA_ControlTypePropertyId => (if t.button { UIA_ButtonControlTypeId } else { UIA_TextControlTypeId }).0.into(),
             UIA_HasKeyboardFocusPropertyId => t.focused.into(),

@@ -10,7 +10,7 @@ use windows::Win32::{
     Graphics::{Direct2D::ID2D1Bitmap, Dwm::*, Gdi::*},
     Security::{TOKEN_DUPLICATE, TOKEN_QUERY},
     Storage::{
-        EnhancedStorage::PKEY_AppUserModel_ID,
+        EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_Link_Arguments, PKEY_Link_TargetParsingPath},
         FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, WIN32_FIND_DATAW},
         Packaging::Appx::GetApplicationUserModelId,
     },
@@ -71,8 +71,7 @@ pub fn process_file(pid: u32) -> Option<String> {
 pub fn name_of(key: &str) -> String {
     let own = || unsafe {
         if key.starts_with("shell:") {
-            let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(key), None).ok()?;
-            return item.GetDisplayName(SIGDN_NORMALDISPLAY).ok().map(take_string);
+            return with_item(key, |i| i.GetDisplayName(SIGDN_NORMALDISPLAY).ok().map(take_string));
         }
         if !key.to_lowercase().ends_with(".exe") {
             return None;
@@ -180,8 +179,20 @@ fn stem(p: &str) -> String {
     Path::new(p).file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
-/// What a .lnk file stands for: the key that the windows of its app have.
+/// What a .lnk file or an entry of the Start menu stands for: the key that the windows of its app have.
 pub fn link_target(lnk: &str) -> Option<String> {
+    let program = |file: String, args: String| match args.split_once("--processStart") {
+        // Discord and others start through "Update.exe --processStart Discord.exe". Its folder changes with every update.
+        Some((_, rest)) if stem(&file) == "update" => rest.trim_matches([' ', '=', '"']).split('"').next().map(String::from),
+        _ => Some(file),
+    };
+    if lnk.starts_with(APPS_FOLDER) {
+        return with_item(lnk, |item| unsafe {
+            let read = |key| item.GetString(key).map(take_string).unwrap_or_default();
+            program(read(&PKEY_Link_TargetParsingPath), read(&PKEY_Link_Arguments))
+        })
+        .filter(|t| t.to_lowercase().ends_with(".exe"));
+    }
     unsafe {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
         l.cast::<IPersistFile>().ok()?.Load(&HSTRING::from(lnk), STGM_READ).ok()?;
@@ -189,23 +200,33 @@ pub fn link_target(lnk: &str) -> Option<String> {
         if let Some(id) = id.ok().filter(|id| own_app_id(id)) {
             return Some(format!("{APPS_FOLDER}{id}"));
         }
-        let mut b = [0u16; 1024];
-        l.GetPath(&mut b, &mut WIN32_FIND_DATAW::default(), 0).ok()?;
-        let s = String::from_utf16_lossy(&b).trim_end_matches('\0').to_string();
-        (!s.is_empty()).then_some(s)
+        let (mut file, mut args) = ([0u16; 1024], [0u16; 1024]);
+        l.GetPath(&mut file, &mut WIN32_FIND_DATAW::default(), 0).ok()?;
+        _ = l.GetArguments(&mut args);
+        let text = |b: &[u16]| String::from_utf16_lossy(b).trim_end_matches('\0').to_string();
+        program(text(&file), text(&args)).filter(|s| !s.is_empty())
     }
 }
 
-/// Whether a pinned key and a window's key are the same app. Updaters such as Discord's pin a launcher
-/// whose target is not the running exe, so the shortcut's own name counts too.
+/// Whether a pinned key and a window's key are the same app. A target without a folder is a program that moves with
+/// every update. The name of a shortcut counts too, as some point at a launcher.
 pub fn same_app(pin: &str, pin_target: Option<&str>, key: &str) -> bool {
     pin.eq_ignore_ascii_case(key)
         || pin_target.is_some_and(|t| t.eq_ignore_ascii_case(key))
+        || pin_target.is_some_and(|t| !t.contains('\\') && key.to_lowercase().ends_with(&format!(r"\{}", t.to_lowercase())))
         || (pin.to_lowercase().ends_with(".lnk") && !key.starts_with(APPS_FOLDER) && stem(pin) == stem(key))
+}
+
+/// Asks the shell about one of its objects.
+fn with_item<T>(name: &str, f: impl FnOnce(&IShellItem2) -> Option<T>) -> Option<T> {
+    f(&unsafe { SHCreateItemFromParsingName(&HSTRING::from(name), None) }.ok()?)
 }
 
 /// What to pin for a running program: its Start menu shortcut if it has one, as updates can move the program itself.
 pub fn pin_for(key: &str) -> String {
+    if !key.to_lowercase().ends_with(".exe") {
+        return key.into();
+    }
     let menu = |var| Some(Path::new(&std::env::var_os(var)?).join(r"Microsoft\Windows\Start Menu\Programs"));
     let mut folders: Vec<_> = ["APPDATA", "PROGRAMDATA"].into_iter().filter_map(menu).collect();
     let mut by_name = None;
@@ -522,6 +543,8 @@ mod tests {
         assert!(same_app(r"C:\a\Discord.lnk", Some(r"C:\d\Update.exe"), r"C:\d\app-1\Discord.exe"));
         assert!(!same_app(r"C:\a\Discord.lnk", Some(r"C:\d\Update.exe"), r"C:\d\Slack.exe"));
         assert!(!same_app(r"C:\a\code.exe", None, r"C:\b\code.exe"));
+        assert!(same_app(r"shell:AppsFolder\com.squirrel.Discord.Discord", Some("Discord.exe"), r"C:\d\app-2\Discord.exe"));
+        assert!(!same_app(r"shell:AppsFolder\com.squirrel.Discord.Discord", Some("Discord.exe"), r"C:\d\NotDiscord.exe"));
         // A web page installed as an app is not its browser.
         let web = r"shell:AppsFolder\Chrome._crx_agimnkijcaahngcdmfeangaknmldooml";
         assert!(!same_app(r"C:\a\Chrome.lnk", Some(r"C:\c\chrome.exe"), web));

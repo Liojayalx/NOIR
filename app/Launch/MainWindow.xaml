@@ -45,7 +45,7 @@
               <TextBlock x:Name="HotkeyBadge" FontSize="10.5" Foreground="{StaticResource Muted}" />
             </Border>
             <Grid Margin="10,0">
-              <TextBlock Text="Search apps &amp; tools..." FontSize="13" Foreground="{StaticResource Muted}" VerticalAlignment="Center" IsHitTestVisible="False">
+              <TextBlock Text="Search apps, settings &amp; files..." FontSize="13" Foreground="{StaticResource Muted}" VerticalAlignment="Center" IsHitTestVisible="False">
                 <TextBlock.Style>
                   <Style TargetType="TextBlock">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -76,13 +76,13 @@
                     </DockPanel>
                     <ItemsControl x:Name="Tiles" ItemsSource="{Binding Tiles}" Focusable="False">
                       <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                      <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource IconTile}" Click="Tile_Click" /></DataTemplate></ItemsControl.ItemTemplate>
+                      <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource IconTile}" Click="Tile_Click" MouseRightButtonUp="Tile_Menu" /></DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
                   </StackPanel>
                   <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding Featured}" Value="True">
                       <Setter TargetName="Tiles" Property="ItemTemplate">
-                        <Setter.Value><DataTemplate><Button Style="{StaticResource FeaturedTile}" Click="Tile_Click" /></DataTemplate></Setter.Value>
+                        <Setter.Value><DataTemplate><Button Style="{StaticResource FeaturedTile}" Click="Tile_Click" MouseRightButtonUp="Tile_Menu" /></DataTemplate></Setter.Value>
                       </Setter>
                     </DataTrigger>
                   </DataTemplate.Triggers>
@@ -96,7 +96,7 @@
               </DockPanel>
               <ItemsControl x:Name="Scripts" Focusable="False">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource ScriptButton}" Click="Tile_Click" /></DataTemplate></ItemsControl.ItemTemplate>
+                <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource ScriptButton}" Click="Tile_Click" MouseRightButtonUp="Tile_Menu" /></DataTemplate></ItemsControl.ItemTemplate>
               </ItemsControl>
               <TextBlock Text="System Presets" Margin="0,6,0,0" FontSize="11" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
             </StackPanel>

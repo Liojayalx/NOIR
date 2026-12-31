@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        part: [bar, dock, menu, band, notes, keys, clip, media, tray]
+        part: [bar, layout, sound, media, tray, notes, dock, menu, band, keys, clip, drawer]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6

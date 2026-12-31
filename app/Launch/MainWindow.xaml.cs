@@ -20,6 +20,8 @@ public sealed class Tile(AppEntry app) : INotifyPropertyChanged
     const string DefaultGlyph = "\uECAA";
 
     public AppEntry App => app;
+    /// <summary>Set for what is no app: a result, a setting or a command.</summary>
+    public Action? Do { get; init; }
     public string Name => app.Name;
     public string? Path { get; private set; }
     public string? Exe { get; private set; }
@@ -67,6 +69,15 @@ public sealed class Tile(AppEntry app) : INotifyPropertyChanged
         Refresh();
     }
 
+    /// <summary>A file the search found.</summary>
+    public static Tile Of(string file)
+    {
+        var t = new Tile(new() { Name = System.IO.Path.GetFileName(file.TrimEnd('\\')) }) { Path = file, Tip = file, Resolved = true };
+        t.Icon = Shell.Icon(file, 0);
+        if (t.Icon == null) t.Glyph = DefaultGlyph;
+        return t;
+    }
+
     /// <summary>Updates status and badge. Only runs when the drawer opens, so nothing polls in the background.</summary>
     public void Refresh()
     {
@@ -109,6 +120,10 @@ public partial class MainWindow : Window
     bool open;
     DateTime closedAt;
     IntPtr previous;
+    /// <summary>Waits until typing pauses before it looks for files.</summary>
+    readonly System.Windows.Threading.DispatcherTimer pause = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    (string Text, List<Tile> Tiles) files = ("", []);
+    List<(string Name, string Page, string Id, string Glyph, string Detail)> settings = [];
 
     public MainWindow()
     {
@@ -117,6 +132,7 @@ public partial class MainWindow : Window
         // A tool window has no Alt+Tab entry either.
         SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_TOOLWINDOW);
         Deactivated += (_, _) => Close(restoreFocus: false);
+        pause.Tick += (_, _) => FindFiles();
     }
 
     // ---- Config -----------------------------------------------------------------------------------------------------
@@ -206,22 +222,99 @@ public partial class MainWindow : Window
         var sections = all
             .Select(x => new Section(x.Category.Name, x.Category.Featured, x.Tiles.Where(t => Catalog.Matches(x.Category, t.Name, tab, text)).ToList()))
             .Where(s => s.Tiles.Count > 0).ToList();
+        int apps = sections.Count;
+        if (tab == "All" && text.Trim() != "") sections = [.. Before(text), .. sections, .. After(text.Trim())];
         Sections.ItemsSource = sections;
         Scripts.ItemsSource = ShownScripts();
         bool anyScript = tab == "All" && ShownScripts().Any(s => Catalog.Matches(new(), s.Name, "All", text));
         ScriptArea.Visibility = anyScript ? Visibility.Visible : Visibility.Collapsed;
 
         int shown = sections.SelectMany(s => s.Tiles).DistinctBy(t => t.Name).Count(); // Favourites are listed twice.
+        var what = sections.Count > apps ? "Result" : "App";
         Subtitle.Text = error ?? (all.Count == 0 ? "Looking for your apps..."
             : shown == 0 && text.Trim() != "" ? $"Press Enter to run “{text.Trim()}”"
-            : $"{shown} {(shown == 1 ? "App" : "Apps")} • {(text.Trim() != "" ? "Search" : tab == "All" ? "Active" : tab)}");
+            : $"{shown} {(shown == 1 ? what : what + "s")} • {(text.Trim() != "" ? "Search" : tab == "All" ? "Active" : tab)}");
         Subtitle.Foreground = error == null ? (Brush)FindResource("Muted") : Brushes.LightCoral;
     }
 
     /// <summary>Scripts that are not on this PC stay out of the way, unless there is something to explain.</summary>
     List<Tile> ShownScripts() => scripts.Where(s => s.Resolved && (!s.Missing || s.Ambiguous)).ToList();
 
-    void Search_TextChanged(object sender, TextChangedEventArgs e) => Show(tab);
+    void Search_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        Show(tab);
+        pause.Stop();
+        if (Search.Text.Trim().Length > 1) pause.Start();
+    }
+
+    // ---- More than apps in the search ---------------------------------------------------------------------------------
+
+    static Tile Entry(string name, string glyph, Action run) => new(new() { Name = name, Icon = "glyph:" + glyph }) { Do = run };
+
+    /// <summary>The result of a sum, which Enter copies.</summary>
+    static IEnumerable<Section> Before(string text)
+    {
+        if (Sum.Of(text) is { } v) yield return new("CALCULATOR", false, [Entry("= " + Sum.Show(v), "E8EF", () => Clipboard.SetText(Sum.Show(v)))]);
+    }
+
+    /// <summary>What else fits the text: a program by its file name, settings, commands and files.</summary>
+    IEnumerable<Section> After(string text)
+    {
+        if (Shell.Program(text) is { } p) yield return new("RUN", false, [Entry(text, "E756", () => Run(p.File, p.Args))]);
+        bool Fits(string name) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => name.Contains(w, StringComparison.CurrentCultureIgnoreCase));
+        var found = settings.Where(s => Fits(s.Name)).Concat(settings.Where(s => !Fits(s.Name) && Fits($"{s.Page} {s.Name} {s.Detail}"))).Take(8)
+            .Select(s => Entry(s.Name, s.Glyph, () => ((Noir.App)Application.Current).OpenSettings(s.Id))).ToList();
+        if (found.Count > 0) yield return new("SETTINGS", false, found);
+        var commands = Commands().Where(c => Fits(c.Name)).ToList();
+        if (commands.Count > 0) yield return new("COMMANDS", false, commands);
+        if (files.Text == text && files.Tiles.Count > 0) yield return new("FILES", false, files.Tiles);
+    }
+
+    static IEnumerable<Tile> Commands() =>
+    [
+        Entry("Lock", "E72E", () => LockWorkStation()),
+        Entry("Sleep", "E708", () => Task.Run(() => SetSuspendState(false, false, false))),
+        Entry("Sign out", "F3B1", () => Sure("Sign out", "/l")),
+        Entry("Restart", "E777", () => Sure("Restart", "/r /t 0")),
+        Entry("Shut down", "E7E8", () => Sure("Shut down", "/s /t 0")),
+        Entry("Empty Recycle Bin", "E74D", () => Task.Run(() => SHEmptyRecycleBin(0, null, 0))),
+        Entry("Exit NOIR", "E7A7", () => Application.Current.Shutdown()),
+    ];
+
+    /// <summary>Enter picks the first result, so what closes everything asks first.</summary>
+    static void Sure(string what, string how)
+    {
+        if (NoirSettings.Ask.Sure($"{what} now?", "Apps that are open will be closed.", what)) End(how);
+    }
+
+    /// <summary>Names all settings once, in the background. Lists of devices and apps are not among them.</summary>
+    void NameSettings() => Task.Run(() =>
+    {
+        var all = NoirSettings.Pages.All.Where(p => p.Id != "home" && !p.Fresh).ToList();
+        var names = all.Select(p => (Name: p.Name, Page: "", Id: p.Id, Glyph: Code(p.Glyph), Detail: p.Detail))
+            .Concat(all.SelectMany(p => p.Items.Select(i => (Name: i.Name, Page: p.Name, Id: p.Id, Glyph: Code(i.Glyph), Detail: i.Detail)))).Where(s => s.Name != "").ToList();
+        Dispatcher.BeginInvoke(() => settings = names);
+        static string Code(string glyph) => ((int)glyph.FirstOrDefault('\uE713')).ToString("X4");
+    });
+
+    void FindFiles()
+    {
+        pause.Stop();
+        var text = Search.Text.Trim();
+        var worker = new Thread(() =>
+        {
+            var found = Shell.Files(text).Select(Tile.Of).ToList();
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (Search.Text.Trim() != text) return;
+                files = (text, found);
+                if (found.Count > 0) Show(tab);
+            });
+        })
+        { IsBackground = true };
+        worker.SetApartmentState(ApartmentState.STA); // The icons need it.
+        worker.Start();
+    }
 
     void Tab_Checked(object sender, RoutedEventArgs e)
     {
@@ -246,15 +339,43 @@ public partial class MainWindow : Window
 
     void Launch(Tile t)
     {
+        if (t.Do != null)
+        {
+            Close(restoreFocus: false);
+            t.Do();
+            return;
+        }
         if (t.Path?.Contains("windows.immersivecontrolpanel", StringComparison.OrdinalIgnoreCase) == true) Settings_Click(t, new()); // Windows' own settings.
         else if (t.Path is { } path) Run(path, t.App.Args);
         else Say($"{t.Name}: {t.Tip ?? "still looking for it"}");
     }
 
-    async void Run(string target, string? args)
+    void Tile_Menu(object sender, MouseButtonEventArgs e)
+    {
+        var t = (Tile)((Button)sender).DataContext;
+        if (t.Path is not { } path || path.Contains("windows.immersivecontrolpanel", StringComparison.OrdinalIgnoreCase)) return;
+        var menu = new ContextMenu();
+        void Add(string glyph, string name, Action run)
+        {
+            var item = new MenuItem { Tag = ((char)Convert.ToInt32(glyph, 16)).ToString(), Header = name };
+            item.Click += (_, _) => run();
+            menu.Items.Add(item);
+        }
+        Add("E8A7", "Open", () => Launch(t));
+        var file = File.Exists(t.Exe) ? t.Exe : File.Exists(path) ? path : null;
+        if (t.Exe?.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) == true) Add("E7EF", "Run as administrator", () => Run(path, t.App.Args, admin: true));
+        if (file != null) Add("E8DA", "Open file location", () => Run("explorer.exe", $"/select,\"{file}\""));
+        if (Noir.App.DesktopWindow() != 0) Add("E718", "Pin to dock", () => Noir.App.TellDesktop("pin " + path));
+        if (path.StartsWith("shell:AppsFolder", StringComparison.OrdinalIgnoreCase)) Add("E74D", "Uninstall in settings", () => { Close(restoreFocus: false); ((Noir.App)Application.Current).OpenSettings("apps"); });
+        menu.PlacementTarget = (UIElement)sender;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    async void Run(string target, string? args, bool admin = false)
     {
         if (catalog.HideOnLaunch) Close(restoreFocus: false);
-        try { await Shell.Launch(target, args); }
+        try { await Shell.Launch(target, args, admin); }
         catch (Win32Exception e) when (e.NativeErrorCode == 1223) { } // The user said no to the UAC prompt.
         catch (Exception e)
         {
@@ -276,7 +397,7 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Enter && Search.IsKeyboardFocused && Search.Text.Trim() != "")
         {
             if (first != null) Launch(first);
-            else Run(Search.Text.Trim(), null); // Anything the Run dialog would open.
+            else Run(Search.Text.Trim(), null); // Anything else the Run dialog would open.
         }
         else if (e.Key == Key.Down && Search.IsKeyboardFocused) Search.MoveFocus(new(FocusNavigationDirection.Next));
         else
@@ -300,6 +421,7 @@ public partial class MainWindow : Window
         // Clicking the tray icon first closes the drawer by taking focus; that click must not open it again.
         if (open || DateTime.UtcNow - closedAt < TimeSpan.FromMilliseconds(250)) return;
         open = true;
+        if (settings.Count == 0) NameSettings();
         if (File.GetLastWriteTimeUtc(ConfigPath) != loaded) Reload();
         else if (!scanning) Scan(known: all.SelectMany(x => x.Tiles).ToList());
 
@@ -345,6 +467,7 @@ public partial class MainWindow : Window
 
     const int GWL_EXSTYLE = -20, WS_EX_TOOLWINDOW = 0x80;
     [DllImport("user32.dll")] static extern bool LockWorkStation();
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHEmptyRecycleBin(IntPtr window, string? root, int flags);
     [DllImport("powrprof.dll")] static extern bool SetSuspendState(bool hibernate, bool force, bool noWake);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int index, int value);

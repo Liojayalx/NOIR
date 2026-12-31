@@ -1,6 +1,6 @@
 //! Notification-area icons. Apps look for a window of class Shell_TrayWnd and send their icons to it; ours sits in
 //! front of Explorer's, keeps a copy for the bar and passes everything on so Explorer stays in step.
-use crate::apps::{from_hicon, hwnd};
+use crate::apps::{self, from_hicon, hwnd};
 use std::cell::RefCell;
 use windows::Win32::{
     Foundation::*,
@@ -16,6 +16,7 @@ pub struct TrayIcon {
     callback: u32,
     version: u32,
     hidden: bool,
+    /// What the app calls it, or else the app's own name.
     pub tip: String,
     pub image: Option<ID2D1Bitmap>,
 }
@@ -112,6 +113,9 @@ pub fn receive(cds: &COPYDATASTRUCT) -> bool {
         }
         if n.flags & NIF_TIP.0 != 0 {
             i.tip = n.tip;
+        }
+        if i.tip.is_empty() {
+            i.tip = apps::process_file(apps::pid(hwnd(i.owner as i32 as isize))).map(|f| apps::name_of(&f)).unwrap_or_default();
         }
         if n.flags & NIF_STATE.0 != 0 && n.state_mask & NIS_HIDDEN.0 != 0 {
             i.hidden = n.state & NIS_HIDDEN.0 != 0;

@@ -739,6 +739,8 @@ pub struct Thing {
     /// The button's id, or a number of its own for a text.
     pub key: usize,
     pub name: String,
+    /// What it does, where the name does not say so.
+    pub help: String,
     pub rect: RECT,
     pub button: bool,
     pub focused: bool,
@@ -779,16 +781,21 @@ fn list_things(h: HWND, st: &State) -> Vec<Thing> {
     let mut all: Vec<Thing> = hits
         .iter()
         .map(|&(r, id)| {
-            // A button is called what is written on it, unless the view knows better.
-            let written = || texts.iter().filter(|t| within(r, t.0)).map(|t| &t.1[..]).collect::<Vec<_>>().join(", ");
-            let name = st.names.get(&id).map_or_else(written, |n| n.0.clone());
-            Thing { key: id, name, rect: on_screen(h, r), button: true, focused: st.focus == id }
+            // A button is called what is written on it, unless the view knows better. A tip adds to that.
+            let written = texts.iter().filter(|t| within(r, t.0)).map(|t| &t.1[..]).collect::<Vec<_>>().join(", ");
+            let (name, help) = match st.names.get(&id).cloned() {
+                Some((tip, true)) if !written.is_empty() => (written, tip),
+                Some((name, _)) => (name, String::new()),
+                None => (written, String::new()),
+            };
+            Thing { key: id, name, help, rect: on_screen(h, r), button: true, focused: st.focus == id }
         })
         .collect();
     let alone = texts.iter().enumerate().filter(|(_, t)| !hits.iter().any(|h| within(h.0, t.0)));
     all.extend(alone.map(|(i, (r, s))| Thing {
         key: 100_000_000 + i,
         name: s.clone(),
+        help: String::new(),
         rect: on_screen(h, *r),
         button: false,
         focused: false,
@@ -915,17 +922,17 @@ fn render(h: HWND, host: &Host) {
                 (m.bottom - m.top) as f32 / k,
             ),
         };
-        view.draw(&mut ui);
-        let mut animating = ui.animating;
-        _ = g.rt.EndDraw(None, None);
-
-        let goal = if st.hiding { 0. } else { 1. };
-        st.alpha += (goal - st.alpha) * if motion.as_bool() { 0.4 } else { 1. };
-        if (goal - st.alpha).abs() < 0.03 {
-            st.alpha = goal;
+        // Pictures of other windows are drawn as see-through as the rest of this frame.
+        let goal = if ui.st.hiding { 0. } else { 1. };
+        ui.st.alpha += (goal - ui.st.alpha) * if ui.motion { 0.4 } else { 1. };
+        if (goal - ui.st.alpha).abs() < 0.03 {
+            ui.st.alpha = goal;
         } else {
-            animating = true;
+            ui.animating = true;
         }
+        view.draw(&mut ui);
+        let animating = ui.animating;
+        _ = g.rt.EndDraw(None, None);
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             SourceConstantAlpha: (st.alpha * 255.) as u8,

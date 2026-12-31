@@ -88,6 +88,8 @@ struct Dock {
     menu_for: String,
     menu_at: POINT,
     hover: usize,
+    /// The item whose windows or menu are on show, so that its name would be in the way.
+    open: usize,
     /// Where the item that the mouse moves would go.
     place: usize,
 }
@@ -103,6 +105,19 @@ fn pins() -> Vec<String> {
     cfg().pins.unwrap_or_else(apps::default_pins)
 }
 
+/// Pins an app. Finding its shortcut reads the whole Start menu, so not on this thread.
+pub fn pin(key: String, at: usize) {
+    std::thread::spawn(move || {
+        apps::with_com(|| {
+            let (key, mut all) = (apps::pin_for(&key), pins());
+            if !all.contains(&key) {
+                all.insert(at.min(all.len()), key);
+                update(|c| c.pins = Some(all));
+            }
+        })
+    });
+}
+
 impl Dock {
     fn refresh(&mut self, h: HWND) {
         let mut old = std::mem::take(&mut self.items);
@@ -112,7 +127,8 @@ impl Dock {
                 // Reading a shortcut or a name touches the disk, so keep what is already known.
                 let known = old.iter().position(|i| i.key == key).map(|i| old.swap_remove(i));
                 known.map(|i| Item { pinned: true, wins: vec![], ..i }).unwrap_or_else(|| {
-                    let target = if key.to_lowercase().ends_with(".lnk") { apps::link_target(&key) } else { None };
+                    let points = key.to_lowercase().ends_with(".lnk") || key.starts_with(apps::APPS_FOLDER);
+                    let target = if points { apps::link_target(&key) } else { None };
                     Item::new(key, target, true)
                 })
             })
@@ -162,12 +178,13 @@ impl Dock {
         }
     }
 
-    fn preview(&self, h: HWND) {
+    fn preview(&mut self, h: HWND) {
         let i = self.hover.wrapping_sub(ITEM);
         let Some(it) = self.items.get(i).filter(|it| !it.wins.is_empty()) else { return };
         if let Some(mut from) = rect_of(h, ITEM + i) {
             from.top -= (2. * scale(h)) as i32;
             preview::open(PREVIEW.get(), it.wins.clone(), from);
+            self.open = ITEM + i;
         }
     }
 
@@ -217,7 +234,7 @@ impl Dock {
                 update(|c| c.pins = Some(pins().into_iter().filter(|k| *k != key).collect()));
                 self.refresh(h);
             }
-            PIN => self.pin(it.key.clone(), pins().len()),
+            PIN => pin(it.key.clone(), usize::MAX),
             i if i >= RECENT => {
                 if let Some(f) = FILES_LATELY.lock().unwrap().get(i - RECENT) {
                     apps::launch(&f.to_string_lossy());
@@ -225,17 +242,6 @@ impl Dock {
             }
             _ => {}
         }
-    }
-
-    /// Pins a running app. Finding its shortcut reads the whole Start menu, so not on this thread.
-    fn pin(&self, key: String, at: usize) {
-        std::thread::spawn(move || {
-            apps::with_com(|| {
-                let (key, mut all) = (apps::pin_for(&key), pins());
-                all.insert(at.min(all.len()), key);
-                update(|c| c.pins = Some(all));
-            })
-        });
     }
 
     /// Moves an item to where the mouse let go of it. An app that was only running is pinned there.
@@ -247,7 +253,7 @@ impl Dock {
             update(|c| c.pins = Some(all));
             self.refresh(h);
         } else if self.place < all.len() {
-            self.pin(it.key.clone(), self.place);
+            pin(it.key.clone(), self.place);
         }
     }
 }
@@ -316,7 +322,7 @@ impl View for Dock {
                 let c = if active || b.attention { a(ui.accent(), 1.) } else { a(WHITE, 0.5) };
                 ui.fill((x + (cell - w) / 2., LABEL + PANEL - 7., w, 2.5), c, 1.25);
             }
-            if hv > 0.3 && dragged.is_none() {
+            if hv > 0.3 && dragged.is_none() && self.open != ITEM + i {
                 label = Some((it.label(), x + cell / 2., hv));
             }
         }
@@ -340,7 +346,7 @@ impl View for Dock {
                 }
             }
             Ev::Hover(i) => {
-                self.hover = i;
+                (self.hover, self.open) = (i, 0);
                 // Shorter when the previews of another app are open already.
                 let wait = if visible(PREVIEW.get()) { 60 } else { 450 };
                 unsafe { SetTimer(Some(h), T_TICK, wait, None) };
@@ -357,7 +363,10 @@ impl View for Dock {
             Ev::Right(i) if i >= ITEM => {
                 let Some(it) = self.items.get(i - ITEM) else { return };
                 shell::poke(PREVIEW.get(), 1);
-                (self.menu_for, self.menu_at, self.hover) = (it.key.clone(), cursor(), 0);
+                (self.menu_for, self.menu_at, self.hover, self.open) = (it.key.clone(), cursor(), 0, i);
+                if let Some(r) = rect_of(h, i) {
+                    self.menu_at.y = r.top - (6. * scale(h)) as i32;
+                }
                 let (key, h) = (it.exe().unwrap_or(&it.key).to_string(), h.0 as isize);
                 std::thread::spawn(move || {
                     let found = apps::with_com(|| apps::recent(&key));
