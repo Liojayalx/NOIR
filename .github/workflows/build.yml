@@ -2,7 +2,6 @@ name: build
 on: [push, workflow_dispatch]
 permissions:
   contents: read
-  actions: read
 jobs:
   build:
     runs-on: windows-2022
@@ -58,24 +57,4 @@ jobs:
           name: noir
           path: out
       - run: ${{ matrix.run }}
-        shell: powershell
-  probe:
-    needs: build
-    timeout-minutes: 6
-    runs-on: windows-2022
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { what: winui-old, run: 52991433043 }
-          - { what: winui-new, run: '${{ github.run_id }}' }
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v8
-        with:
-          name: noir
-          path: out
-          run-id: ${{ matrix.run }}
-          github-token: ${{ github.token }}
-      - run: tests\probe.ps1 ${{ matrix.what }}
         shell: powershell
