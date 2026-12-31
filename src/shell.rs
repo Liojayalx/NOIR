@@ -206,7 +206,9 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
                 let mut result = 0usize;
                 // shortcut: Explorer misses icon changes while it is stuck, resend them if that shows after leaving NOIR.
                 if let Some(real) = taskbars().first().filter(|_| !EXPLORER_SLOW.get()) {
-                    let sent = SendMessageTimeoutW(*real, msg, w, l, SMTO_ABORTIFHUNG, 250, Some(&mut result));
+                    // Without SMTO_BLOCK every message that arrives meanwhile starts the 250 ms again.
+                    let how = SMTO_ABORTIFHUNG | SMTO_BLOCK;
+                    let sent = SendMessageTimeoutW(*real, msg, w, l, how, 250, Some(&mut result));
                     EXPLORER_SLOW.set(sent.0 == 0);
                 }
                 if handled {
