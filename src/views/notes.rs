@@ -35,10 +35,11 @@ const NOTE: usize = 10_000;
 const REMOVE: usize = 20_000;
 
 /// The switches that the settings app knows how to flip.
+const FOCUS: &str = "focus";
 const SWITCHES: [(&str, &str, char); 4] = [
     ("wifi", "Wi-Fi", '\u{e701}'),
     ("bluetooth", "Bluetooth", '\u{e702}'),
-    ("focus", "Focus assist", '\u{e708}'),
+    (FOCUS, "Focus assist", '\u{e708}'),
     ("night", "Night light", '\u{e793}'),
 ];
 
@@ -51,10 +52,17 @@ thread_local! {
 pub fn set_quick(all: &str) {
     let one = |s: &str| s.split_once('=').and_then(|(n, v)| Some((n.to_string(), v.parse().ok()?)));
     QUICK.set(all.split(' ').filter_map(one).collect());
+    notes::look();
 }
 
 fn quick(name: &str) -> Option<i32> {
-    QUICK.with_borrow(|q| q.iter().find(|x| x.0 == name).map(|x| x.1))
+    let told = QUICK.with_borrow(|q| q.iter().find(|x| x.0 == name).map(|x| x.1));
+    if name == FOCUS { told.and(notes::mode()).or(told) } else { told }
+}
+
+/// Whether notifications go straight to the list, as far as NOIR knows.
+pub fn held_back() -> bool {
+    notes::mode().or_else(|| quick(FOCUS)).is_some_and(|m| m != 0)
 }
 
 /// Asks the settings app, one after the other.
@@ -72,6 +80,9 @@ fn ask(order: String) {
 fn turn(name: &str, to: i32) {
     if quick(name) != Some(to) {
         QUICK.with_borrow_mut(|q| q.iter_mut().filter(|x| x.0 == name).for_each(|x| x.1 = to));
+        if name == FOCUS {
+            notes::expect_mode(to);
+        }
         ask(format!("quick {name} {to}"));
     }
 }
@@ -111,7 +122,10 @@ impl View for Notes {
             ui.text((r.0, r.1 + 34., w, 18.), name, 10., 400, a(WHITE, 0.8), Align::Center);
         };
         for (n, &i) in known.iter().enumerate() {
-            let (key, name, glyph) = SWITCHES[i];
+            let (key, mut name, glyph) = SWITCHES[i];
+            if key == FOCUS && notes::mode().is_some() {
+                name = "Do not disturb"; // Its name since Windows 11.
+            }
             let on = quick(key) != Some(0);
             tile(ui, n, SWITCH + i, (name, glyph), on);
             ui.tip(SWITCH + i, if on { "On" } else { "Off" });

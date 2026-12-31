@@ -7,10 +7,15 @@ use crate::{
     shell::{Cmd, post, quiet},
 };
 use std::{
-    sync::{LazyLock, Mutex, OnceLock, mpsc::*},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicI32, Ordering::Relaxed},
+        mpsc::*,
+    },
     time::{Duration, SystemTime},
 };
 use windows::{
+    Foundation::TypedEventHandler,
     UI::Notifications::{
         Management::{UserNotificationListener as Listener, UserNotificationListenerAccessStatus as Access},
         NotificationKinds, ToastNotificationManager, UserNotification,
@@ -251,6 +256,21 @@ pub fn list() -> Option<Vec<Note>> {
     LIST.lock().unwrap().clone()
 }
 
+/// What Windows 11 calls "do not disturb": 0 lets notifications pop up, -1 is not known. It also turns it on by itself,
+/// such as after an update, and only says so here.
+static MODE: AtomicI32 = AtomicI32::new(-1);
+
+pub fn mode() -> Option<i32> {
+    Some(MODE.load(Relaxed)).filter(|&m| m >= 0)
+}
+
+/// What it is about to be, until Windows says so.
+pub fn expect_mode(m: i32) {
+    if mode().is_some() {
+        MODE.store(m, Relaxed);
+    }
+}
+
 pub fn count() -> Option<usize> {
     LIST.lock().unwrap().as_ref().map(Vec::len)
 }
@@ -302,12 +322,17 @@ fn stamp() -> [Option<(SystemTime, u64)>; 2] {
 }
 
 fn keep_list(rx: Receiver<Order>) -> Result<()> {
-    let from = Listener::Current()?;
+    let (from, toasts) = (Listener::Current()?, ToastNotificationManager::GetDefault()?);
+    _ = toasts.NotificationModeChanged(&TypedEventHandler::new(|_, _| {
+        look();
+        Ok(())
+    }));
     loop {
         let list = read_list(&from);
+        let mode = toasts.NotificationMode().map_or(-1, |m| m.0);
         let changed = {
             let mut now = LIST.lock().unwrap();
-            let changed = *now != list;
+            let changed = (MODE.swap(mode, Relaxed) != mode) | (*now != list);
             *now = list;
             changed
         };

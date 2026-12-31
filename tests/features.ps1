@@ -99,7 +99,23 @@ public static class F {
     for (int n = 0; EnumDisplaySettings(null, n, m); n++) { int x = BitConverter.ToInt32(m, 172), y = BitConverter.ToInt32(m, 176); if (x <= 1920 && y <= 1080 && x * y > w * h) { w = x; h = y; best = (byte[])m.Clone(); } }
     return w + "x" + h + " " + ChangeDisplaySettings(best, 4);
   }
+
+  // Lets Windows' own search know a folder, as it knows the user's on every PC that is not a server.
+  public static string Index(string folder) {
+    ISearchCatalogManager c; ((ISearchManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("7D096C5F-AC08-4F1F-BEB7-5C22C517CE39")))).GetCatalog("SystemIndex", out c);
+    ISearchCrawlScopeManager s; c.GetCrawlScopeManager(out s); s.AddUserScopeRule("file:///" + folder + "\\", 1, 1, 1); s.SaveAll();
+    int n; c.NumberOfItems(out n); return n + " items";
+  }
 }
+[ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF69"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ISearchManager { void A(); void B(); void C(); void D(); void E(); void F(); void G(); void GetCatalog([MarshalAs(UnmanagedType.LPWStr)] string name, out ISearchCatalogManager catalog); }
+[ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF50"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ISearchCatalogManager {
+  void A(); void B(); void C(); void D(); void E(); void Reindex(); void G(); void H(); void I(); void J(); void K(); void L(); void NumberOfItems(out int count);
+  void X(); void M(); void N(); void O(); void P(); void Q(); void R(); void S(); void T(); void U(); void V(); void W(); void GetCrawlScopeManager(out ISearchCrawlScopeManager scope);
+}
+[ComImport, Guid("AB310581-AC80-11D1-8DF3-00C04FB6EF55"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ISearchCrawlScopeManager { void A(); void B(); void C(); void D(); void E(); void AddUserScopeRule([MarshalAs(UnmanagedType.LPWStr)] string url, int include, int overrideChildren, int follow); void F1(); void F2(); void F(); void G(); void H(); void I(); void J(); void SaveAll(); }
 "@
 $failed = $false; $none = [IntPtr]::Zero; $A = [Windows.Automation.AutomationElement]; $pad = $null
 function Check($what, $ok) {
@@ -128,7 +144,7 @@ if ($Part -eq "notes") { $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\C
 if ($Part -eq "clip") { [void](New-Item HKCU:\Software\Microsoft\Clipboard -Force); Set-ItemProperty HKCU:\Software\Microsoft\Clipboard EnableClipboardHistory 0 }
 function Desktop { @(Get-CimInstance Win32_Process -Filter "Name='noir-shell.exe'" | Where-Object { $_.CommandLine -notmatch " (guard|files)" } | ForEach-Object ProcessId) -join "," }
 if ($Part -eq "crowd") { Pins (@("$env:windir\System32\charmap.exe") + (Get-ChildItem "$env:windir\System32\*.exe" | Select-Object -First 39 | ForEach-Object FullName)) }
-Start-Process $Exe; [void](Until 20 { [F]::Shown("NOIR Bar") -and [F]::Shown("NOIR Dock") }); Start-Sleep 5; $first = Desktop
+Start-Process $Exe; [void](Until 20 { [F]::Shown("NOIR Bar") -and [F]::Shown("NOIR Dock") }); Start-Sleep 5; $began = Desktop
 
 if ($Part -eq "bar") {
   $all = @(Things "NOIR Bar")
@@ -224,7 +240,12 @@ if ($Part -eq "notes") {
   }
   function Windows { $h = $none; while (($h = [F]::FindWindowEx($none, $h, "Windows.UI.Core.CoreWindow", "New notification")) -ne $none) { if ([F]::IsWindowVisible($h) -and [F]::Cloaked($h) -eq 0) { return $true } }; $false }
   function Settings { $ok = Until 8 { Get-Process SystemSettings -ErrorAction Ignore }; Start-Sleep 1; Get-Process SystemSettings -ErrorAction Ignore | Stop-Process -Force; $ok }
-  $old = Thing "NOIR Bar" "*otification*"; Check "the bell: $($old.Name)" ($null -ne $old)
+  $old = Thing "NOIR Bar" "*otification*"; Check "the bell: $($old.Name) $($old.Help)" ($null -ne $old)
+  # Windows 11 holds notifications back by itself on a new installation.
+  function Quiet { Things "NOIR Notifications" | Where-Object { $_.Name -in "Focus assist", "Do not disturb" } }
+  [void](Press "NOIR Bar" "*otification*"); [void](Until 10 { Quiet }); Start-Sleep 1; $q = Quiet; Write-Output "$($q.Name): $($q.Help)"
+  if ($q.Help -eq "On") { [void](Press "NOIR Notifications" $q.Name); Start-Sleep 3; Check "do not disturb can be turned off, and the bell knows: $((Thing 'NOIR Bar' '*otification*').Name) $((Thing 'NOIR Bar' '*otification*').Help)" ((Quiet).Help -eq "Off" -and -not (Thing "NOIR Bar" "*do not pop up*")) }
+  [F]::Keys(0x1B); Start-Sleep 1
   Toast "One"; $seen = Until 8 { [F]::Shown("NOIR Notification") }; Start-Sleep 1; Check "a notification pops up in NOIR's style: $(Names 'NOIR Notification')" ($seen -and (Names "NOIR Notification") -like "*One*A line*Open display*Later*"); Look "toast"
   Check "and Windows' own does not" (-not (Windows))
   [void](Press "NOIR Notification" "*One*"); Check "a click on it does what the app wants" (Settings); Check "it goes" (Until 4 { -not [F]::Shown("NOIR Notification") })
@@ -242,7 +263,7 @@ if ($Part -eq "notes") {
   if (-not $was) { [void](New-Item $k -Force); Set-ItemProperty $k Data ([byte[]](0x43, 0x42, 0x01, 0, 0x0A, 0x02, 0x01, 0, 0x2A, 0x06, 0xB1, 0xC1, 0xE2, 0xA7, 0x06, 0x2A, 0x2B, 0x0E, 0x13, 0x43, 0x42, 0x01, 0, 0xD0, 0x0A, 0x02, 0xC6, 0x14, 0xAC, 0xE7, 0x82, 0xAF, 0xE1, 0xB5, 0xE9, 0xEC, 0x01, 0, 0, 0, 0)) -Type Binary }
   function Night { (Get-ItemProperty $k).Data[18] -eq 0x15 }
   $on = Night; [void](Press "NOIR Bar" "*otification*"); [void](Until 4 { [F]::Shown("NOIR Notifications") }); Check "the switches this PC has: $(if (Until 10 { Thing 'NOIR Notifications' 'Night light' }) { Names 'NOIR Notifications' })" ($null -ne (Thing "NOIR Notifications" "Night light") -and $null -ne (Thing "NOIR Notifications" "Screenshot")); Look "switches"
-  [void](Press "NOIR Notifications" "Night light"); Check "a click flips one: was $on" (Until 6 { (Night) -ne $on }); Check "and it shows: $((Thing 'NOIR Notifications' 'Night light').Help)" ((Thing "NOIR Notifications" "Night light").Help -eq $(if ($on) { "Off" } else { "On" }))
+  [void](Press "NOIR Notifications" "Night light"); Check "a click flips one: was $on" (Until 6 { (Night) -ne $on }); $t = [Diagnostics.Stopwatch]::StartNew(); $seen = Until 3 { (Thing "NOIR Notifications" "Night light").Help -eq $(if ($on) { "Off" } else { "On" }) }; Check "and it shows, $($t.ElapsedMilliseconds) ms later" $seen
   Start-Sleep 1; Look "switched"; [void](Press "NOIR Notifications" "Night light"); Check "and back" (Until 6 { (Night) -eq $on }); [F]::Keys(0x1B)
   # NOIR ends while a notification is up: Windows shows the next one itself.
   Toast "Five"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Get-CimInstance Win32_Process -Filter "Name='noir-shell.exe'" | Where-Object { $_.CommandLine -notmatch " guard " } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
@@ -262,24 +283,26 @@ if ($Part -eq "keys") {
   Check "and puts the window in a quarter of the screen: $r" ([math]::Abs($r.Left - 512) -le 2 -and [math]::Abs($r.Right - 1024) -le 2 -and [math]::Abs($r.Bottom - 708) -le 2 -and [math]::Abs($r.Top - 368) -le 2)
   [void][F]::ShowWindow($two.MainWindowHandle, 3); Start-Sleep 1; [F]::Keys(0x5B, 0x5A); [void](Until 4 { [F]::Shown("NOIR Layouts") }); Start-Sleep 1; [void](Press "NOIR Layouts" "Layout 1, part 1"); Start-Sleep 2; $r = [F]::Rect($two.MainWindowHandle)
   Check "a maximised one too: $r" (-not [F]::IsZoomed($two.MainWindowHandle) -and [math]::Abs($r.Left) -le 2 -and [math]::Abs($r.Right - 512) -le 2 -and [math]::Abs($r.Top - 28) -le 2)
-  [F]::Front($two.MainWindowHandle); [F]::Keys(0x5B, 0x11, 0x54); $seen = Until 3 { [F]::Shown("NOIR Volume") }; Check "Win+Ctrl+T keeps a window on top, and says so: $(Names 'NOIR Volume')" ($seen -and [F]::Topmost($two.MainWindowHandle) -and (Names "NOIR Volume") -like "*Always on top*"); Look "ontop"
+  [F]::Front($two.MainWindowHandle); [F]::Keys(0x5B, 0x11, 0x54); $seen = Until 3 { (Names "NOIR Volume") -like "*on top*" }; Check "Win+Ctrl+T keeps a window on top, and says so: $(Names 'NOIR Volume')" ($seen -and [F]::Topmost($two.MainWindowHandle) -and (Names "NOIR Volume") -like "*Always on top*"); Look "ontop"
   [F]::Keys(0x5B, 0x11, 0x54); Start-Sleep 1; Check "and again lets it go" (-not [F]::Topmost($two.MainWindowHandle))
   [F]::Listen(); $d = [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR // LAUNCH"); $t = [Diagnostics.Stopwatch]::StartNew(); [F]::Keys(0x5B); $seen = Until 5 { [F]::IsWindowVisible($d) }
   Check "with another program listening to the keyboard, the Windows key still opens the drawer: $($t.ElapsedMilliseconds) ms" ($seen -and $t.ElapsedMilliseconds -lt 1500); [F]::Keys(0x1B); Start-Sleep 1
   [F]::Hold(0x5B); [F]::Keys(0x5A); [F]::Release(0x5B); Check "and shortcuts work" (Until 3 { [F]::Shown("NOIR Layouts") }); [F]::Keys(0x1B)
 }
 if ($Part -eq "clip") {
-  $pad = Notepad "paste here"; [F]::Front($pad.MainWindowHandle)
-  [F]::Keys(0x5B, 0x56); Check "Win+V offers to turn the history on: $(if (Until 4 { [F]::Shown('NOIR Clipboard') }) { Start-Sleep 1; Names 'NOIR Clipboard' })" ((Names "NOIR Clipboard") -like "*Turn on*"); Look "clipoff"
-  [void](Press "NOIR Clipboard" "Turn on"); Start-Sleep 2; [F]::Keys(0x1B); Start-Sleep 1
-  [void][Windows.ApplicationModel.DataTransfer.Clipboard, Windows.ApplicationModel.DataTransfer, ContentType = WindowsRuntime]
-  Write-Output "history on: $([Windows.ApplicationModel.DataTransfer.Clipboard]::IsHistoryEnabled()); $((Get-ItemProperty HKCU:\Software\Microsoft\Clipboard | Out-String).Trim() -replace '\s+', ' ')"
-  Get-Service cbdhsvc* | ForEach-Object { Write-Output "service: $($_.Name) $($_.Status) $($_.StartType)" }
-  foreach ($t in "alpha text", "beta text", "gamma text") { [Windows.Forms.Clipboard]::SetText($t); Start-Sleep 1 }
-  $b = New-Object Drawing.Bitmap 200, 120; $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::Teal); [Windows.Forms.Clipboard]::SetImage($b); Start-Sleep 2
-  [F]::Front($pad.MainWindowHandle); [F]::Keys(0x5B, 0x56); [void](Until 4 { [F]::Shown("NOIR Clipboard") }); $seen = Until 6 { (Names "NOIR Clipboard") -like "*gamma text*beta text*alpha text*" }; Check "it lists what was copied: $(Names 'NOIR Clipboard')" $seen; Start-Sleep 1; Look "clip"
-  [void](Press "NOIR Clipboard" "alpha text"); Start-Sleep 2; $text = ($A::FromHandle($pad.MainWindowHandle).FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::ClassNameProperty, "Edit"))))
-  $got = if ($text) { $p = $null; if ($text.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { $p.Current.Value } }; Check "and pastes it into the window in use: '$got'" ($got -like "*alpha text*")
+  $pad = Notepad "paste here"; [F]::Front($pad.MainWindowHandle); [F]::Hold(0x5B); [F]::Keys(0x56); [F]::Release(0x5B)
+  Check "Win+V offers to turn the history on: $(if (Until 4 { [F]::Shown('NOIR Clipboard') }) { Start-Sleep 1; Names 'NOIR Clipboard' })" ((Names "NOIR Clipboard") -like "*Turn on*"); Look "clipoff"
+  [void](Press "NOIR Clipboard" "Turn on"); $on = Until 4 { (Names "NOIR Clipboard") -notlike "*Turn on*" }; $say = Names "NOIR Clipboard"; Check "which does so, or says why not: $say" ($on -and $say); Look "clipon"
+  [F]::Keys(0x1B); Start-Sleep 1; [void][Windows.ApplicationModel.DataTransfer.Clipboard, Windows.ApplicationModel.DataTransfer, ContentType = WindowsRuntime]
+  if (-not [Windows.ApplicationModel.DataTransfer.Clipboard]::IsHistoryEnabled()) {
+    Check "that is what Windows says too" ($say -like "*Windows does not keep*"); Write-Output "::notice title=features clip::skipped: listing and pasting, as Windows keeps no history on this machine"
+  } else {
+    "first line", "second line", "third line" | ForEach-Object { Set-Clipboard $_; Start-Sleep 1 }; $b = New-Object Drawing.Bitmap 60, 40; [Drawing.Graphics]::FromImage($b).Clear([Drawing.Color]::Red); [Windows.Forms.Clipboard]::SetImage($b); Start-Sleep 1
+    [F]::Front($pad.MainWindowHandle); [F]::Hold(0x5B); [F]::Keys(0x56); [F]::Release(0x5B); [void](Until 4 { [F]::Shown("NOIR Clipboard") }); Start-Sleep 2
+    Check "it lists what was copied: $(Names 'NOIR Clipboard')" ((Names "NOIR Clipboard") -like "*Picture*third line*second line*first line*"); Look "clip"
+    [void](Press "NOIR Clipboard" "*second line*"); Start-Sleep 2; $e = $A::FromHandle($pad.MainWindowHandle).FindFirst("Descendants", (New-Object Windows.Automation.OrCondition (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)), (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::Document))))
+    $t = $e.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(200); Check "and pastes it into the window in use: '$($t.Trim())'" ($t -like "*second line*")
+  }
 }
 if ($Part -eq "media") {
   $page = "$env:TEMP\song.html"
@@ -330,15 +353,21 @@ if ($Part -eq "drawer") {
   function All { ((Drawer).FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join " | " }
   function Hit($name) { $e = Find $name (Drawer); if ($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true } }
   Start-Sleep 6; Search "12 * (3 + 4)"; Check "a sum: $(All)" ($null -ne (Find "= 84" (Drawer))); Look "sum"; [F]::Keys(0x0D); Start-Sleep 1; Check "Enter copies the result: $([Windows.Forms.Clipboard]::GetText())" ([Windows.Forms.Clipboard]::GetText() -eq "84")
-  Search "night light"; Check "a setting: $(All)" ($null -ne (Find "Night light" (Drawer))); Look "setting"; [void](Hit "Night light"); Check "opens where it is" (Until 12 { [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR Settings") -ne $none }); Start-Sleep 2; Look "settingopen"
-  Search "restart"; Check "a command: $(All)" ($null -ne (Find "Restart" (Drawer))); [void](Hit "Restart"); $seen = Until 5 { $A::RootElement.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "Restart now?"))) }; Check "which asks first" $seen; Look "restart"; [F]::Keys(0x1B); Start-Sleep 1
+  Search "mono audio"; Check "a setting: $(All)" ($null -ne (Find "Mono audio" (Drawer))); Look "setting"; [void](Hit "Mono audio")
+  $S = $null; $seen = Until 15 { $script:S = $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR Settings"))); $script:S -and (Find "Mono audio" $script:S) }; Check "opens where it is" $seen; Look "settingopen"
+  $code = @($S, (Drawer) | ForEach-Object { $_.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) } | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match "Noir(Launch|Settings)|\{ |System\." }); Check "a screen reader hears names, not code: $($code -join ' ~ ')" ($code.Count -eq 0)
+  Search "restart"; Check "a command, before the settings that mention it: $(All)" ((All) -match "COMMANDS.*SETTINGS" -and $null -ne (Find "Restart" (Drawer))); [void](Hit "Restart"); $seen = Until 5 { $A::RootElement.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "Restart now?"))) }; Check "which asks first" $seen; Look "restart"; [F]::Keys(0x1B); Start-Sleep 1
   Search "ping localhost -n 9"; Check "a program with arguments: $(All)" ($null -ne (Find "ping localhost -n 9" (Drawer))); [F]::Keys(0x0D); Check "runs" (Until 6 { Get-Process ping -ErrorAction Ignore })
-  if ($env:CI) { Set-Service WSearch -StartupType Manual; Start-Service WSearch } # Off on servers, on everywhere else.
+  if ($env:CI) { Set-Service WSearch -StartupType Manual; Start-Service WSearch; Start-Sleep 3; Write-Output "index: $([F]::Index("$env:USERPROFILE\Documents"))" } # Off on servers, on everywhere else.
   Set-Content "$env:USERPROFILE\Documents\Quarterly zebra plan.txt" "x"
   $seen = Until 100 { Search "zebra quar"; $null -ne (Find "Quarterly zebra plan.txt" (Drawer)) }; Check "a file, by the beginnings of words in its name: $(All)" $seen; Look "file"; if ($seen) { [void](Hit "Quarterly zebra plan.txt"); Check "opens" (Until 6 { Get-Process notepad -ErrorAction Ignore | Where-Object MainWindowTitle -like "Quarterly zebra*" }) }
-  Search "edge"; $e = Find "Microsoft Edge" (Drawer); $r = $e.Current.BoundingRectangle; [F]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + 20)); [F]::Click(8); Start-Sleep 1; Look "tilemenu"
-  $m = $A::RootElement.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "Pin to dock"))); Check "an app has a menu in the drawer" ($null -ne $m)
-  if ($m) { $m.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $seen = Until 6 { (Get-ItemProperty HKCU:\Software\NOIR).Pins -like "*AppsFolder*" }; Start-Sleep 1; Check "which pins it to the dock: $((Get-ItemProperty HKCU:\Software\NOIR).Pins)" ($seen -and @(Things "NOIR Dock" | Where-Object Name -eq "Microsoft Edge").Count -ge 1); Look "pinned" }
+  function PinIt($name) {
+    Search $name; $e = Find $name (Drawer); $r = $e.Current.BoundingRectangle; [F]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + 20)); [F]::Click(8); Start-Sleep 1
+    $m = $A::RootElement.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "Pin to dock"))); if ($m) { Look "tilemenu"; $m.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3 }
+    @(Things "NOIR Dock" | Where-Object Name -eq $name).Count
+  }
+  $n = PinIt "Character Map"; $pins = (Get-ItemProperty HKCU:\Software\NOIR).Pins; Check "an app has a menu in the drawer, which pins it to the dock: $n, $pins" ($n -eq 1 -and $pins -like "*AppsFolder*charmap*"); Look "pinned"
+  $n = PinIt "Microsoft Edge"; Check "one that is there already is not pinned again: $n" ($n -eq 1)
 }
 if ($Part -eq "tray") {
   [F]::Tray(3); [F]::Pump(1500); $t = Thing "NOIR Bar" "Probe 1"; Check "tray icons have their names: $(Names 'NOIR Bar')" ($null -ne $t); Look "tray"
@@ -352,6 +381,6 @@ if ($Part -eq "tray") {
   [void](Press "NOIR Bar" "More icons"); [void](Until 4 { [F]::Shown("NOIR Tray") }); [F]::Pump(800); $n = @(Things "NOIR Tray").Count + @(Things "NOIR Bar" | Where-Object Name -like "Probe*").Count; Check "the rest is behind a button, $n in all" ($n -ge 43); Look "moretray"
 }
 if ($pad) { Stop-Process -Id $pad.Id -Force -ErrorAction Ignore }; Get-Process notepad -ErrorAction Ignore | Stop-Process -Force
-$now = Desktop; Check "the desktop never had to start again: $first, $now" ($now -eq $(if ($Part -eq "notes") { "" } else { $first }))
+$now = Desktop; Check "the desktop never had to start again: $began, $now" ($now -eq $(if ($Part -eq "notes") { "" } else { $began }))
 Start-Process $Exe exit; Start-Sleep 4
 if ($failed) { exit 1 }

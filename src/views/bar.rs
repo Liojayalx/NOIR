@@ -120,8 +120,12 @@ impl View for Bar {
         let load = format!("CPU {}%  •  RAM {}%", s.cpu, s.ram);
         item(LOAD, '\u{e950}', load, "Task Manager".into(), false);
         let count = notes::count().filter(|&n| n > 0);
-        let tip = count.map_or("Notifications".into(), |n| format!("{n} notification{}", if n == 1 { "" } else { "s" }));
-        item(BELL, '\u{ea8f}', count.map(|n| n.to_string()).unwrap_or_default(), tip, false);
+        let mut tip = count.map_or("Notifications".into(), |n| format!("{n} notification{}", if n == 1 { "" } else { "s" }));
+        let held = super::notes::held_back();
+        if held {
+            tip += ". They do not pop up now";
+        }
+        item(BELL, if held { '\u{e708}' } else { '\u{ea8f}' }, count.map(|n| n.to_string()).unwrap_or_default(), tip, false);
 
         // On a narrow screen some keep only their icon, so that a few tray icons still fit next to the clock.
         let wide = |ui: &Ui, label: &str| if label.is_empty() { 27. } else { ui.measure(label, 11., 400) + 32. };

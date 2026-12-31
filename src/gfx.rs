@@ -397,6 +397,8 @@ struct State {
 struct Host {
     view: RefCell<Box<dyn View>>,
     st: RefCell<State>,
+    /// A frame is on its way.
+    due: Cell<bool>,
 }
 
 /// One frame of a window. Coordinates are in device-independent pixels.
@@ -462,6 +464,9 @@ impl Ui<'_> {
     }
 
     pub fn text(&self, r: R, s: &str, size: f32, weight: i32, rgba: u32, align: Align) {
+        if s.is_empty() {
+            return;
+        }
         self.st.texts.borrow_mut().push((r, s.into()));
         self.draw_text(r, s, &self.g.format(&self.cfg.font, size, weight, align), rgba)
     }
@@ -856,7 +861,10 @@ pub fn paragraph_height(s: &str, size: f32, w: f32) -> f32 {
 
 /// Schedules a repaint. Repeated calls before the next frame coalesce.
 pub fn redraw(h: HWND) {
-    unsafe { SetTimer(Some(h), T_FRAME, USER_TIMER_MINIMUM, None) };
+    // Setting the timer again would start it anew, and a mouse that reports every millisecond would never let it run out.
+    if let Some(host) = host(h).filter(|x| !x.due.get()) {
+        host.due.set(unsafe { SetTimer(Some(h), T_FRAME, USER_TIMER_MINIMUM, None) } != 0);
+    }
 }
 
 pub fn scale(h: HWND) -> f32 {
@@ -1026,6 +1034,7 @@ pub fn window(title: &str, floating: bool, (x, y, w, h): (i32, i32, i32, i32), v
         RegisterClassW(&wc); // Fails harmlessly after the first call.
         let (resizable, flyout) = (view.resizable().is_some(), view.flyout());
         let host = Host {
+            due: Cell::new(false),
             view: RefCell::new(view),
             st: RefCell::new(State {
                 surface: None,
@@ -1143,6 +1152,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             WM_SIZE | WM_MOVE => render(h, host),
             WM_TIMER if w.0 == T_FRAME => {
                 _ = KillTimer(Some(h), T_FRAME);
+                host.due.set(false);
                 render(h, host);
             }
             WM_TIMER if w.0 == T_TIP => {

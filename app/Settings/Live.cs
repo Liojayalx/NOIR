@@ -6,8 +6,14 @@ using Microsoft.Win32;
 
 namespace NoirSettings;
 
-public sealed record Fact(string Glyph, string Name, string Value, bool? Good = null);
-public sealed record QuickTheme(string Name, Color Accent, ImageSource Picture);
+public sealed record Fact(string Glyph, string Name, string Value, bool? Good = null)
+{
+    public override string ToString() => $"{Name}: {Value}"; // What a screen reader says.
+}
+public sealed record QuickTheme(string Name, Color Accent, ImageSource Picture)
+{
+    public override string ToString() => Name; // What a screen reader says.
+}
 
 /// <summary>What the panels at the top of the pages show. All of it is read from this PC.</summary>
 public sealed class Live : INotifyPropertyChanged
@@ -277,7 +283,10 @@ public sealed class Live : INotifyPropertyChanged
 /// <summary>The quick themes. Their wallpapers are drawn here, at the size of the screen they are for.</summary>
 static class Look
 {
-    public sealed record Theme(string Name, Color Accent, bool Halo);
+    public sealed record Theme(string Name, Color Accent, bool Halo)
+    {
+        public override string ToString() => Name;
+    }
 
     public static double Scale = 1;
     public static readonly Theme[] Quick =

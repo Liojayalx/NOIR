@@ -5,15 +5,37 @@ A new look for the whole of Windows 10, in one program: the desktop, the app dra
 | Windows 10 | NOIR |
 | --- | --- |
 | Taskbar | Top status bar and floating dock |
-| Start menu, search | App drawer: tap **Win** and type |
+| Start menu, search | App drawer: tap **Win** and type to find apps, settings, files and commands, or do a sum |
 | Settings | NOIR Settings: **Win+I**, with a page for every setting |
 | File Explorer | NOIR Files: tabs, search, details pane |
-| Alt+Tab, volume pop-up | NOIR's own |
+| Alt+Tab, Task View | NOIR's own, with live pictures of the windows |
+| Notifications, quick settings | Pop-ups, list and switches in NOIR's style |
+| Calendar, volume mixer, clipboard history, snap layouts | NOIR's own |
 | Light title bars | Dark, in every app that uses the standard ones |
 | Desktop icons | Hidden (they are in NOIR Files → Desktop) |
 
 The Windows taskbar does **not** come back when the mouse touches the edge. It is not auto-hidden: it is hidden and
 its clickable area is emptied, so there is nothing left to hover.
+
+## What it can do
+
+**Bar.** Desktops 1, 2, 3 (click or scroll) · what is playing, with pause · clock, with a calendar behind it · tray icons, and a
+button for those that do not fit · notifications · CPU and RAM · keyboard layout, if you use more than one · network, volume
+and battery. Click the volume for a slider, one for every app that plays, and the choice of speaker. A right click on the bar has
+the desktop, Task Manager and Run.
+
+**Dock.** Rest the mouse on an app for live pictures of its windows. Progress, badges and "look here" show as on the
+taskbar. Drag an app to move it or to pin a running one. A right click has the files opened lately, run as administrator, file
+location, pin and close, and empties the Recycle Bin.
+
+**Notifications.** Windows still decides what pops up and when, so focus assist and each app's settings keep working. NOIR draws
+it, and passes your click on. For the list behind the bell, Windows has to allow apps to read notifications; if it does not, the
+panel has a button for that. To have Windows' own pop-ups back, turn off **Notifications in NOIR style** in the gear's panel.
+
+**Windows and keys.** See [Shortcuts](#shortcuts).
+
+NOIR sends nothing anywhere and keeps no history. The clipboard list is the one Windows keeps, and only if you turn it on. Names,
+tips and buttons are there for screen readers too.
 
 ## Install
 
@@ -45,18 +67,25 @@ To remove NOIR, exit it, then delete `NOIR.exe`, `apps.json` and the folder `%Lo
 | Win, Alt+Space, Win+S, Win+Q, Win+X, Ctrl+Esc | App drawer |
 | Win+I | Settings |
 | Win+E | NOIR Files |
-| Win+1 … Win+9 | Dock item |
+| Win+A, Win+N | Notifications and switches |
+| Win+V | Clipboard history |
+| Win+Tab | All windows and desktops |
 | Alt+Tab, Alt+Shift+Tab | Switch windows |
+| Win+Z | Places for the window in use: halves, thirds, quarters |
+| Win+Ctrl+T | Keep the window in use on top, or let it go |
+| Win+1 … Win+9 | Dock item |
 
-Other Windows shortcuts (Win+L, Win+R, Win+V, Win+Shift+S, …) are unchanged.
-On the dock, middle-click opens a new window and right-click pins or closes. Scroll on the volume to change it.
+Other Windows shortcuts (Win+L, Win+R, Win+D, Win+Shift+S, Win+arrows, …) are unchanged.
+On the dock and in the window previews, middle-click opens a new window. Scroll on the volume to change it, middle-click to mute.
 
 ## Still drawn by Windows
 
-Notification pop-ups and their list (the bell), right-click menus, Task View, the lock screen, and the
-insides of other apps. Explorer keeps running underneath because Store apps and notifications depend on it, so the old
-taskbar can show for a moment at sign-in. While an app running as administrator has focus, Windows does not let NOIR see the
-keyboard, so the Win key opens the old Start menu there. On several monitors the bar and dock are on the main one only.
+Right-click menus, the emoji panel (Win+.), notifications with a field to type an answer into, dragging a window to another
+desktop (**Move windows** in Win+Tab opens Windows' own view for that), the lock screen, and the insides of other apps.
+
+Explorer keeps running underneath because Store apps and notifications depend on it, so the old taskbar can show for a moment at
+sign-in. While an app running as administrator has focus, Windows does not let NOIR see the keyboard, so the Win key opens the
+old Start menu there. On several monitors the bar and dock are on the main one only.
 
 ## One part only
 

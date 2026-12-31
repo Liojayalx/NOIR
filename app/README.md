@@ -9,6 +9,10 @@ and Epic games. New apps show up and removed ones disappear on their own. It onl
 - **Sections** come from the words listed under each category in `apps.json`. An app that matches none goes to AI & Utilities.
 - **Windows' own tools** are in the Tools tab and in search, not in All.
 - **Script buttons** appear only on a PC with matching scripts on the desktop.
+- **Search** also finds settings (by name, and opens them on their page), files (from Windows Search's index, by the beginnings of
+  words in their name), commands such as *restart* or *lock*, and works out sums such as `200 * 15%` or `sqrt(2)`; Enter copies
+  the result. A program with arguments, such as `ping localhost`, runs as in the Run dialog.
+- **A right click** on an app has run as administrator, its file location, pin to dock and uninstall.
 - **Enter** starts the first match, or opens what you typed as the Run dialog would.
 - **Power** (bottom left) locks, sleeps, signs out, restarts and shuts down.
 
@@ -31,8 +35,9 @@ A few things Windows does not let another program do. They have a button that sa
 - starting eye control, linking a phone, and the reset of the PC
 - picking a default app, which happens in Windows' own small chooser
 
-Real-time virus protection can be seen but not switched off, because Windows blocks that for every program. Not included: volume
-per app, spatial sound, the strength and schedule of night light, removing single updates, and downloading offline maps.
+Real-time virus protection can be seen but not switched off, because Windows blocks that for every program. Not included:
+spatial sound, the strength and schedule of night light, removing single updates, and downloading offline maps. The volume of each
+app is in the panel behind the volume in the bar.
 
 Quick themes save their wallpaper in `%LocalAppData%\NoirSettings` and replace the current wallpaper, accent color and
 dark mode. To go back, choose your old picture under Background.

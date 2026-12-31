@@ -5,7 +5,14 @@ use crate::{
     gfx::*,
     shell::{self, send_keys},
 };
-use std::sync::{Mutex, OnceLock, mpsc::*};
+use std::{
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering::Relaxed},
+        mpsc::*,
+    },
+    time::Duration,
+};
 use windows::{
     ApplicationModel::DataTransfer::{Clipboard, ClipboardHistoryItem, StandardDataFormats},
     Win32::{
@@ -36,6 +43,8 @@ enum Order {
 
 /// The text of each entry, or for a picture its name in `Gfx::icons`. `None` while the history is off.
 static LIST: Mutex<Option<Vec<(String, bool)>>> = Mutex::new(None);
+/// Windows kept it off when asked to turn it on, as servers and some companies' PCs do.
+static REFUSED: AtomicBool = AtomicBool::new(false);
 static ORDERS: OnceLock<Sender<Order>> = OnceLock::new();
 
 #[derive(Default)]
@@ -72,13 +81,20 @@ fn carry_out(o: Order, items: &mut Vec<ClipboardHistoryItem>) -> Result<()> {
         Order::Paste(i) => {
             Clipboard::SetHistoryItemAsContent(items.get(i).ok_or(E_FAIL)?)?;
             // The window that was in use gets the focus back first.
-            std::thread::sleep(std::time::Duration::from_millis(120));
+            std::thread::sleep(Duration::from_millis(120));
             send_keys(&[(VK_CONTROL, true), (VK_V, true), (VK_V, false), (VK_CONTROL, false)]);
             return Ok(());
         }
         Order::Remove(i) => _ = Clipboard::DeleteItemFromHistory(items.get(i).ok_or(E_FAIL)?)?,
         Order::Clear => _ = Clipboard::ClearHistory()?,
-        Order::TurnOn => set_dword(r"Software\Microsoft\Clipboard", "EnableClipboardHistory", Some(1)),
+        Order::TurnOn => {
+            set_dword(r"Software\Microsoft\Clipboard", "EnableClipboardHistory", Some(1));
+            let on = (0..10).any(|_| {
+                std::thread::sleep(Duration::from_millis(100));
+                Clipboard::IsHistoryEnabled() == Ok(true)
+            });
+            REFUSED.store(!on, Relaxed);
+        }
     }
     if !Clipboard::IsHistoryEnabled()? {
         *LIST.lock().unwrap() = None;
@@ -133,8 +149,16 @@ impl View for Clip {
         ui.text((16., 0., 200., HEAD), "Clipboard", 13., 600, a(WHITE, 0.95), Align::Left);
         let list = LIST.lock().unwrap().clone();
         let Some(all) = list else {
-            let say = "Windows can keep what you copy, so that you can paste it again later.";
+            let refused = REFUSED.load(Relaxed);
+            let say = if refused {
+                "Windows does not keep what is copied on this PC. An administrator may have turned that off."
+            } else {
+                "Windows can keep what you copy, so that you can paste it again later."
+            };
             ui.paragraph((16., HEAD, ui.w - 32., 36.), say, 11.5, a(WHITE, 0.7));
+            if refused {
+                return;
+            }
             let r = (16., HEAD + 44., 150., 30.);
             ui.fill(r, a(ui.accent(), 0.3), 6.);
             ui.button(r, TURN_ON, 6.);

@@ -12,7 +12,10 @@ using System.Windows.Media.Animation;
 
 namespace NoirLaunch;
 
-public sealed record Section(string Name, bool Featured, List<Tile> Tiles);
+public sealed record Section(string Name, bool Featured, List<Tile> Tiles)
+{
+    public override string ToString() => Name; // What a screen reader says.
+}
 
 /// <summary>One app on screen. Its path, icon and status arrive after the drawer is already visible.</summary>
 public sealed class Tile(AppEntry app) : INotifyPropertyChanged
@@ -23,6 +26,7 @@ public sealed class Tile(AppEntry app) : INotifyPropertyChanged
     /// <summary>Set for what is no app: a result, a setting or a command.</summary>
     public Action? Do { get; init; }
     public string Name => app.Name;
+    public override string ToString() => Name; // What a screen reader says.
     public string? Path { get; private set; }
     public string? Exe { get; private set; }
     public ImageSource? Icon { get; private set; }
@@ -264,9 +268,12 @@ public partial class MainWindow : Window
         bool Fits(string name) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => name.Contains(w, StringComparison.CurrentCultureIgnoreCase));
         var found = settings.Where(s => Fits(s.Name)).Concat(settings.Where(s => !Fits(s.Name) && Fits($"{s.Page} {s.Name} {s.Detail}"))).Take(8)
             .Select(s => Entry(s.Name, s.Glyph, () => ((Noir.App)Application.Current).OpenSettings(s.Id))).ToList();
-        if (found.Count > 0) yield return new("SETTINGS", false, found);
         var commands = Commands().Where(c => Fits(c.Name)).ToList();
-        if (commands.Count > 0) yield return new("COMMANDS", false, commands);
+        // Enter picks the first result, so a command that is called just that goes before a setting that only mentions it.
+        bool called = commands.Any(c => text.Length > 2 && c.Name.StartsWith(text, StringComparison.CurrentCultureIgnoreCase));
+        if (called) yield return new("COMMANDS", false, commands);
+        if (found.Count > 0) yield return new("SETTINGS", false, found);
+        if (!called && commands.Count > 0) yield return new("COMMANDS", false, commands);
         if (files.Text == text && files.Tiles.Count > 0) yield return new("FILES", false, files.Tiles);
     }
 

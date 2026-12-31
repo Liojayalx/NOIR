@@ -111,7 +111,10 @@ pub fn pin(key: String, at: usize) {
     std::thread::spawn(move || {
         apps::with_com(|| {
             let (key, mut all) = (apps::pin_for(&key), pins());
-            if !all.contains(&key) {
+            // It may be there already in another form, such as a shortcut to the same program.
+            let program = apps::link_target(&key).unwrap_or_else(|| key.clone());
+            let there = |p: &String| *p == key || apps::same_app(p, apps::link_target(p).as_deref(), &program);
+            if !all.iter().any(there) {
                 all.insert(at.min(all.len()), key);
                 update(|c| c.pins = Some(all));
             }
