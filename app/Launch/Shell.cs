@@ -113,8 +113,11 @@ static class Shell
         DestroyEnvironmentBlock(block);
     }
 
-    /// <summary>The program and arguments in what was typed, if there is such a program, file or address.</summary>
-    public static (string File, string? Args)? Program(string typed)
+    /// <summary>The program and arguments in what was typed, if there is such a program, file or address. Anything can be typed, such as a
+    /// name that is too long for Windows to look up.</summary>
+    public static (string File, string? Args)? Program(string typed) => NoirSettings.Win.Try(() => Known(typed));
+
+    static (string File, string? Args)? Known(string typed)
     {
         typed = Environment.ExpandEnvironmentVariables(typed.Trim());
         if (typed == "") return null;

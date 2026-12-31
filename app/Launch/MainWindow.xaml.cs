@@ -302,7 +302,7 @@ public partial class MainWindow : Window
     {
         var all = NoirSettings.Pages.All.Where(p => p.Id != "home" && !p.Fresh).ToList();
         var names = all.Select(p => (Name: p.Name, Page: "", Id: p.Id, Glyph: Code(p.Glyph), Detail: p.Detail))
-            .Concat(all.SelectMany(p => p.Items.Select(i => (Name: i.Name, Page: p.Name, Id: p.Id, Glyph: Code(i.Glyph), Detail: i.Detail)))).Where(s => s.Name != "").ToList();
+            .Concat(all.SelectMany(p => (NoirSettings.Win.Try(() => p.Items) ?? []).Select(i => (Name: i.Name, Page: p.Name, Id: p.Id, Glyph: Code(i.Glyph), Detail: i.Detail)))).Where(s => s.Name != "").ToList();
         Dispatcher.BeginInvoke(() => settings = names);
         static string Code(string glyph) => ((int)glyph.FirstOrDefault('\uE713')).ToString("X4");
     });
@@ -356,12 +356,7 @@ public partial class MainWindow : Window
         {
             Close(restoreFocus: false);
             try { t.Do(); }
-            catch (Exception e) // Such as a clipboard that another program holds on to.
-            {
-                closedAt = default;
-                Open();
-                Say(e.Message);
-            }
+            catch (Exception e) { Fail(e.Message); } // Such as a clipboard that another program holds on to.
             return;
         }
         if (t.Path?.Contains("windows.immersivecontrolpanel", StringComparison.OrdinalIgnoreCase) == true) Settings_Click(t, new()); // Windows' own settings.
@@ -398,11 +393,14 @@ public partial class MainWindow : Window
         if (catalog.HideOnLaunch) Close(restoreFocus: false);
         try { await Shell.Launch(target, args, admin); }
         catch (Win32Exception e) when (e.NativeErrorCode == 1223) { } // The user said no to the UAC prompt.
-        catch (Exception e)
-        {
-            Open();
-            Say(e.Message);
-        }
+        catch (Exception e) { Fail(e.Message); }
+    }
+
+    void Fail(string text)
+    {
+        closedAt = default; // Even right after closing.
+        Open();
+        Say(text);
     }
 
     /// <summary>Anything else the Run dialog would open.</summary>
