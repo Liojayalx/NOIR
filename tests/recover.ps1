@@ -1,5 +1,5 @@
 # What NOIR has to survive: crashes, hangs, a restarted Explorer, a changed screen, and what Windows and other apps do to it.
-param([string]$Exe = "out\NOIR.exe")
+param([ValidateSet("apps", "keys", "explorer", "screen", "hang", "crash")][string]$Part, [string]$Exe = "out\NOIR.exe")
 $ErrorActionPreference = "Stop"
 $helper = @"
 using System; using System.Runtime.InteropServices; using System.Text; using System.Threading;
@@ -90,6 +90,7 @@ function Notepad { $p = Start-Process notepad -PassThru; [void](Until 10 { $p.Re
 $work = Work
 $tmp = Join-Path $env:TEMP "noir-recover"; [void](New-Item $tmp -ItemType Directory -Force)
 
+if ($Part -eq "apps") {
 # ---- Apps get the variables Windows has now ----
 Set-Content "$tmp\env.cmd" "@echo %NOIR_TEST%> `"$tmp\env.txt`""
 [void](New-Item HKCU:\Software\NOIR -Force -ErrorAction Ignore)
@@ -123,6 +124,11 @@ while (($bar = [R]::FindWindowEx($none, $bar, "NOIR", $any)) -ne $none) {
 [void][R]::SetWindowPos($pad.MainWindowHandle, $none, 0, 0, 800, 600, 0x10)
 Check "the bar comes back in front of apps" (Until 5 { [R]::Above($bar, $pad.MainWindowHandle) })
 
+Stop-Process -Id $pad.Id -Force
+}
+
+if ($Part -eq "keys") {
+Start-Noir
 # ---- Windows drops a keyboard hook that answers too late ----
 $drawer = [R]::FindWindowEx($none, $none, $any, "NOIR // LAUNCH")
 $p = Get-Process -Id (Desktop)
@@ -133,8 +139,10 @@ $t = [Diagnostics.Stopwatch]::StartNew()
 Start-Sleep 2
 [R]::Press(0x5B)
 Check "the Win key works after the desktop was too slow for $([int]$t.Elapsed.TotalSeconds) s" (Until 5 { [R]::IsWindowVisible($drawer) })
-Start-Sleep 1; [R]::Press(0x1B); [R]::Press(0x1B); Start-Sleep 1
+}
 
+if ($Part -eq "explorer") {
+Start-Noir
 # ---- Explorer restarts ----
 $old = @(Trays "explorer")[0]
 Stop-Process -Name explorer -Force
@@ -148,10 +156,12 @@ Check "tray icons go to NOIR first" ((Get-Process -Id $id).ProcessName -eq "noir
 $pad2 = Notepad; Start-Sleep 2
 $d = [R]::DesktopOf($pad2.MainWindowHandle)
 Check "a new window is on a virtual desktop: $d" ($d -notmatch "error|^0000")
-Stop-Process -Id $pad.Id, $pad2.Id -Force
+Stop-Process -Id $pad2.Id -Force
 Stop-Noir
 Check "the work area is back: $(Work)" ((Work) -eq $work)
+}
 
+if ($Part -eq "screen") {
 # ---- The screen changes while NOIR runs ----
 $before = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 Start-Noir
@@ -163,8 +173,10 @@ Stop-Noir; Start-Sleep 2
 $t = New-Object R+RECT; [void][R]::GetWindowRect(@(Trays "explorer")[0], [ref]$t)
 $a = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 Check "the work area fits the new screen: $a, taskbar from $($t.Top)" ($a.Width -eq $now.Width -and $a.Bottom -eq $t.Top)
-[void][R]::Resolution($before.Width, $before.Height); Start-Sleep 3
+[void][R]::Resolution($before.Width, $before.Height)
+}
 
+if ($Part -eq "hang") {
 # ---- The desktop hangs ----
 Start-Noir
 $first = Desktop
@@ -173,10 +185,11 @@ $t = [Diagnostics.Stopwatch]::StartNew()
 Check "a desktop that hangs is replaced" (Until 45 { $n = Desktop; $n -and $n -ne $first })
 Write-Output "after $([int]$t.Elapsed.TotalSeconds) s"
 if ((Desktop) -eq $first) { [void][R]::NtResumeProcess((Get-Process -Id $first).Handle) }
-Start-Sleep 4
+}
 
+if ($Part -eq "crash") {
 # ---- The desktop crashes ----
-Stop-Noir; Start-Noir
+Start-Noir
 foreach ($n in 1..3) {
   $first = Desktop
   if (-not $first) { break }
@@ -189,5 +202,6 @@ foreach ($n in 1..3) {
 }
 Start-Sleep 6
 Check "crash 3: NOIR gives up and Windows is back" (-not (Desktop) -and (TaskbarShown) -and (Work) -eq $work)
+}
 Stop-Noir
 if ($failed) { exit 1 }

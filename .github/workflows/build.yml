@@ -36,7 +36,12 @@ jobs:
         run:
           - tests\smoke.ps1
           - tests\freeze.ps1
-          - tests\recover.ps1
+          - tests\recover.ps1 apps
+          - tests\recover.ps1 keys
+          - tests\recover.ps1 explorer
+          - tests\recover.ps1 screen
+          - tests\recover.ps1 hang
+          - tests\recover.ps1 crash
           - tests\launch\smoke.ps1
           - tests\settings\smoke.ps1
           - tests\settings\pages.ps1 -Part 0 -Parts 6
