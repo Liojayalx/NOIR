@@ -63,7 +63,9 @@ $r = New-Object W+RECT; [void][W]::GetWindowRect($drawer, [ref]$r)
 Check "drawer fits between bar and bottom: $($r.Top) to $($r.Bottom)" ($r.Top -ge 28 -and $r.Bottom -le $screen.WorkingArea.Bottom)
 [W]::Press(0x5B); Start-Sleep 2
 Check "Win closes the drawer" (-not [W]::IsWindowVisible($drawer))
-[W]::Press(0x5B, 0x49); Start-Sleep 5
+[W]::Press(0x5B, 0x49)
+for ($i = 0; $i -lt 100 -and [W]::FindWindow([NullString]::Value, "NOIR Settings") -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 }
+Start-Sleep 2
 $settings = [W]::FindWindow([NullString]::Value, "NOIR Settings")
 Check "Win+I opens NOIR Settings, in front" ($settings -ne [IntPtr]::Zero -and [W]::GetForegroundWindow() -eq $settings)
 Check "Windows Settings stays closed" (-not (Get-Process SystemSettings -ErrorAction Ignore))

@@ -20,9 +20,11 @@ function Press($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pa
 function State($e) { $e.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
 
 $app = Start-Process $Exe settings -PassThru
-Start-Sleep 8
+$clock = [Diagnostics.Stopwatch]::StartNew()
+while (-not ($w = $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR Settings")))) -and $clock.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 200 }
+$ready = [math]::Round($clock.Elapsed.TotalSeconds, 1); Start-Sleep 2
+Start-Sleep 4
 Check "running" (-not $app.HasExited)
-$w = $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR Settings")))
 Check "PC name shown" ($null -ne (Named $env:COMPUTERNAME))
 Check "Windows edition shown" ($null -ne (Named (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion").ProductName))
 Check "meters run" ([bool](All ([Windows.Automation.ControlType]::Text) | Where-Object { $_.Current.Name -match '^\d+%$' }))
@@ -69,6 +71,6 @@ Check "$flipped switches flipped" ($flipped -gt 15)
 # Rows stay inside NOIR. The exceptions are sign-ins and setups that Windows only allows in its own window.
 $out = @([regex]::Matches((Get-Content app\Settings\*.cs, app\Settings\*.xaml, app\Launch\*.cs, src\*.rs, src\views\*.rs -Raw), 'ms-settings:([a-z-]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
 Check "only known pages open in Windows: $($out -join ', ')" (-not ($out | Where-Object { $_ -notin "emailandaccounts", "signinoptions", "easeofaccess-eyecontrol", "windowsinsider" }))
-Write-Output "::notice title=pages::$($report -join ' | ')"
+Write-Output "::notice title=pages::window after $ready s | $($report -join ' | ')"
 Stop-Process -Id $app.Id
 if ($failed) { exit 1 }

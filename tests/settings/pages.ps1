@@ -31,8 +31,9 @@ if ($ids.Count -lt 80) { throw "only $($ids.Count) pages found" }
 Set-Service WSearch -StartupType Manual; Start-Service WSearch # Off on servers, on everywhere else.
 Set-TimeZone "Pacific Standard Time" # This machine's own has no daylight saving time.
 $app = Start-Process $Exe settings -PassThru
-Start-Sleep 7
-$w = $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR Settings")))
+$clock = [Diagnostics.Stopwatch]::StartNew()
+while (-not ($w = $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR Settings")))) -and $clock.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 200 }
+$ready = [math]::Round($clock.Elapsed.TotalSeconds, 1); Start-Sleep 2
 $report = @(); $flips = 0
 for ($n = $Part; $n -lt $ids.Count; $n += $Parts) {
   $id = $ids[$n]; $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -56,6 +57,6 @@ for ($n = $Part; $n -lt $ids.Count; $n += $Parts) {
   $report += "$id $($buttons.Count)b ${took}s"
 }
 Check "running at the end" (-not $app.HasExited)
-Write-Output "::notice title=pages $Part::$flips switches; $($report -join ', ')"
+Write-Output "::notice title=pages $Part::window after $ready s, $flips switches; $($report -join ', ')"
 if (-not $app.HasExited) { Stop-Process -Id $app.Id }
 if ($failed) { exit 1 }

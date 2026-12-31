@@ -17,6 +17,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun> <!-- Compiled ahead, so it opens faster. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- The desktop shell, built first with cargo. -->
     <Desktop>$(MSBuildThisFileDirectory)../target/release/noir-shell.exe</Desktop>

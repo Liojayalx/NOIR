@@ -14,7 +14,7 @@ public static class M {
 }
 "@
 Start-Process out\NOIR.exe; Start-Sleep 8
-$all = $Ids.Split(","); $rows = [math]::Ceiling($all.Count / 3)
+$all = ($Ids -split "[, ]"); $rows = [math]::Ceiling($all.Count / 3)
 $sheet = New-Object Drawing.Bitmap (3 * 700), ($rows * 525); $g = [Drawing.Graphics]::FromImage($sheet); $g.InterpolationMode = "HighQualityBicubic"
 $b = New-Object Drawing.Bitmap 1024, 768; $s = [Drawing.Graphics]::FromImage($b)
 for ($i = 0; $i -lt $all.Count; $i++) {

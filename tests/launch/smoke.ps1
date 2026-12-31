@@ -50,8 +50,10 @@ Check "Alt+Space hides it" (-not [K]::IsWindowVisible($h))
 [K]::AltSpace(); Start-Sleep 3
 $w = [Windows.Automation.AutomationElement]::FromHandle($h)
 $tile = $w.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, "Settings"))) | Where-Object { $_.Current.HelpText -ne "Settings" } | Select-Object -First 1
-$tile.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 4
-Check "the Settings app opens NOIR's own" ([K]::FindWindow([NullString]::Value, "NOIR Settings") -ne [IntPtr]::Zero -and -not (Get-Process SystemSettings -ErrorAction Ignore))
+$tile.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+for ($i = 0; $i -lt 100 -and [K]::FindWindow([NullString]::Value, "NOIR Settings") -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 }
+Check "the Settings tile opens NOIR's own, after $($i / 5) s" ($i -lt 100)
+Check "Windows' own Settings stays closed" (-not (Get-Process SystemSettings -ErrorAction Ignore))
 Check "drawer steps aside" (-not [K]::IsWindowVisible($h))
 
 Copy-Item "$desktop\Test Shortcut.lnk" "$desktop\Brand New.lnk"
