@@ -12,7 +12,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: noir-new, path: ., run-id: 53010598551, github-token: '${{ github.token }}' }
       - shell: cmd
-        run: tests\sandbox.cmd < nul || ver
+        run: call tests\sandbox.cmd < nul & exit /b 0
       - shell: powershell
         run: |
           Get-Content $env:TEMP\noir-sandbox\noir.wsb, $env:TEMP\noir-sandbox\list.txt

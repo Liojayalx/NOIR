@@ -80,3 +80,6 @@ The first line makes the desktop, the second packs it into `out\NOIR.exe`. For t
 | `src/` | The desktop, in Rust: bar, dock, files, window switcher |
 | `app/` | The program itself, in C#: starting everything, the drawer and the settings |
 | `tests/` | Tests; the `.ps1` files drive the real program on Windows |
+
+The `.ps1` tests take over the desktop, so run them in Windows Sandbox (Windows Pro): put `NOIR.exe` next to `tests` and open
+`tests\sandbox.cmd`. It runs all of them in a clean copy of Windows and leaves NOIR open there to try by hand.
