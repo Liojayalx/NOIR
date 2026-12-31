@@ -117,7 +117,7 @@
     <DataTemplate x:Key="Top_home">
       <Border Style="{StaticResource Panel}">
         <DockPanel>
-          <Border Width="186" Height="108" CornerRadius="6" BorderBrush="#4A4A52" BorderThickness="2" Margin="0,0,20,0" Background="#101012">
+          <Border Width="186" Height="108" CornerRadius="6" BorderBrush="#4A4A52" BorderThickness="2" Margin="0,0,20,0" Background="#101012" Visibility="{Binding Tag, ElementName=Root, Converter={StaticResource Show}}">
             <Grid>
               <Border CornerRadius="4"><Border.Background><ImageBrush ImageSource="{Binding Wallpaper}" Stretch="UniformToFill" /></Border.Background></Border>
             </Grid>
@@ -125,7 +125,7 @@
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="1.35*" /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition Width="1.35*" /></Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
-              <TextBlock Text="{Binding PcName}" FontSize="19" FontFamily="Segoe UI Semibold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding PcName}" ToolTip="{Binding PcName}" FontSize="19" FontFamily="Segoe UI Semibold" TextTrimming="CharacterEllipsis" />
               <TextBlock Style="{StaticResource Quiet}" Text="{Binding Edition}" Margin="0,3,0,0" />
               <TextBlock Style="{StaticResource Quiet}" Text="{Binding Version}" ToolTip="{Binding Specs}" />
               <Button Margin="0,9,0,0" Padding="12,5" HorizontalAlignment="Left" Click="Rename_Click" AutomationProperties.Name="Rename this PC">
@@ -142,7 +142,7 @@
             </Border>
             <Border Grid.Column="2" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Padding="16,0,8,0">
               <StackPanel VerticalAlignment="Center">
-                <TextBlock Style="{StaticResource Quiet}"><Run FontFamily="{StaticResource Glyphs}" Text="&#xEEA0;" />  RAM</TextBlock>
+                <TextBlock Style="{StaticResource Quiet}"><Run FontFamily="{StaticResource Glyphs}" Text="&#xE9D9;" />  RAM</TextBlock>
                 <TextBlock Text="{Binding Ram}" FontSize="21" FontFamily="Segoe UI Semibold" />
                 <TextBlock Style="{StaticResource Quiet}" FontSize="11.5" Text="{Binding RamDetail}" />
                 <Polyline Style="{StaticResource Spark}" Points="{Binding RamLine}" />
@@ -408,7 +408,7 @@
     <!-- Sidebar -->
     <Border Grid.Row="1" Margin="14,0,8,14" CornerRadius="12" Background="{StaticResource Pane}" BorderBrush="{StaticResource Line}" BorderThickness="1">
       <Grid>
-        <Image Source="/art/feathers.png" VerticalAlignment="Bottom" Margin="12" Opacity="0.55" IsHitTestVisible="False" />
+        <Image x:Name="Feathers" Source="/art/feathers.png" VerticalAlignment="Bottom" Margin="12" Opacity="0.55" IsHitTestVisible="False" />
         <DockPanel>
           <Button DockPanel.Dock="Top" Style="{StaticResource Row}" Background="Transparent" BorderBrush="Transparent" Margin="8,10,8,4" Padding="10,10" Click="Person_Click" AutomationProperties.Name="Your account">
             <DockPanel>
@@ -441,7 +441,7 @@
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="112" /><RowDefinition /></Grid.RowDefinitions>
         <Border CornerRadius="12,12,0,0" ClipToBounds="True">
-          <Image Source="/art/banner.png" Stretch="UniformToFill" Margin="190,0,-190,0" VerticalAlignment="Top" Opacity="0.85" RenderOptions.BitmapScalingMode="HighQuality">
+          <Image x:Name="Banner" Source="/art/banner.png" Stretch="UniformToFill" Margin="190,0,-190,0" VerticalAlignment="Top" Opacity="0.85" RenderOptions.BitmapScalingMode="HighQuality">
             <Image.OpacityMask><LinearGradientBrush EndPoint="1,0"><GradientStop Offset="0.18" Color="Transparent" /><GradientStop Offset="0.42" Color="Black" /></LinearGradientBrush></Image.OpacityMask>
           </Image>
         </Border>

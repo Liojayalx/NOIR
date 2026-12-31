@@ -90,6 +90,9 @@ public partial class MainWindow : Window
     void Arrange()
     {
         bool wide = ActualWidth >= 1240, side = Side.ContentTemplate != null && Find.Text == "";
+        Root.Tag = wide; // The PC panel leaves its picture out when there is no room.
+        Banner.Opacity = wide ? 0.85 : 0.35;
+        Feathers.Visibility = ActualHeight >= 800 ? Visibility.Visible : Visibility.Collapsed;
         Side.Visibility = side ? Visibility.Visible : Visibility.Collapsed;
         TopPanel.Visibility = TopPanel.ContentTemplate != null && Find.Text == "" ? Visibility.Visible : Visibility.Collapsed;
         bool beside = ActualWidth >= 1060, left = page.Id == "personalization";

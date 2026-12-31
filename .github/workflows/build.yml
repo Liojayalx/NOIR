@@ -39,15 +39,3 @@ jobs:
           path: out/NoirSettings.exe
       - run: tests\settings\smoke.ps1
         shell: powershell
-      - name: picture home
-        if: always()
-        shell: powershell
-        run: .\pic.ps1 home
-      - name: picture personalization
-        if: always()
-        shell: powershell
-        run: .\pic.ps1 personalization
-      - name: picture apps
-        if: always()
-        shell: powershell
-        run: .\pic.ps1 apps

@@ -54,3 +54,8 @@ keyboard, so the Win key opens the old Start menu there. On several monitors the
 ## NOIR // LAUNCH
 
 A separate, optional app drawer in C# (.NET 8, WPF). It works with or without the shell above: see [launch/](launch/).
+
+## NOIR // SETTINGS
+
+A dark replacement for the Windows Settings app, also in C#: see [settings/](settings/). Put `NoirSettings.exe` next to
+`noir.exe` and the shell opens it instead of Windows' own.

@@ -56,6 +56,10 @@ foreach ($page in "System","Devices","Mobile devices","Network & Internet","Pers
     $c = (New-Object Windows.UI.ViewManagement.UISettings).GetColorValue([Windows.UI.ViewManagement.UIColorType]::Accent)
     Check "quick theme sets the accent Windows reports: $($c.R) $($c.G) $($c.B)" ($c.R -eq 0xB8 -and $c.G -eq 0x32 -and $c.B -eq 0x3C)
   }
+  if ($page -eq "Accessibility") {
+    Press (Named "On-Screen Keyboard"); Start-Sleep 3; $on = [bool](Get-Process osk -ErrorAction Ignore)
+    Press (Named "On-Screen Keyboard"); Start-Sleep 4; Check "on-screen keyboard starts and stops" ($on -and -not (Get-Process osk -ErrorAction Ignore))
+  }
   if ($page -eq "Apps") { Press (Named "Manage programs"); Start-Sleep 4; Check "programs are listed" (@(All ([Windows.Automation.ControlType]::Button) | Where-Object { $_.Current.Name -eq "Uninstall" }).Count -gt 5) }
 }
 (Named "Find a setting").GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue("camera"); Start-Sleep 1
