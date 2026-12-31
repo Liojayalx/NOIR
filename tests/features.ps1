@@ -93,7 +93,7 @@ public static class F {
   static Hook hears = (n, w, l) => CallNextHookEx(IntPtr.Zero, n, w, l);
   public static void Listen() { var t = new Thread(() => { SetWindowsHookEx(13, hears, GetModuleHandle(null), 0); Application.Run(); }); t.IsBackground = true; t.Start(); Thread.Sleep(500); }
   // A mouse that reports every millisecond, as gaming mice do.
-  public static void Rush(int x, int y, int ms) { var t = new Thread(() => { var w = System.Diagnostics.Stopwatch.StartNew(); long next = 0; for (int i = 0; w.ElapsedMilliseconds < ms;) if (w.ElapsedMilliseconds >= next) { next++; SetCursorPos(x + i++ % 20, y); } }); t.IsBackground = true; t.Start(); }
+  public static void Rush(int x, int y, int ms) { var t = new Thread(() => { var w = System.Diagnostics.Stopwatch.StartNew(); long next = 0; SetCursorPos(x, y); for (int i = 0; w.ElapsedMilliseconds < ms;) if (w.ElapsedMilliseconds >= next) { next++; mouse_event(1, i++ % 2 * 2 - 1, 0, 0, IntPtr.Zero); } }); t.IsBackground = true; t.Start(); }
   [DllImport("shell32.dll", CharSet=CharSet.Unicode)] public static extern void SHAddToRecentDocs(int kind, string path);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int ChangeDisplaySettings(byte[] mode, int flags);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool EnumDisplaySettings(string d, int n, byte[] mode);

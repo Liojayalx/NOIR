@@ -55,7 +55,7 @@ $before = "$($screen.Bounds) work $($screen.WorkingArea)"
 Check "maximised windows leave room for bar and dock: $before" ($screen.WorkingArea.Top -eq 28 -and $screen.WorkingArea.Bottom -eq $screen.Bounds.Height - 60)
 
 # One app: the desktop, the drawer and the settings know each other.
-for ($i = 0; $i -lt 150 -and ($drawer = [W]::FindWindow([NullString]::Value, "NOIR // LAUNCH")) -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 } # A slow PC takes its time.
+for ($i = 0; $i -lt 400 -and ($drawer = [W]::FindWindow([NullString]::Value, "NOIR // LAUNCH")) -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 } # A slow PC takes its time.
 Check "drawer waits in the background" ($drawer -ne [IntPtr]::Zero -and -not [W]::IsWindowVisible($drawer))
 [W]::Press(0x5B); Start-Sleep 3
 Check "Win opens the drawer, in front" ([W]::IsWindowVisible($drawer) -and [W]::GetForegroundWindow() -eq $drawer)

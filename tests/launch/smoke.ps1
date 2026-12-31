@@ -25,7 +25,7 @@ Remove-Item $proof, "$dir\apps*.json" -ErrorAction Ignore
 '{ "categories": [ { "name": "FROM BEFORE", "apps": [ { "name": "Old" } ] } ] }' | Set-Content "$dir\apps.json" # The first version's format.
 
 $app = Start-Process $Exe launcher -PassThru
-for ($i = 0; $i -lt 40 -and -not (Test-Path "$dir\apps.old-*.json"); $i++) { Start-Sleep 1 } # The first start on a new machine is slow.
+for ($i = 0; $i -lt 100 -and -not (Test-Path "$dir\apps.old-*.json"); $i++) { Start-Sleep 1 } # The first start on a new machine is slow.
 Start-Sleep 10
 Check "running" (-not $app.HasExited)
 Check "fixed list from before is kept and replaced" ((Get-Content "$dir\apps.old-*.json" -Raw) -match "FROM BEFORE" -and (Get-Content "$dir\apps.json" -Raw) -match '"scan": true')

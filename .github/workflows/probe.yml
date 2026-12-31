@@ -9,11 +9,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6]
+        n: [1, 2]
+        from:
+          - { when: before, run: 53033278457, name: noir-probe }
+          - { when: after, run: 53039274196, name: noir }
+    name: ${{ matrix.from.when }} dock ${{ matrix.n }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
-        with: { name: noir, path: out, run-id: 53039274196, github-token: "${{ github.token }}" }
-      - run: tests\features.ps1 keys
+        with: { name: "${{ matrix.from.name }}", path: out, run-id: "${{ matrix.from.run }}", github-token: "${{ github.token }}" }
+      - run: tests\features.ps1 dock
         shell: powershell
