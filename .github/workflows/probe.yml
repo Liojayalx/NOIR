@@ -1,0 +1,21 @@
+name: probe
+on: [push]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  look:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        test: [probe, index]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        if: matrix.test == 'probe'
+        with: { name: noir, path: out, run-id: 53037249387, github-token: "${{ github.token }}" }
+      - run: tests\${{ matrix.test }}.ps1
+        shell: powershell
