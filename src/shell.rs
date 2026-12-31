@@ -101,8 +101,8 @@ struct Surfaces {
 thread_local! {
     static SURFACES: OnceCell<Surfaces> = const { OnceCell::new() };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
-    /// When the screen changed last.
-    static SCREEN_AT: Cell<u64> = const { Cell::new(0) };
+    /// The size of the screen, and since when.
+    static SCREEN: Cell<((i32, i32), u64)> = const { Cell::new(((0, 0), 0)) };
     /// The fullscreen window that had the focus last.
     static FULL: Cell<isize> = const { Cell::new(0) };
     /// Explorer did not answer in time; it is left alone until the next second.
@@ -235,10 +235,7 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
                 windows_changed();
             }
             M_EXPLORER => stand_in(w.0 != 0),
-            WM_DISPLAYCHANGE => {
-                SCREEN_AT.set(GetTickCount64());
-                SetTimer(Some(h), T_WINDOWS, 50, None);
-            }
+            WM_DISPLAYCHANGE => _ = SetTimer(Some(h), T_WINDOWS, 50, None),
             _ if msg == TASKBAR_CREATED.get() && msg != 0 => enforce(), // Explorer restarted.
             _ => return DefWindowProcW(h, msg, w, l),
         }
@@ -369,7 +366,12 @@ fn windows_changed() {
     let c = cfg();
     let full = fullscreen_app();
     // A game that changes the resolution covers the new screen a moment later. The next second looks again.
-    if !full && quiet() && unsafe { GetTickCount64() } - SCREEN_AT.get() < 1000 {
+    let now = unsafe { GetTickCount64() };
+    let size = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    if SCREEN.get().0 != size {
+        SCREEN.set((size, now));
+    }
+    if !full && quiet() && now - SCREEN.get().1 < 1000 {
         return;
     }
     QUIET.store(full, Relaxed);
@@ -756,10 +758,25 @@ fn announce_theme() {
 }
 
 /// Tells every window that a Windows setting changed. `what` has to be a literal, as other threads read it.
+/// Not Explorer about the work area: it would put its own back at once, and so on without end.
 fn announce(setting: usize, what: PCWSTR) {
+    extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+        unsafe { (*(l.0 as *mut Vec<HWND>)).push(h) };
+        true.into()
+    }
     let l = what.0 as isize;
+    let owner = |h| {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+        pid
+    };
     let tell = move || unsafe {
-        SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(setting), LPARAM(l), SMTO_ABORTIFHUNG, 200, None);
+        let explorer = taskbars().first().filter(|_| setting == SPI_SETWORKAREA.0 as usize).map(|&t| owner(t));
+        let mut all: Vec<HWND> = vec![];
+        _ = EnumWindows(Some(each), LPARAM(&mut all as *mut _ as isize));
+        for h in all.into_iter().filter(|&h| Some(owner(h)) != explorer) {
+            SendMessageTimeoutW(h, WM_SETTINGCHANGE, WPARAM(setting), LPARAM(l), SMTO_ABORTIFHUNG, 200, None);
+        }
     };
     // The shell must not wait on slow apps, but the short-lived guard process must not exit before they are told.
     if HUB.load(Relaxed) != 0 { _ = std::thread::spawn(tell) } else { tell() }

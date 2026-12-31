@@ -4,51 +4,39 @@ permissions:
   contents: read
   actions: read
 jobs:
-  cover:
-    timeout-minutes: 6
-    runs-on: windows-2022
+  keys:
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6]
+        os: [windows-2022, windows-2025]
+        n: [1, 2]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with: { name: noir, path: out, run-id: 53000459572, github-token: '${{ github.token }}' }
-      - run: tests\probe.ps1 cover
+      - run: tests\probe2.ps1
         shell: powershell
   newer:
-    timeout-minutes: 5
+    needs: build
+    timeout-minutes: 6
     runs-on: windows-2025
     strategy:
       fail-fast: false
       matrix:
-        run: [area, hook1, hook2]
+        run: ['probe.ps1 area', 'smoke.ps1', 'recover.ps1 screen', 'recover.ps1 explorer', 'game.ps1 quiet', 'game.ps1 busy', 'game.ps1 settings', 'freeze.ps1', 'launch\smoke.ps1']
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
-        with: { name: noir, path: out, run-id: 53000459572, github-token: '${{ github.token }}' }
-      - run: tests\probe.ps1 ${{ matrix.run }}
+        with: { name: noir-new, path: out }
+      - run: tests\${{ matrix.run }}
         shell: powershell
-  sandbox:
-    timeout-minutes: 10
-    runs-on: windows-11-arm
+  build:
+    runs-on: windows-2022
     steps:
-      - shell: powershell
-        run: |
-          $ErrorActionPreference = "Continue"
-          $r = Enable-WindowsOptionalFeature -Online -FeatureName Containers-DisposableClientVM -All -NoRestart
-          "restart needed: $($r.RestartNeeded)"
-          Get-WindowsOptionalFeature -Online -FeatureName Containers-DisposableClientVM | ForEach-Object { "$($_.FeatureName): $($_.State)" }
-          bcdedit /enum | Select-String hypervisor
-          Get-ChildItem $env:windir\System32\*Sandbox*, $env:windir\System32\wsb.exe -ErrorAction Ignore | ForEach-Object { "file: $($_.Name)" }
-          Get-Service vmcompute, hvhost, vmms, CmService, HvHost -ErrorAction Ignore | ForEach-Object { "service: $($_.Name) $($_.Status)" }
-          Start-Service vmcompute, CmService -ErrorAction Continue
-          New-Item C:\sb -ItemType Directory -Force | Out-Null
-          Set-Content C:\sb\t.wsb '<Configuration><Networking>Disable</Networking><MappedFolders><MappedFolder><HostFolder>C:\sb</HostFolder><SandboxFolder>C:\sb</SandboxFolder></MappedFolder></MappedFolders><LogonCommand><Command>cmd /c ver &gt; C:\sb\hello.txt</Command></LogonCommand></Configuration>'
-          if (Test-Path $env:windir\System32\WindowsSandbox.exe) { Start-Process $env:windir\System32\WindowsSandbox.exe C:\sb\t.wsb } 
-          for ($i = 0; $i -lt 36 -and -not (Test-Path C:\sb\hello.txt); $i++) { Start-Sleep 5 }
-          "sandbox answered: $(Get-Content C:\sb\hello.txt -ErrorAction Ignore)"
-          Get-Process *Sandbox*, vmmem*, vmwp -ErrorAction Ignore | ForEach-Object { "process: $($_.ProcessName) '$($_.MainWindowTitle)'" }
-          Get-WinEvent -FilterHashtable @{ LogName = "Microsoft-Windows-Hyper-V-Compute-Operational", "Microsoft-Windows-Hyper-V-Compute-Admin", "Microsoft-Windows-Hyper-V-Worker-Admin", "Application"; StartTime = (Get-Date).AddMinutes(-6) } -MaxEvents 30 -ErrorAction Ignore | Where-Object { $_.LevelDisplayName -ne "Information" } | ForEach-Object { "event: $($_.Message)" -replace "\s+", " " }
-          exit 0
+      - uses: actions/checkout@v6
+      - run: cargo build --release --locked
+      - run: dotnet publish app -c Release -o out
+      - uses: actions/upload-artifact@v7
+        with: { name: noir-new, path: out/NOIR.exe }
