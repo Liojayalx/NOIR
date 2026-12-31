@@ -85,6 +85,9 @@ public static class F {
     plain.Add(new Plain(hidden ? "Hidden owner" : "Empty owner", 0x10CF0000, 300, o.Handle));
   }
   public static void NoneOwned() { plain.Reverse(); foreach (var w in plain) w.DestroyHandle(); plain.Clear(); }
+  // Windows' animations, which servers have off and every other PC on.
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(int what, int a, IntPtr on, int save);
+  public static void Animate() { SystemParametersInfo(0x1043, 0, (IntPtr)1, 0); }
   // What a screen reader hears when the focus moves.
   public static List<string> Heard = new List<string>();
   public static void Hear() { System.Windows.Automation.Automation.AddAutomationFocusChangedEventHandler((s, e) => { try { var n = ((System.Windows.Automation.AutomationElement)s).Current.Name; lock (Heard) Heard.Add(n); } catch { } }); }
@@ -140,7 +143,7 @@ function Overlaps($window) { $b = @(Things $window | Where-Object Button | Sort-
 function Notepad($text) { Set-Content "$env:TEMP\$text.txt" $text; $p = Start-Process notepad "$env:TEMP\$text.txt" -PassThru; [void](Until 10 { $p.Refresh(); $p.MainWindowHandle -ne $none }); $p }
 function Pins($keys) { [void](New-Item HKCU:\Software\NOIR -Force); Set-ItemProperty HKCU:\Software\NOIR Pins ($keys -join "|") }
 
-$state = [F]::State()
+$state = [F]::State(); [F]::Animate()
 if ($env:CI -and $Part -in "tray", "media") { Write-Output "screen: $([F]::Widest())" }
 # Services that are off on servers, and on everywhere else. Returns whether it runs.
 function Service($name) { try { if ((Get-Service $name).Status -ne "Running") { Set-Service $name -StartupType Manual; Start-Service $name } } catch { Write-Output "$name`: $_" | Out-Host }; (Get-Service $name -ErrorAction Ignore).Status -eq "Running" }
@@ -371,7 +374,7 @@ if ($Part -eq "drawer") {
   Search "mono audio"; Check "a setting: $(All)" ($null -ne (Find "Mono audio" (Drawer))); $drawn = (All) -split " \| "; [void](Hit "Mono audio")
   $S = $null; $seen = Until 15 { $script:S = $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR Settings"))); $script:S -and (Find "Mono audio" $script:S) }; Check "opens where it is" $seen
   $code = @($drawn + @($S.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) | Where-Object { $_ -match "Noir(Launch|Settings)|\{ |System\." }); Check "a screen reader hears names, not code: $($code -join ' ~ ')" ($code.Count -eq 0)
-  Search "restart"; Check "a command, before the settings that mention it: $(All)" ((All) -match "COMMANDS.*SETTINGS" -and $null -ne (Find "Restart" (Drawer))); [void](Hit "Restart"); $seen = Until 5 { $A::RootElement.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "Restart now?"))) }; Check "which asks first" $seen; Start-Sleep 1; [F]::Keys(0x1B); Start-Sleep 1; $front = $A::FromHandle([F]::GetForegroundWindow()).Current.Name; Check "after a no, the window in use before has the keyboard again: $front" ($front -eq "NOIR Settings")
+  Search "restart"; Check "a command, before the settings that mention it: $(All)" ((All) -match "COMMANDS.*SETTINGS" -and $null -ne (Find "Restart" (Drawer))); [void](Hit "Restart"); $seen = Until 5 { $A::RootElement.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "Restart now?"))) }; Check "which asks first" $seen; Start-Sleep 1; [F]::Keys(0x1B); Start-Sleep 1; $front = $A::FromHandle([F]::GetForegroundWindow()).Current.Name; Check "after a no, the drawer is gone, and the window in use before has the keyboard again: $front" ($front -eq "NOIR Settings" -and -not [F]::IsWindowVisible([F]::FindWindowEx($none, $none, [NullString]::Value, $D)))
   Search "ping localhost -n 9"; $same = @(Title | Where-Object { $_ -in $title }).Count; Check "the drawer can be seen after that: $same of $($title.Count) bright points of its title" ($title.Count -gt 60 -and $same -gt $title.Count * 0.8); $seen = Until 6 { Find "ping localhost -n 9" (Drawer) }; Check "a program with arguments: $(All)" $seen; [F]::Keys(0x0D); Check "runs" (Until 6 { Get-Process ping -ErrorAction Ignore })
   $t = [Diagnostics.Stopwatch]::StartNew(); "\\10.255.255.1\share\x", "\\10.255.255.1\share\xy" | ForEach-Object { Search $_ }; [void](All); Check "a network folder that does not answer does not hold up the drawer: $($t.ElapsedMilliseconds) ms" ($t.ElapsedMilliseconds -lt 6000)
   $id = (Get-Process NOIR).Id; ("x" * 4000), ("(" * 3000), ("-" * 3000 + "1"), '\\?\<>|*"', '"', '%PATH% 1 ^ 2', '..\..\', '::{0}' | ForEach-Object { Search $_ }; Check "odd things in the search do not end NOIR" ((Get-Process NOIR -ErrorAction Ignore).Id -eq $id)

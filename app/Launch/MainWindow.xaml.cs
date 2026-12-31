@@ -136,9 +136,7 @@ public partial class MainWindow : Window
         handle = new WindowInteropHelper(this).EnsureHandle();
         // A tool window has no Alt+Tab entry either.
         SetWindowLong(handle, GWL_EXSTYLE, GetWindowLong(handle, GWL_EXSTYLE) | WS_EX_TOOLWINDOW);
-        Deactivated += (_, _) => { Diag("deactivated"); Close(restoreFocus: false); };
-        Activated += (_, _) => Diag("activated");
-        IsVisibleChanged += (_, _) => Diag("visible changed");
+        Deactivated += (_, _) => Close(restoreFocus: false);
         pause.Tick += (_, _) => LookFurther();
     }
 
@@ -356,10 +354,11 @@ public partial class MainWindow : Window
     {
         if (t.Do != null)
         {
-            Close(restoreFocus: false);
-            if (way == "b") { after = t.Do; return; }
-            try { t.Do(); }
-            catch (Exception e) { Fail(e.Message); } // Such as a clipboard that another program holds on to.
+            Close(restoreFocus: false, then: () =>
+            {
+                try { t.Do(); }
+                catch (Exception e) { Fail(e.Message); } // Such as a clipboard that another program holds on to.
+            });
             return;
         }
         if (t.Path?.Contains("windows.immersivecontrolpanel", StringComparison.OrdinalIgnoreCase) == true) Settings_Click(t, new()); // Windows' own settings.
@@ -399,7 +398,6 @@ public partial class MainWindow : Window
         catch (Exception e) { Fail(e.Message); }
     }
 
-    Action? after;
     void Fail(string text)
     {
         closedAt = default; // Even right after closing.
@@ -468,37 +466,31 @@ public partial class MainWindow : Window
         Activate();
         Noir.App.Front(handle);
         Search.Focus();
-        if (way == "c") { Hide(); Show(); Activate(); Search.Focus(); }
         Animate(to: 1);
     }
 
-    void Close(bool restoreFocus)
+    /// <summary>Fades out and hides, and then does something if asked to.</summary>
+    async void Close(bool restoreFocus, Action? then = null)
     {
         if (!open) return;
         open = false;
         closedAt = DateTime.UtcNow;
         if (restoreFocus && previous != 0) SetForegroundWindow(previous);
         Animate(to: 0);
+        // Not when the animation says it is done: it never does if a window opens at that moment, and the drawer would stay, unseen.
+        await Task.Delay(FadeTime);
+        if (open) return;
+        Hide();
+        then?.Invoke();
     }
 
-    static readonly string way = Environment.GetEnvironmentVariable("NOIR_WAY") ?? "a";
-    void Diag(string what) => File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "noir-drawer.txt"),
-        $"{Environment.TickCount64} {what}: open {open}, IsVisible {IsVisible}, opacity {Panel.Opacity:0.00}, slide {Slide.X:0}, active {IsActive}, size {ActualWidth}x{ActualHeight} at {Left},{Top}, target {(PresentationSource.FromVisual(this)?.CompositionTarget == null ? "none" : "ok")}, tier {RenderCapability.Tier >> 16}\n");
+    static TimeSpan FadeTime => TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 170 : 0);
+
     void Animate(double to)
     {
-        Diag("animate to " + to);
-        for (int i = 1; i < 5; i++)
-        {
-            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(i * 300) };
-            timer.Tick += (_, _) => { timer.Stop(); Diag("later " + timer.Interval.TotalMilliseconds); };
-            timer.Start();
-        }
-        var time = TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 170 : 0);
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var fade = new DoubleAnimation(to, time) { EasingFunction = ease };
-        fade.Completed += (_, _) => { Diag("completed " + to); if (!open) { Hide(); var a = after; after = null; if (a != null) Dispatcher.BeginInvoke(a); } };
-        Panel.BeginAnimation(OpacityProperty, fade);
-        Slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(to == 1 ? 0 : -24, time) { EasingFunction = ease });
+        Panel.BeginAnimation(OpacityProperty, new DoubleAnimation(to, FadeTime) { EasingFunction = ease });
+        Slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(to == 1 ? 0 : -24, FadeTime) { EasingFunction = ease });
     }
 
     /// <summary>Alt+F4 only puts the drawer away; the tray menu exits.</summary>

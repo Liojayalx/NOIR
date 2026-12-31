@@ -19,16 +19,44 @@ public abstract class Control : INotifyPropertyChanged
         Changed(null); // WPF moves this to the UI thread itself.
     }
 
-    protected void Write(Action set) => Win.Run(() =>
+    readonly object turn = new();
+    Action? next;
+    bool busy;
+
+    /// <summary>Changes Windows in the background, one change after the other, so that the last one also comes last. Of those that wait only
+    /// the newest counts.</summary>
+    protected void Write(Action set)
     {
-        try
+        lock (turn)
         {
-            set();
-            Error = null;
+            next = set;
+            if (busy) return;
+            busy = true;
         }
-        catch (Exception e) { Error = (e as AggregateException)?.InnerException?.Message ?? e.Message; }
-        Load();
-    });
+        Win.Run(() =>
+        {
+            while (true)
+            {
+                Action now;
+                lock (turn)
+                {
+                    if (next == null)
+                    {
+                        busy = false;
+                        return;
+                    }
+                    (now, next) = (next, null);
+                }
+                try
+                {
+                    now();
+                    Error = null;
+                }
+                catch (Exception e) { Error = (e as AggregateException)?.InnerException?.Message ?? e.Message; }
+                if (next == null) Win.Try(() => { Load(); return true; }); // This loop has to go on whatever happens.
+            }
+        });
+    }
 
     protected void Changed(string? property) => PropertyChanged?.Invoke(this, new(property));
 }
