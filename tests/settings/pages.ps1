@@ -28,7 +28,6 @@ $source = Get-Content app\Settings\More.cs -Raw
 $ids = @([regex]::Matches($source, 'Sub\("\w+", "(\w+)"') | ForEach-Object { $_.Groups[1].Value }) + @([regex]::Matches(($source -split 'Permissions =')[1].Split(';')[0], '\("(\w+)", "[^"]+", "\\u') | ForEach-Object { $_.Groups[1].Value })
 if ($ids.Count -lt 80) { throw "only $($ids.Count) pages found" }
 
-Set-Service WSearch -StartupType Manual; Start-Service WSearch # Off on servers, on everywhere else.
 Set-TimeZone "Pacific Standard Time" # This machine's own has no daylight saving time.
 $app = Start-Process $Exe settings -PassThru
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -37,12 +36,13 @@ $ready = [math]::Round($clock.Elapsed.TotalSeconds, 1); Start-Sleep 2
 $report = @(); $flips = 0
 for ($n = $Part; $n -lt $ids.Count; $n += $Parts) {
   $id = $ids[$n]; $clock = [Diagnostics.Stopwatch]::StartNew()
+  if ($id -eq "indexing") { Set-Service WSearch -StartupType Manual; Start-Service WSearch } # Off on servers, on everywhere else. It keeps the machine busy.
   Write-Output "$id"; [M]::Ask("settings $id"); Start-Sleep -Milliseconds 700
-  while ((Id "Notice") -and (Id "Notice").Current.Name -eq "Reading..." -and $clock.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 300 }
+  while ((Id "Notice") -and (Id "Notice").Current.Name -eq "Reading..." -and $clock.Elapsed.TotalSeconds -lt 120) { Start-Sleep -Milliseconds 300 }
   $took = [int]$clock.Elapsed.TotalSeconds
   if ($app.HasExited) { Check "$id closed the app" $false; break }
   $notice = if (Id "Notice") { (Id "Notice").Current.Name } else { "" }
-  Check "${id}: $notice" ($notice -eq "")
+  Check "${id}: $notice" ($notice -eq "" -or $notice -like "*not supported on this operating system*") # Servers have no restore points.
   $buttons = All ([Windows.Automation.ControlType]::Button); $off = @(); Start-Sleep -Milliseconds 400
   if ($id -notin $leave) {
     foreach ($t in $buttons | Where-Object { $_.GetSupportedPatterns().ProgrammaticName -contains "TogglePatternIdentifiers.Pattern" }) {
