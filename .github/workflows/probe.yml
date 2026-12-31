@@ -4,26 +4,12 @@ permissions:
   contents: read
   actions: read
 jobs:
-  sandbox:
-    timeout-minutes: 15
+  events:
+    timeout-minutes: 5
     runs-on: windows-2022
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
-        with: { name: noir, path: ., run-id: 53011706996, github-token: '${{ github.token }}' }
-      - shell: cmd
-        run: call tests\sandbox.cmd < nul & exit /b 0
-      - shell: powershell
-        run: |
-          Copy-Item $env:LOCALAPPDATA\Temp\noir-sandbox C:\noir -Recurse
-          $all = Get-Content C:\noir\list.txt; "tests: $($all.Count)"
-          $mine = for ($i = ${{ matrix.part }}; $i -lt $all.Count; $i += 4) { $all[$i] }; Set-Content C:\noir\list.txt $mine
-          Remove-Item * -Recurse -Force -ErrorAction Ignore
-          $env:CI = $null
-          powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\noir\tests\sandbox.ps1 -Inside
-          Get-Content C:\noir\results\all.txt
-          Get-ChildItem C:\noir\results\*.txt | Select-String "FAILED|skipped" | ForEach-Object { "$($_.Filename): $($_.Line)" }
+        with: { name: noir, path: out, run-id: 53012915232, github-token: '${{ github.token }}' }
+      - run: tests\probe.ps1 busy
+        shell: powershell
