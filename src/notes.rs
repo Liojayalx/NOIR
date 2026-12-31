@@ -193,13 +193,20 @@ fn stand_in(rx: Receiver<Banner>) -> Result<()> {
     while let Ok(m) = rx.recv() {
         let Banner::Shown(h) = m else { continue };
         let h = apps::hwnd(h);
-        // Its content can come a moment after the window.
-        let first = (0..15).find_map(|_| match reader.read(h) {
-            Ok(None) => {
-                std::thread::sleep(Duration::from_millis(40));
-                None
+        // Its content comes a moment after the window, and bit by bit: a field to type into can be the last. So only once
+        // it stays the same.
+        let mut before = None;
+        let first = (0..20).find_map(|_| {
+            let now = reader.read(h);
+            if let Ok(toast) = &now {
+                let card = toast.as_ref().map(|t| t.card.clone());
+                if card.is_none() || card != before {
+                    before = card;
+                    std::thread::sleep(Duration::from_millis(40));
+                    return None;
+                }
             }
-            other => Some(other),
+            Some(now)
         });
         if let Some(Ok(Some(mut toast))) = first {
             // The one that was clicked, which takes a moment to go.

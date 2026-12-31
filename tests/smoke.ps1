@@ -39,7 +39,8 @@ $failed = $false
 $bar = Taskbar
 Check "taskbar visible before NOIR" ([W]::IsWindowVisible($bar))
 $noir = Start-Process $Exe -PassThru
-Start-Sleep 8
+for ($i = 0; $i -lt 300 -and [W]::IsWindowVisible($bar); $i++) { Start-Sleep -Milliseconds 200 } # A slow PC takes its time.
+Start-Sleep 5
 Check "NOIR is running" (-not $noir.HasExited)
 Check "taskbar hidden" (-not [W]::IsWindowVisible($bar))
 [void][W]::SetCursorPos(400, [W]::GetSystemMetrics(1) - 1)

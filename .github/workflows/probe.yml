@@ -1,20 +1,40 @@
-name: "Temporary: the first tap after a start"
+name: "Temporary: the whole keyboard test, many times"
 on: [push]
 permissions:
   contents: read
-  actions: read
 jobs:
-  first:
-    timeout-minutes: 9
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo build --release --locked
+      - run: dotnet publish app -c Release -o out
+      - uses: actions/upload-artifact@v7
+        with: { name: noir-probe, path: out/NOIR.exe }
+  after:
+    needs: build
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        again: [1, 2, 3]
+        test: [features.ps1 keys, features.ps1 notes, smoke.ps1]
+        again: [1, 2, 3, 4, 5, 6, 7]
+        exclude:
+          - { test: features.ps1 notes, again: 4 }
+          - { test: features.ps1 notes, again: 5 }
+          - { test: features.ps1 notes, again: 6 }
+          - { test: features.ps1 notes, again: 7 }
+          - { test: smoke.ps1, again: 2 }
+          - { test: smoke.ps1, again: 3 }
+          - { test: smoke.ps1, again: 4 }
+          - { test: smoke.ps1, again: 5 }
+          - { test: smoke.ps1, again: 6 }
+          - { test: smoke.ps1, again: 7 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
-        with: { name: noir-probe, path: out, run-id: 53057605635, github-token: "${{ github.token }}" }
-      - run: tests\probe.ps1 keys
+        with: { name: noir-probe, path: out }
+      - run: tests\${{ matrix.test }}
         shell: powershell
