@@ -31,8 +31,9 @@ the same folder is kept.
 
 ## Going back
 
-Choose **Exit NOIR** in NOIR Suite (the gear), in the tray menu, or in the settings. If the desktop crashes or is killed, a
-small guard process restores the taskbar, desktop icons and theme by itself. If both were killed, run
+Choose **Exit NOIR** in NOIR Suite (the gear), in the tray menu, or in the settings. If the desktop is killed, a
+small guard process restores the taskbar, desktop icons and theme by itself. After a crash, or when the desktop has not
+answered for about 20 seconds, the guard also starts it again, up to twice in two minutes. If both were killed, run
 `%LocalAppData%\NOIR\noir-shell.exe restore`. Changes made in the settings are changes to Windows, and stay.
 
 To remove NOIR, exit it, then delete `NOIR.exe`, `apps.json` and the folder `%LocalAppData%\NOIR`.
