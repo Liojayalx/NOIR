@@ -32,6 +32,11 @@ public static class R {
   interface IVirtualDesktopManager { [PreserveSig] int IsOnCurrent(IntPtr h, out int yes); [PreserveSig] int GetId(IntPtr h, out Guid id); }
   [ComImport, Guid("aa509086-5ca9-4c25-8f95-589d3c07b48a")] class Desktops { }
   public static string DesktopOf(IntPtr h) { Guid id; int r = ((IVirtualDesktopManager)new Desktops()).GetId(h, out id); return r == 0 ? id.ToString() : "error 0x" + r.ToString("X"); }
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(int a, int b, out RECT r, int c);
+  // .NET's Screen class keeps the size from before a change.
+  public static string Screen() { return GetSystemMetrics(0) + "x" + GetSystemMetrics(1); }
+  public static string Work() { RECT r; SystemParametersInfo(0x30, 0, out r, 0); return r.Left + "," + r.Top + " to " + r.Right + "," + r.Bottom; }
   public static void Press(params byte[] keys) {
     foreach (var k in keys) keybd_event(k, 0, 0, IntPtr.Zero);
     Array.Reverse(keys);
@@ -59,7 +64,6 @@ public static class R {
 }
 "@
 Add-Type $helper
-Add-Type -AssemblyName System.Windows.Forms
 $none = [IntPtr]::Zero; $any = [NullString]::Value
 $failed = $false
 function Check($what, $ok) {
@@ -85,7 +89,7 @@ function Desktop { # The desktop's process, without its guard and Files windows.
 function TaskbarShown { $t = @(Trays "explorer"); $t.Count -gt 0 -and [R]::IsWindowVisible($t[0]) }
 function Start-Noir { Start-Process $Exe; if (-not (Until 20 { (Desktop) -and -not (TaskbarShown) })) { throw "NOIR did not start" }; Start-Sleep 3 }
 function Stop-Noir { Start-Process $Exe exit; [void](Until 15 { -not (Get-Process NOIR, noir-shell -ErrorAction Ignore) }); Start-Sleep 1 }
-function Work { [string][System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea }
+function Work { [R]::Work() }
 function Notepad { $p = Start-Process notepad -PassThru; [void](Until 10 { $p.Refresh(); $p.MainWindowHandle -ne $none }); $p }
 $work = Work
 $tmp = Join-Path $env:TEMP "noir-recover"; [void](New-Item $tmp -ItemType Directory -Force)
@@ -163,17 +167,16 @@ Check "the work area is back: $(Work)" ((Work) -eq $work)
 
 if ($Part -eq "screen") {
 # ---- The screen changes while NOIR runs ----
-$before = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$before = [R]::Screen()
 Start-Noir
 $r = [R]::Resolution(1280, 720)
 Start-Sleep 5
-$now = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-Check "the resolution changed ($r): $before to $now" ($r -eq 0 -and "$now" -ne "$before")
+$now = [R]::Screen()
+Check "the resolution changed ($r): $before to $now" ($r -eq 0 -and $now -eq "1280x720")
 Stop-Noir; Start-Sleep 2
 $t = New-Object R+RECT; [void][R]::GetWindowRect(@(Trays "explorer")[0], [ref]$t)
-$a = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-Check "the work area fits the new screen: $a, taskbar from $($t.Top)" ($a.Width -eq $now.Width -and $a.Bottom -eq $t.Top)
-[void][R]::Resolution($before.Width, $before.Height)
+Check "the work area fits the new screen: $(Work), taskbar from $($t.Top)" ((Work) -eq "0,0 to 1280,$($t.Top)")
+[void][R]::Resolution(1024, 768)
 }
 
 if ($Part -eq "hang") {

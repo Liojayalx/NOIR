@@ -833,9 +833,9 @@ extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
         let ours =
             code >= 0 && k.dwExtraInfo != OURS && swallow(VIRTUAL_KEY(k.vkCode as u16), k.flags.0 & LLKHF_UP.0 == 0);
-        // Windows removes a hook that answers later than 300 ms, and does not say so. Setting it again every time
+        // Windows may remove a hook that takes longer than a second, and does not say so. Setting it again on a timer
         // would take keys from a remote desktop window, which hooks the keyboard after NOIR.
-        if (200..u32::MAX / 2).contains(&GetTickCount().wrapping_sub(k.time)) {
+        if (900..u32::MAX / 2).contains(&GetTickCount().wrapping_sub(k.time)) {
             _ = PostThreadMessageW(GetCurrentThreadId(), M_HOOK, WPARAM(0), LPARAM(0));
         }
         if ours { LRESULT(1) } else { CallNextHookEx(None, code, w, l) }

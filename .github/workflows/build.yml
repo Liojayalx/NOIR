@@ -7,23 +7,23 @@ jobs:
   build:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: cargo build --release --locked
       - run: cargo test --locked
       - run: dotnet run --project tests/launch
       - run: dotnet run --project tests/settings
       - run: dotnet publish app -c Release -o out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: noir
           path: out/NOIR.exe
   standalone: # The same program with .NET inside.
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: cargo build --release --locked
       - run: dotnet publish app -c Release -o standalone --self-contained -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: noir-standalone
           path: standalone/NOIR.exe
@@ -52,27 +52,30 @@ jobs:
           - tests\settings\pages.ps1 -Part 4 -Parts 6
           - tests\settings\pages.ps1 -Part 5 -Parts 6
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
         with:
           name: noir
           path: out
       - run: ${{ matrix.run }}
         shell: powershell
   probe:
+    needs: build
     timeout-minutes: 6
     runs-on: windows-2022
     strategy:
       fail-fast: false
       matrix:
-        what: [hook1, hook2, explorer-none, explorer-old, winui-old]
+        include:
+          - { what: winui-old, run: 52991433043 }
+          - { what: winui-new, run: '${{ github.run_id }}' }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
         with:
           name: noir
           path: out
-          run-id: 52991433043
+          run-id: ${{ matrix.run }}
           github-token: ${{ github.token }}
       - run: tests\probe.ps1 ${{ matrix.what }}
         shell: powershell

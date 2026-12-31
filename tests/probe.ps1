@@ -69,9 +69,9 @@ if ($What -like "explorer*") {
 }
 if ($What -like "winui*") {
   $d = New-Item "$env:TEMP\w" -ItemType Directory -Force
-  Set-Content "$d\w.csproj" '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net8.0-windows10.0.19041.0</TargetFramework><UseWinUI>true</UseWinUI><WindowsPackageType>None</WindowsPackageType><WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained><RuntimeIdentifier>win-x64</RuntimeIdentifier><Platforms>x64</Platforms><Platform>x64</Platform><DefineConstants>DISABLE_XAML_GENERATED_MAIN</DefineConstants></PropertyGroup><ItemGroup><PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250602001" /></ItemGroup></Project>'
+  Set-Content "$d\w.csproj" '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net8.0-windows10.0.19041.0</TargetFramework><UseWinUI>true</UseWinUI><EnableMsixTooling>true</EnableMsixTooling><WindowsPackageType>None</WindowsPackageType><WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained><RuntimeIdentifier>win-x64</RuntimeIdentifier><Platforms>x64</Platforms><Platform>x64</Platform><DefineConstants>DISABLE_XAML_GENERATED_MAIN</DefineConstants></PropertyGroup><ItemGroup><PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250602001" /></ItemGroup></Project>'
   Set-Content "$d\p.cs" 'using Microsoft.UI.Xaml; class P : Application { Window w; [System.STAThread] static void Main() { Start(a => new P()); } protected override void OnLaunched(LaunchActivatedEventArgs a) { w = new Window { Title = "WinUI probe" }; w.Activate(); } }'
-  dotnet build $d -c Release -o "$d\out" 2>&1 | Select-Object -Last 4
+  dotnet build $d -c Release -o "$d\out" 2>&1 | Select-String "error" | Select-Object -First 4
   Start-Process $Exe; Start-Sleep 9
   $pad = Start-Process notepad -PassThru; Start-Sleep 2; $pad.Refresh()
   $bar = $none
