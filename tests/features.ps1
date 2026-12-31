@@ -314,8 +314,10 @@ if ($Part -eq "keys") {
   [F]::Keys(0x5B, 0x11, 0x54); Start-Sleep 1; Check "and again lets it go" (-not [F]::Topmost($two.MainWindowHandle))
   [F]::Front($two.MainWindowHandle); [F]::Hold(0x5B); $all = 1..25 | ForEach-Object { [F]::Hold(0x5A); [F]::Shown("NOIR Layouts") }; [F]::Release(0x5A); [F]::Release(0x5B); Start-Sleep 1
   Check "a shortcut that is held opens its panel once: $(($all | ForEach-Object { [int]$_ }) -join '')" ([F]::Shown("NOIR Layouts") -and ($all -join "") -notmatch "TrueFalse"); [F]::Keys(0x1B); Start-Sleep 1
-  [F]::Listen(); $d = [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR // LAUNCH"); $t = [Diagnostics.Stopwatch]::StartNew(); [F]::Keys(0x5B); $seen = Until 5 { [F]::GetForegroundWindow() -eq $d }
-  Check "with another program listening to the keyboard, the Windows key still opens the drawer: $($t.ElapsedMilliseconds) ms" ($seen -and $t.ElapsedMilliseconds -lt 1500); [F]::Keys(0x1B); Start-Sleep 1
+  $d = [F]::FindWindowEx($none, $none, [NullString]::Value, "NOIR // LAUNCH"); [F]::Hold(0x5B); [F]::Keys(0x5A); Start-Sleep 2; [F]::Keys(0x5B); $seen = Until 3 { [F]::GetForegroundWindow() -eq $d }
+  Check "a Windows key whose release got lost, as on the lock screen, opens the drawer the next time" $seen; [F]::Keys(0x1B); Start-Sleep 1
+  [F]::Listen(); $t = [Diagnostics.Stopwatch]::StartNew(); [F]::Keys(0x5B); $seen = Until 5 { [F]::GetForegroundWindow() -eq $d }
+  Check "with another program listening to the keyboard, the Windows key still opens the drawer: $($t.ElapsedMilliseconds) ms, shown $([F]::IsWindowVisible($d))" ($seen -and $t.ElapsedMilliseconds -lt 1500); [F]::Keys(0x1B); Start-Sleep 1
   [F]::Hold(0x5B); [F]::Keys(0x5A); [F]::Release(0x5B); Check "and shortcuts work" (Until 3 { [F]::Shown("NOIR Layouts") }); [F]::Keys(0x1B)
 }
 if ($Part -eq "clip") {
@@ -420,7 +422,7 @@ if ($Part -eq "drawer") {
   [void][F]::PostMessage($h, 0x10, $none, $none); Start-Sleep 1
   # The strongest color above the middle of the search field, where the line around it is.
   function Line { $r = (Find "Search apps and tools" (Drawer)).Current.BoundingRectangle; $b = New-Object Drawing.Bitmap 1, 24; [Drawing.Graphics]::FromImage($b).CopyFromScreen([int]($r.X + $r.Width / 2), [int]$r.Y - 22, 0, 0, $b.Size); 0..23 | ForEach-Object { $b.GetPixel(0, $_) } | Sort-Object { [math]::Max($_.R, [math]::Max($_.G, $_.B)) - [math]::Min($_.R, [math]::Min($_.G, $_.B)) } | Select-Object -Last 1 }
-  Search "x"; $old = Line; [F]::Keys(0x1B); Start-Sleep 1; [void](Press "NOIR Bar" "NOIR Suite"); [void](Until 4 { [F]::Shown("NOIR Suite") }); [void](Press "NOIR Suite" "Toxic"); Start-Sleep 2; [void](Press "NOIR Suite" "Close"); Start-Sleep 1; Search "x"; $new = Line
+  Search "x"; $old = Line; [F]::Keys(0x1B); Start-Sleep 1; [void](Press "NOIR Bar" "NOIR Suite"); [void](Until 4 { [F]::Shown("NOIR Suite") }); Start-Sleep 1; [void](Press "NOIR Suite" "Toxic"); Start-Sleep 2; [void](Press "NOIR Suite" "Close"); Start-Sleep 1; Search "x"; $new = Line
   Check "a theme from the gear's panel colors the drawer too: from $($old.R) $($old.G) $($old.B) to $($new.R) $($new.G) $($new.B)" ($old.B -gt $old.G + 30 -and $new.G -gt $new.B + 60)
   Search "zzqx nothing"; Check "the web is there for the rest: $(All)" ($null -ne (Find "Search the web" (Drawer)) -and (All) -like "*Press Enter to run*")
   Search "mono audio"; Check "a setting: $(All)" ($null -ne (Find "Mono audio" (Drawer))); $drawn = (All) -split " \| "; [void](Hit "Mono audio")

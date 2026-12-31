@@ -1137,6 +1137,8 @@ fn allow_foreground() {
 thread_local! {
     /// Win is held and nothing else has been pressed with it.
     static LONE_WIN: Cell<bool> = const { Cell::new(false) };
+    /// When Win went down last, in milliseconds.
+    static WIN_DOWN: Cell<u64> = const { Cell::new(0) };
     static ALT_TAB: Cell<bool> = const { Cell::new(false) };
     /// The key of a shortcut that is still down. Windows repeats it, which would open and close a panel all the time.
     static HELD: Cell<u16> = const { Cell::new(0) };
@@ -1206,7 +1208,11 @@ fn swallow(vk: VIRTUAL_KEY, down: bool) -> bool {
     let (ctrl, alt, shift) = (held(VK_CONTROL), held(VK_MENU), held(VK_SHIFT));
     match vk {
         VK_LWIN | VK_RWIN if down => {
-            if !win {
+            // A key that is held repeats after a second at most. If it seems held for longer, its release got lost, as
+            // with Win+L on the lock screen, and this is a new press.
+            let now = unsafe { GetTickCount64() };
+            let last = WIN_DOWN.replace(now);
+            if !win || now - last > 1100 {
                 LONE_WIN.set(!(ctrl || alt || shift));
             }
             false

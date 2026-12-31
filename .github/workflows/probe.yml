@@ -1,4 +1,4 @@
-name: "Temporary: the drawer, many times"
+name: "Temporary: the Windows key, before and after"
 on: [push]
 permissions:
   contents: read
@@ -6,15 +6,34 @@ permissions:
 jobs:
   before:
     timeout-minutes: 8
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, windows-2022]
-        again: [1, 2, 3]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with: { name: noir, path: out, run-id: 53054926086, github-token: "${{ github.token }}" }
-      - run: tests\probe.ps1 drawer
+      - run: tests\features.ps1 keys
+        shell: powershell
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo build --release --locked
+      - run: dotnet publish app -c Release -o out
+      - uses: actions/upload-artifact@v7
+        with: { name: noir-probe, path: out/NOIR.exe }
+  after:
+    needs: build
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        test: [features.ps1 keys, features.ps1 drawer]
+        again: [1, 2, 3, 4]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with: { name: noir-probe, path: out }
+      - run: tests\${{ matrix.test }}
         shell: powershell
