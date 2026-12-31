@@ -36,19 +36,33 @@ public static class P {
     return v.ToString();
   }
   // A window that notes what it is sent.
-  public class Spy : NativeWindow {
-    public static int Hook;
+  public class Spy {
+    public static int Hook; public IntPtr Handle; readonly Proc run;
     public Spy(string cls, bool top) {
-      var w = new WNDCLASS { Run = Def, Name = cls }; RegisterClass(ref w);
-      CreateHandle(new CreateParams { ClassName = cls, Caption = "", Style = unchecked((int)0x80000000), ExStyle = 0x80 | (top ? 8 : 0) });
+      run = On; var w = new WNDCLASS { Run = run, Name = cls, Instance = GetModuleHandle(null) }; RegisterClass(ref w);
+      Handle = CreateWindowEx(0x80 | (top ? 8 : 0), cls, "", unchecked((int)0x80000000), 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, w.Instance, IntPtr.Zero);
+      Say("made " + cls + " " + Handle.ToString("X"));
     }
-    protected override void WndProc(ref Message m) {
-      if (m.Msg >= 0x400 && m.Msg < 0xC000) Say("message WM_USER+" + (m.Msg - 0x400) + " (0x" + m.Msg.ToString("X") + ") w=" + m.WParam.ToString("X") + " l=" + m.LParam.ToString("X"));
-      if (m.Msg == Hook && Hook != 0) Say("shell hook code 0x" + m.WParam.ToString("X") + " window " + m.LParam.ToString("X"));
-      if (m.Msg == 0x4A) { var d = (Data)Marshal.PtrToStructure(m.LParam, typeof(Data)); var b = new byte[Math.Min(d.Size, 64)]; if (d.P != IntPtr.Zero) Marshal.Copy(d.P, b, 0, b.Length); Say("copydata kind " + d.Kind + " size " + d.Size + " " + BitConverter.ToString(b)); }
-      base.WndProc(ref m);
+    IntPtr On(IntPtr h, int m, IntPtr w, IntPtr l) {
+      if (m >= 0x400 && m < 0xC000) Say("message WM_USER+" + (m - 0x400) + " (0x" + m.ToString("X") + ") w=" + w.ToString("X") + " l=" + l.ToString("X"));
+      if (m == Hook && Hook != 0) Say("shell hook code 0x" + w.ToString("X") + " window " + l.ToString("X"));
+      if (m == 0x4A) { var d = (Data)Marshal.PtrToStructure(l, typeof(Data)); var b = new byte[Math.Min(d.Size, 64)]; if (d.P != IntPtr.Zero) Marshal.Copy(d.P, b, 0, b.Length); Say("copydata kind " + d.Kind + " size " + d.Size + " " + BitConverter.ToString(b)); }
+      return DefWindowProc(h, m, w, l);
     }
   }
+  [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr CreateWindowEx(int ex, string c, string t, int style, int x, int y, int w, int h, IntPtr p, IntPtr menu, IntPtr i, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  // EnumWindows leaves the shell's own surfaces out.
+  public static string Cores() {
+    var v = new StringBuilder(); var h = IntPtr.Zero;
+    while ((h = FindWindowEx(IntPtr.Zero, h, "Windows.UI.Core.CoreWindow", null)) != IntPtr.Zero) { var t = new StringBuilder(99); GetWindowText(h, t, 99); int pid, c; GetWindowThreadProcessId(h, out pid); DwmGetWindowAttribute(h, 14, out c, 4); RECT r; GetWindowRect(h, out r); string n = "?"; try { n = System.Diagnostics.Process.GetProcessById(pid).ProcessName; } catch { }
+      v.AppendLine("CORE " + h.ToString("X") + " '" + t + "' " + n + " visible " + IsWindowVisible(h) + " cloaked " + c + " " + r.Left + "," + r.Top + "," + r.Right + "," + r.Bottom); }
+    return v.ToString();
+  }
+  public static IntPtr Toast() { var h = IntPtr.Zero; while ((h = FindWindowEx(IntPtr.Zero, h, "Windows.UI.Core.CoreWindow", null)) != IntPtr.Zero) { var t = new StringBuilder(99); GetWindowText(h, t, 99); if (t.ToString().ToLower().Contains("notification")) return h; } return IntPtr.Zero; }
   struct Data { public IntPtr Kind; public int Size; public IntPtr P; }
   delegate IntPtr Proc(IntPtr h, int m, IntPtr w, IntPtr l);
   [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct WNDCLASS { public int Style; public Proc Run; public int A, B; public IntPtr Instance, Icon, Cursor, Brush; public string Menu, Name; }
@@ -135,36 +149,47 @@ if ($What -eq "thumb") {
   [P]::Shot("t", 0, 0, 1024, 768, 0.7); Flush
 }
 if ($What -eq "toast") {
+  foreach ($k in "HKCU:", "HKLM:") { $p = "$k\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener"; "$p was '$((Get-ItemProperty $p -ErrorAction Ignore).Value)'"; [void](New-Item $p -Force); Set-ItemProperty $p Value Allow }
   [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
   [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
   [void][Windows.UI.Notifications.Management.UserNotificationListener, Windows.UI.Notifications.Management, ContentType = WindowsRuntime]
   $l = [Windows.UI.Notifications.Management.UserNotificationListener]::Current
   "access before: $($l.GetAccessStatus())"
   try { "access asked: $(Await ($l.RequestAccessAsync()) ([Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus]))" } catch { "asking failed: $_" }
-  $x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml('<toast><visual><binding template="ToastGeneric"><text>Probe title</text><text>Probe body text</text></binding></visual></toast>')
   $id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
-  $note = New-Object Windows.UI.Notifications.ToastNotification $x
-  [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show($note)
-  foreach ($i in 1..4) { Start-Sleep -Milliseconds 700; "after $($i * 700) ms:"; [P]::Windows() }
-  [P]::Shot("n", 0, 0, 1024, 768, 0.6); Flush
+  function Toast($t) { $x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml("<toast launch='probe=1'><visual><binding template='ToastGeneric'><text>$t</text><text>Probe body text</text></binding></visual></toast>"); [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show((New-Object Windows.UI.Notifications.ToastNotification $x)) }
+  "--- before"; [P]::Cores()
+  Toast "First"; foreach ($i in 1..3) { Start-Sleep -Milliseconds 700; "after $($i * 700) ms:"; [P]::Cores() }
+  $h = [P]::Toast(); "hiding $($h.ToString('X')): $([P]::ShowWindow($h, 0))"; Start-Sleep 1; [P]::Shot("1", 512, 384, 512, 384, 0.7)
+  Toast "Second"; Start-Sleep 2; "after the second:"; [P]::Cores(); [P]::Shot("2", 512, 384, 512, 384, 0.7)
+  "showing again: $([P]::ShowWindow($h, 8))"; Start-Sleep 1; [P]::Shot("3", 512, 384, 512, 384, 0.7)
+  Toast "Third"; Start-Sleep 2; [P]::Shot("4", 512, 384, 512, 384, 0.7); "after the third:"; [P]::Cores(); Flush
   $kind = [Windows.UI.Notifications.NotificationKinds, Windows.UI.Notifications, ContentType = WindowsRuntime]::Toast
   $t = [System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]
-  try { $all = Await ($l.GetNotificationsAsync($kind)) $t; "listed: $($all.Count)"; foreach ($n in $all) { "id $($n.Id) app '$($n.AppInfo.DisplayInfo.DisplayName)' $($n.AppInfo.AppUserModelId): " + (($n.Notification.Visual.Bindings[0].GetTextElements() | ForEach-Object { $_.Text }) -join " | "); $l.RemoveNotification($n.Id) } } catch { "listing failed: $_" }
+  try { $all = Await ($l.GetNotificationsAsync($kind)) $t; "listed: $($all.Count)"; foreach ($n in $all) { "id $($n.Id) app '$($n.AppInfo.DisplayInfo.DisplayName)' $($n.AppInfo.AppUserModelId): " + (($n.Notification.Visual.Bindings[0].GetTextElements() | ForEach-Object { $_.Text }) -join " | ") }; $l.RemoveNotification($all[0].Id) } catch { "listing failed: $($_.Exception.InnerException.InnerException)" }
   try { "after removing: $((Await ($l.GetNotificationsAsync($kind)) $t).Count)" } catch { "$_" }
-  Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Windows\Notifications" | ForEach-Object { "$($_.Name) $($_.Length) $($_.LastWriteTime)" }
 }
 if ($What -eq "media") {
-  [void][Windows.Media.Playback.MediaPlayer, Windows.Media, ContentType = WindowsRuntime]; [void][Windows.Media.Core.MediaSource, Windows.Media, ContentType = WindowsRuntime]
   [void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
-  try {
-    $m = New-Object Windows.Media.Playback.MediaPlayer; $m.IsLoopingEnabled = $true
-    $src = [Windows.Media.Core.MediaSource]::CreateFromUri([Uri]"file:///C:/Windows/Media/Alarm01.wav"); $m.Source = $src; $m.Play(); Start-Sleep 3
-    $u = $m.SystemMediaTransportControls.DisplayUpdater; $u.Type = "Music"; $u.MusicProperties.Title = "Probe song"; $u.MusicProperties.Artist = "Probe artist"; $u.Update(); Start-Sleep 1
-    "player: $($m.PlaybackSession.PlaybackState)"
-  } catch { "player failed: $_" }
-  $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
-  $s = $mgr.GetSessions(); "sessions: $($s.Count)"
-  foreach ($x in $s) { $q = Await ($x.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]); "$($x.SourceAppUserModelId): $($q.Title) by $($q.Artist), $($x.GetPlaybackInfo().PlaybackStatus)" }
+  $page = "$env:TEMP\song.html"
+  Set-Content $page '<body><script>
+    var c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); o.connect(d); o.start();
+    var r = 44100, n = r * 20, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), s = (p, t) => [...t].forEach((x, i) => v.setUint8(p + i, x.charCodeAt(0)));
+    s(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); s(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, r, true); v.setUint32(28, r * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, "data"); v.setUint32(40, n * 2, true);
+    for (var i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i / 20) * 8000, true);
+    var a = new Audio(URL.createObjectURL(new Blob([b], { type: "audio/wav" }))); a.loop = true; document.body.appendChild(a); a.controls = true;
+    navigator.mediaSession.metadata = new MediaMetadata({ title: "Probe song", artist: "Probe artist", album: "Album" });
+    a.play().then(() => document.title = "playing", e => document.title = "failed " + e);
+  </script></body>'
+  $c = Start-Process "C:\Program Files\Google\Chrome\Application\chrome.exe" "--no-first-run --no-default-browser-check --user-data-dir=$env:TEMP\chrome --autoplay-policy=no-user-gesture-required file:///$($page -replace '\\', '/')" -PassThru
+  foreach ($i in 1..5) {
+    Start-Sleep 3
+    Get-Process chrome -ErrorAction Ignore | Where-Object MainWindowTitle | ForEach-Object { "chrome: $($_.MainWindowTitle)" }
+    $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+    $s = $mgr.GetSessions(); "sessions: $($s.Count)"
+    foreach ($x in $s) { $q = Await ($x.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]); "$($x.SourceAppUserModelId): $($q.Title) by $($q.Artist), $($x.GetPlaybackInfo().PlaybackStatus)" }
+  }
+  Get-CimInstance Win32_SoundDevice | ForEach-Object { "sound: $($_.Name) $($_.Status)" }; Get-Service Audiosrv | ForEach-Object { "audio service $($_.Status)" }
 }
 if ($What -eq "dock") {
   # What Windows itself does to a maximised window when the work area changes, and who comes to the front.

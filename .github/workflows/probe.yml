@@ -9,7 +9,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        what: [taskband, flash, thumb, toast, media, dock]
+        what: [taskband, flash, toast, media]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
