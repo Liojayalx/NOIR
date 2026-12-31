@@ -1,0 +1,20 @@
+name: "Temporary: the drawer, many times"
+on: [push]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  before:
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+        again: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with: { name: noir, path: out, run-id: 53054926086, github-token: "${{ github.token }}" }
+      - run: tests\probe.ps1 drawer
+        shell: powershell
