@@ -1,0 +1,19 @@
+name: probe
+on: [push]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  keys:
+    timeout-minutes: 6
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with: { name: noir, path: out, run-id: 53015291450, github-token: '${{ github.token }}' }
+      - run: tests\probe.ps1
+        shell: powershell

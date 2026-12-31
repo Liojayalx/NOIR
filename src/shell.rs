@@ -462,8 +462,8 @@ extern "system" fn on_window_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
                 _ => {}
             }
         }
-        if ev == EVENT_OBJECT_CREATE {
-            return; // Nobody sees it yet, and many are never shown.
+        if ev == EVENT_OBJECT_CREATE || ev == EVENT_OBJECT_DESTROY {
+            return; // Windows tells when a window shows or hides, also right before it is destroyed. Many never show.
         }
         // Tooltips and overlays come and go all the time, and never show in the dock. The desktop is a tool window too,
         // and a click on it does change which app is in use.
