@@ -28,13 +28,15 @@ $source = Get-Content app\Settings\More.cs -Raw
 $ids = @([regex]::Matches($source, 'Sub\("\w+", "(\w+)"') | ForEach-Object { $_.Groups[1].Value }) + @([regex]::Matches(($source -split 'Permissions =')[1].Split(';')[0], '\("(\w+)", "[^"]+", "\\u') | ForEach-Object { $_.Groups[1].Value })
 if ($ids.Count -lt 80) { throw "only $($ids.Count) pages found" }
 
+Set-Service WSearch -StartupType Manual; Start-Service WSearch # Off on servers, on everywhere else.
+Set-TimeZone "Pacific Standard Time" # This machine's own has no daylight saving time.
 $app = Start-Process $Exe settings -PassThru
 Start-Sleep 7
 $w = $A::RootElement.FindFirst("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "NOIR Settings")))
 $report = @(); $flips = 0
 for ($n = $Part; $n -lt $ids.Count; $n += $Parts) {
   $id = $ids[$n]; $clock = [Diagnostics.Stopwatch]::StartNew()
-  [M]::Ask("settings $id"); Start-Sleep -Milliseconds 700
+  Write-Output "$id"; [M]::Ask("settings $id"); Start-Sleep -Milliseconds 700
   while ((Id "Notice") -and (Id "Notice").Current.Name -eq "Reading..." -and $clock.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 300 }
   $took = [int]$clock.Elapsed.TotalSeconds
   if ($app.HasExited) { Check "$id closed the app" $false; break }

@@ -158,9 +158,10 @@ static partial class Win
         if (ColorFilter() == on) return;
         var hotkey = Number(Filter, "HotkeyEnabled", 0)!.Value;
         Number(Filter, "HotkeyEnabled", 1, true);
-        Tool("AtBroker.exe", "/colorfiltershortcut", "/resettransferkeys");
+        Process.Start(new ProcessStartInfo("AtBroker.exe", "/colorfiltershortcut /resettransferkeys"))!.WaitForExit(5000); // Its exit code means nothing.
         Thread.Sleep(800);
         Number(Filter, "HotkeyEnabled", hotkey, true);
+        if (ColorFilter() != on) throw new InvalidOperationException("Windows did not switch the filter. Its own shortcut is Win+Ctrl+C.");
     }
 
     // ---- Taskbar --------------------------------------------------------------------------------------------------------

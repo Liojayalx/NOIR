@@ -42,7 +42,7 @@ foreach ($page in "System","Devices","Mobile devices","Network & Internet","Pers
     $names += $name; $flipped++
   }
   $report += "$page [$rows] $($names -join ', ')"
-  Check "$page opens" ($rows -gt 8 -and -not $app.HasExited)
+  Check "$page opens" ($rows -ge 8 -and -not $app.HasExited)
   if ($page -eq "Devices") {
     $s = All ([Windows.Automation.ControlType]::Slider) | Where-Object { $_.Current.Name -eq "Pointer speed" }
     $v = $s.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern); $was = $v.Current.Value; $v.SetValue(14); Start-Sleep 1

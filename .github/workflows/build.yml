@@ -23,6 +23,7 @@ jobs:
           path: standalone/NOIR.exe
   check:
     needs: build
+    timeout-minutes: 6
     runs-on: windows-2022 # Its desktop is the Windows 10 one; newer images have the Windows 11 taskbar.
     strategy:
       fail-fast: false

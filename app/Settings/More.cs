@@ -473,8 +473,8 @@ static partial class Pages
         Sub("network", "datausage", "Data usage", "\uE9D2", "The last 30 days.", () =>
         [
             new("\uE8C7", "Metered connection", "Windows and apps use less data on this Wi-Fi network", Control: new Toggle(Wireless.Metered, Wireless.SetMetered)),
-            .. Wireless.Usage().Select(p => Fact("\uE774", p.Name, "This connection", Size(p.Bytes))),
-            .. Wireless.AppUsage().Select(a => Fact("\uE71D", a.Name, "", Size(a.Bytes))),
+            .. (Win.Try(Wireless.Usage) ?? []).Select(p => Fact("\uE774", p.Name, "This connection", Size(p.Bytes))).ToList().Or("\uE9D2", "Windows has no usage to show for this connection"),
+            .. (Win.Try(Wireless.AppUsage) ?? []).Select(a => Fact("\uE71D", a.Name, "", Size(a.Bytes))),
         ], fresh: true),
 
         // ---- Personalization
@@ -669,7 +669,7 @@ static partial class Pages
             new("\uE81D", "Set the time zone by itself", "Uses your location", Control: new Toggle(() => Win.Number(Win.Machine + @"SYSTEM\CurrentControlSet\Services\tzautoupdate", "Start", 4) == 3, on =>
                 Admin.Run($"Native sc.exe config tzautoupdate start= {(on ? "demand" : "disabled")}"))),
             new("\uE909", "Time zone", "", Control: Zone()),
-            new("\uE706", "Daylight saving time", "Change the clock by itself", Control: new Toggle(() => Win.Number(Win.Machine + @"SYSTEM\CurrentControlSet\Control\TimeZoneInformation", "DynamicDaylightTimeDisabled", 0) == 0, on =>
+            new("\uE706", "Daylight saving time", "Change the clock by itself", Control: new Toggle(() => TimeZoneInfo.FindSystemTimeZoneById(TimeZoneInfo.Local.Id).SupportsDaylightSavingTime ? Win.Number(Win.Machine + @"SYSTEM\CurrentControlSet\Control\TimeZoneInformation", "DynamicDaylightTimeDisabled", 0) == 0 : null, on =>
                 Win.SetTimeZone(TimeZoneInfo.Local.Id + (on ? "" : "_dstoff")))),
             new("\uE70F", "Set it yourself", "Turn off the first switch, or Windows sets it back", Acts: Form("\uE70F", "Change", "Date and time", "", f =>
             {
@@ -829,12 +829,15 @@ static partial class Pages
         ], fresh: true),
 
         // ---- Search
-        Sub("search", "indexing", "Searching Windows", "\uE8B7", "Folders that search looks into.", () =>
+        Sub("search", "indexing", "Searching Windows", "\uE8B7", "Folders that search looks into.", () => Win.Try(Win.Indexed) is not { } folders ?
+        [
+            new("\uE721", "Windows Search is turned off", "Searching for files is slow or finds nothing without it", Acts: Do("\uE7E8", "Turn on", () => Admin.Run("Set-Service WSearch -StartupType Automatic; Start-Service WSearch"))),
+        ] :
         [
             new("\uE8B7", "Search the whole PC", "Not only your libraries and desktop; uses more power at first", Control: Shared(@"SOFTWARE\Microsoft\Windows Search\Gather\Windows\SystemIndex", "EnableFindMyFiles", 1, 0, false)),
             new("\uE710", "Add a folder", "", Acts: [Folder("\uE710", "Search in", "Search this folder", f => Win.SetIndexed("file:///" + f.TrimEnd('\\') + "\\", true)), Folder("\uE711", "Leave out", "Leave this folder out", f => Win.SetIndexed("file:///" + f.TrimEnd('\\') + "\\", false))]),
             new("\uE72C", "Read everything again", "When search misses things; takes a while in the background", Acts: Sure("\uE72C", "Rebuild", "Read every folder again?", "Search may miss things until it is done.", Win.Reindex)),
-            .. Win.Indexed().Select(r => new Item("\uE8B7", r.Url[8..], r.Included ? "Searched" : "Left out", Control: Held(r.Included, on => Win.SetIndexed(r.Url, on)))),
+            .. folders.Select(r => new Item("\uE8B7", r.Url[8..], r.Included ? "Searched" : "Left out", Control: Held(r.Included, on => Win.SetIndexed(r.Url, on)))),
         ], fresh: true),
 
         // ---- Privacy
