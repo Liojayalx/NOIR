@@ -14,11 +14,11 @@ public static class M {
   }
 }
 "@
-$failed = $false; $A = [Windows.Automation.AutomationElement]; $T = [Windows.Automation.TogglePattern]
+$failed = $false; $A = [Windows.Automation.AutomationElement]; $TP = [Windows.Automation.TogglePattern]
 function Check($what, $ok) { if (-not $ok) { Write-Output "::error title=pages::FAILED: $what"; $script:failed = $true } }
 function All($type) { @($script:w.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, $type)))) }
 function Id($id) { $script:w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id))) }
-function State($e) { $e.GetCurrentPattern($T::Pattern).Current.ToggleState }
+function State($e) { $e.GetCurrentPattern($TP::Pattern).Current.ToggleState }
 # Waits for a switch to say what is expected; Windows can take a moment.
 function Settles($e, $want) { for ($i = 0; $i -lt 25; $i++) { Start-Sleep -Milliseconds 120; if ((State $e) -eq $want) { return $true } }; $false }
 
@@ -44,8 +44,8 @@ for ($n = $Part; $n -lt $ids.Count; $n += $Parts) {
   if ($id -notin $leave) {
     foreach ($t in $buttons | Where-Object { $_.GetSupportedPatterns().ProgrammaticName -contains "TogglePatternIdentifiers.Pattern" }) {
       $name = $t.Current.Name; $was = State $t; $other = if ($was -eq "On") { "Off" } else { "On" }
-      $t.GetCurrentPattern($T::Pattern).Toggle(); $there = Settles $t $other
-      $t.GetCurrentPattern($T::Pattern).Toggle(); $back = Settles $t $was
+      $t.GetCurrentPattern($TP::Pattern).Toggle(); $there = Settles $t $other
+      $t.GetCurrentPattern($TP::Pattern).Toggle(); $back = Settles $t $was
       $flips++; if (-not ($there -and $back)) { $off += $name }
     }
   }

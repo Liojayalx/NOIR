@@ -1,45 +1,52 @@
-# NOIR // SETTINGS
+# The app drawer and the settings
 
-Settings for Windows 10 in the Dark Angel Noir look: Home and thirteen categories, live CPU, RAM, GPU, storage and network
-readings, and a search over every setting (Alt+S).
+## App drawer
 
-Everything shown is read from the PC it runs on: name, account, devices, programs, update and security status.
+Each time it opens, the drawer looks through the Start menu (Store apps included), desktop shortcuts, and installed Steam
+and Epic games. New apps show up and removed ones disappear on their own. It only reads, and nothing leaves the PC.
 
-## What it changes itself, and what it opens
+- **Favorites** are the Recycle Bin and the three apps this PC starts most, from the counters Windows keeps for the Start menu.
+- **Sections** come from the words listed under each category in `apps.json`. An app that matches none goes to AI & Utilities.
+- **Windows' own tools** are in the Tools tab and in search, not in All.
+- **Script buttons** appear only on a PC with matching scripts on the desktop.
+- **Enter** starts the first match, or opens what you typed as the Run dialog would.
+- **Power** (bottom left) locks, sleeps, signs out, restarts and shuts down.
 
-Rows with a switch, slider or list change Windows directly: volume, brightness, screen and sleep timeouts, snapping,
-Bluetooth, Wi-Fi, hotspot, mouse, keyboard, dark mode, transparency, accent, wallpaper, startup programs, time zone, voice,
-typing, Game Mode, captures, accessibility tools, search, app permissions and more. After a change the row shows what
-Windows reports back, and controls for hardware the PC lacks are left out.
+`apps.json` is created next to the exe on first run. Edit it from Settings → Personalization → NOIR to move an app to another
+section, hide one, or add one by hand; every setting is explained at the top. It is read again the next time the drawer opens.
 
-Rows with a small window symbol open the matching Windows page, because Windows offers no way for another program to change
-those settings (display layout, printers, sign-in, installing updates and so on).
+## Settings
 
-Nothing changes until you click it. The app needs no administrator rights; only renaming the PC asks for them.
+Home, thirteen categories and about a hundred pages below them, live CPU, RAM, GPU, storage and network readings, and a
+search (Alt+S). Everything shown is read from the PC it runs on, and after a change the row shows what Windows reports back.
+Controls for hardware the PC lacks are left out.
+
+Nothing changes until you click it. Settings that count for everybody on the PC, such as Windows Update, users or the
+firewall, ask for an administrator each time.
+
+A few things Windows does not let another program do. They have a button that says so and continues in Windows:
+
+- signing in with a Microsoft, work or school account, and joining the Insider Program
+- setting up a PIN, face or fingerprint
+- starting eye control, linking a phone, and the reset of the PC
+- picking a default app, which happens in Windows' own small chooser
+
+Real-time virus protection can be seen but not switched off, because Windows blocks that for every program. Not included: volume
+per app, spatial sound, the strength and schedule of night light, removing single updates, and downloading offline maps.
 
 Quick themes save their wallpaper in `%LocalAppData%\NoirSettings` and replace the current wallpaper, accent color and
 dark mode. To go back, choose your old picture under Background.
-
-## Build
-
-```
-dotnet publish settings -c Release -o out
-```
-
-needs the .NET 8 SDK or later and makes an exe that needs the .NET Desktop Runtime 8 or later. For one that needs nothing:
-
-```
-dotnet publish settings -c Release -o out --self-contained -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
-```
-
-`NoirSettings.exe network` opens a page directly.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| `Pages.cs` | Every page and row. Add or reorder settings here |
-| `Win.cs` | Reading and changing Windows |
-| `Live.cs` | The panels at the top of pages, and the quick themes |
-| `MainWindow.xaml`, `App.xaml` | Layout and look |
-| `Logic.cs` | Small rules, tested in `tests/settings` |
+| `App.xaml.cs` | One running copy; starts and closes the desktop, the drawer and the settings |
+| `App.xaml` | Colors and controls for everything |
+| `Launch/Scan.cs`, `Launch/Catalog.cs` | Finding the apps on this PC; `apps.json` and sorting |
+| `Launch/Shell.cs`, `Launch/Hotkey.cs` | Icons and launching; the keyboard shortcut |
+| `Settings/Pages.cs`, `Settings/More.cs` | Every page and row. Add or reorder settings here |
+| `Settings/Win.cs`, `Extra.cs`, `Display.cs`, `Sound.cs`, `Wireless.cs` | Reading and changing Windows |
+| `Settings/Admin.cs` | Changes that need an administrator |
+| `Settings/Live.cs` | The panels at the top of pages, and the quick themes |
+| `Settings/Logic.cs` | Small rules, tested in `tests/settings` |

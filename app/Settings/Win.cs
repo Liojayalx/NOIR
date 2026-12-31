@@ -334,7 +334,7 @@ static partial class Win
     {
         var name = Registry.GetValue(Version, "ProductName", null) as string ?? "Windows";
         if (Environment.OSVersion.Version.Build >= 22000) name = name.Replace("Windows 10", "Windows 11"); // Windows 11 still calls itself 10 here.
-        return (name, $"Version {Registry.GetValue(Version, "DisplayVersion", "?")} (Build {Environment.OSVersion.Version.Build}.{Number(Version, "UBR", 0)})");
+        return (name, $"Version {Registry.GetValue(Version, "DisplayVersion", null) ?? Registry.GetValue(Version, "ReleaseId", "")} (Build {Environment.OSVersion.Version.Build}.{Number(Version, "UBR", 0)})");
     }
 
     public static string Processor => (Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", "") as string ?? "").Trim();

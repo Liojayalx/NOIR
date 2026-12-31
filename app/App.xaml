@@ -294,7 +294,7 @@
       <StackPanel x:Name="All" Orientation="Horizontal">
         <Slider Width="150" Minimum="{Binding Min}" Maximum="{Binding Max}" Value="{Binding Value, Delay=60}" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
                 AutomationProperties.Name="{Binding DataContext.Name, RelativeSource={RelativeSource AncestorType=Button}}" />
-        <TextBlock Text="{Binding Text}" Width="38" TextAlignment="Right" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding Text}" Width="50" TextAlignment="Right" VerticalAlignment="Center" />
       </StackPanel>
       <DataTemplate.Triggers><DataTrigger Binding="{Binding Ready}" Value="False"><Setter TargetName="All" Property="Visibility" Value="Collapsed" /></DataTrigger></DataTemplate.Triggers>
     </DataTemplate>
