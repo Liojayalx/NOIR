@@ -1164,6 +1164,18 @@ thread_local! {
     static HEARD: Cell<bool> = const { Cell::new(false) };
 }
 
+fn probe() -> &'static str {
+    static P: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| std::env::var("NOIR_PROBE").unwrap_or_default());
+    &P
+}
+fn say(s: &str) {
+    use std::io::Write;
+    let p = std::env::temp_dir().join("noir-probe.txt");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+        _ = writeln!(f, "{} {s}", unsafe { GetTickCount64() } % 1_000_000);
+    }
+}
+
 /// The hook gets its own thread so a busy shell can never delay typing.
 fn keyboard_thread() {
     unsafe {
@@ -1180,6 +1192,9 @@ fn keyboard_thread() {
             // would take keys from a remote desktop window, which hooks the keyboard after NOIR.
             // Every key, as asking resets it.
             let pressed = (0x08..0xff).filter(|&k| GetAsyncKeyState(k) & 1 != 0).count() > 0;
+            if pressed || HEARD.get() {
+                say(&format!("tick, pressed {pressed}, heard {}", HEARD.get()));
+            }
             if pressed && !HEARD.get()
                 && let Ok(new) = set()
             {
@@ -1214,7 +1229,11 @@ extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
         let ours =
             code >= 0 && k.dwExtraInfo != OURS && swallow(VIRTUAL_KEY(k.vkCode as u16), k.flags.0 & LLKHF_UP.0 == 0);
-        HEARD.set(true);
+        let late = GetTickCount().wrapping_sub(k.time);
+        if late >= 100 {
+            say(&format!("late {late}"));
+        }
+        HEARD.set(late < 200 || probe() == "old");
         if ours { LRESULT(1) } else { CallNextHookEx(None, code, w, l) }
     }
 }
