@@ -23,6 +23,7 @@ public static class R {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, int flags);
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
+  [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int k);
   [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr p);
   [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr p);
   [DllImport("kernel32.dll")] public static extern bool TerminateProcess(IntPtr p, uint code);
@@ -139,6 +140,8 @@ $p = Get-Process -Id (Desktop)
 [void][R]::NtSuspendProcess($p.Handle)
 $t = [Diagnostics.Stopwatch]::StartNew()
 1..12 | ForEach-Object { if ($t.Elapsed.TotalSeconds -lt 8) { [R]::Press(0x87) } }
+# Windows tells only one program that a key was pressed meanwhile, and here that is not NOIR.
+[void][R]::GetAsyncKeyState(0x87)
 [void][R]::NtResumeProcess($p.Handle)
 Start-Sleep 2
 [R]::Press(0x5B)

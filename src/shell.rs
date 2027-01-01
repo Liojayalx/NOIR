@@ -483,10 +483,7 @@ fn watch_explorer() {
 fn command(s: &Surfaces, c: Cmd, arg: isize) {
     let toggle = |h| if gfx::visible(h) { gfx::fade_out(h) } else { poke(h, 0) };
     match c {
-        Cmd::Launcher => {
-            say("launcher ordered");
-            apps::launch(apps::LAUNCHER)
-        }
+        Cmd::Launcher => apps::launch(apps::LAUNCHER),
         Cmd::Settings => apps::launch(apps::SETTINGS),
         Cmd::Files => apps::launch(apps::FILES),
         Cmd::Suite => toggle(s.suite),
@@ -1167,18 +1164,6 @@ thread_local! {
     static HEARD: Cell<bool> = const { Cell::new(false) };
 }
 
-fn probe() -> &'static str {
-    static P: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| std::env::var("NOIR_PROBE").unwrap_or_default());
-    &P
-}
-pub fn say(s: &str) {
-    use std::io::Write;
-    let p = std::env::temp_dir().join("noir-probe.txt");
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
-        _ = writeln!(f, "{} {s}", unsafe { GetTickCount64() } % 1_000_000);
-    }
-}
-
 /// The hook gets its own thread so a busy shell can never delay typing.
 fn keyboard_thread() {
     unsafe {
@@ -1189,16 +1174,16 @@ fn keyboard_thread() {
         let set = || SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(inst.into()), 0);
         let mut hook = set();
         SetTimer(None, 0, 1000, None);
-        let mut m = MSG::default();
+        let (mut m, mut last) = (MSG::default(), GetTickCount64());
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             // Windows may remove a hook that answers too late, and does not say so. Setting it again for no reason
             // would take keys from a remote desktop window, which hooks the keyboard after NOIR.
             // Every key, as asking resets it.
             let pressed = (0x08..0xff).filter(|&k| GetAsyncKeyState(k) & 1 != 0).count() > 0;
-            if pressed || HEARD.get() {
-                say(&format!("tick, pressed {pressed}, heard {}", HEARD.get()));
-            }
-            if pressed && !HEARD.get()
+            // Another program can have asked before, so after a pause, such as sleep, the hook is set again in any case.
+            let now = GetTickCount64();
+            let paused = now - std::mem::replace(&mut last, now) > 3000;
+            if (paused || pressed && !HEARD.get())
                 && let Ok(new) = set()
             {
                 if let Ok(old) = std::mem::replace(&mut hook, Ok(new)) {
@@ -1232,11 +1217,7 @@ extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
         let ours =
             code >= 0 && k.dwExtraInfo != OURS && swallow(VIRTUAL_KEY(k.vkCode as u16), k.flags.0 & LLKHF_UP.0 == 0);
-        let late = GetTickCount().wrapping_sub(k.time);
-        if late >= 100 {
-            say(&format!("late {late}"));
-        }
-        HEARD.set(late < 200 || probe() == "old");
+        HEARD.set(true);
         if ours { LRESULT(1) } else { CallNextHookEx(None, code, w, l) }
     }
 }
@@ -1255,13 +1236,11 @@ fn swallow(vk: VIRTUAL_KEY, down: bool) -> bool {
             if !win || now - last > 1100 {
                 LONE_WIN.set(!(ctrl || alt || shift));
             }
-            say(&format!("win down, lone {} (win {win} ctrl {ctrl} alt {alt} shift {shift}, last {})", LONE_WIN.get(), now - last));
             false
         }
         VK_LWIN | VK_RWIN => {
             // Release Win ourselves, with a dummy key before it, so the stock Start menu never opens.
             send_keys(&[(NOTHING_KEY, true), (NOTHING_KEY, false), (vk, false)]);
-            say(&format!("win up, lone {}", LONE_WIN.get()));
             if LONE_WIN.replace(false) {
                 post(Cmd::Launcher, 0);
             }
