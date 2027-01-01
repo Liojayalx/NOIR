@@ -194,13 +194,16 @@ function Pic($name, $h, $margin = 6) {
 Loud
 $who = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'; $maker = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($who)
 function Toast($title, $actions) { $x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$title</text><text>A line of text</text></binding></visual><actions>$actions</actions></toast>"); $maker.Show((New-Object Windows.UI.Notifications.ToastNotification $x)) }
-Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes @"
-using System; using System.Collections.Generic; using System.Diagnostics; using System.Linq; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Automation;
+Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, System.Drawing @"
+using System; using System.Drawing; using System.Collections.Generic; using System.Diagnostics; using System.Linq; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Automation;
 public static class T {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int r, int n);
   static IntPtr Toast() { for (var h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, "Windows.UI.Core.CoreWindow", "New notification")) != IntPtr.Zero; ) return h; return IntPtr.Zero; }
+  public static List<string> Shots = new List<string>();
+  static void Shot(string name) { using (var b = new Bitmap(1024, 768)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size); using (var m = new System.IO.MemoryStream()) { b.Save(m, System.Drawing.Imaging.ImageFormat.Jpeg); var t = Convert.ToBase64String(m.ToArray()); for (int i = 0; i < t.Length; i += 8000) Shots.Add("PIC " + name + ": " + t.Substring(i, Math.Min(8000, t.Length - i))); } } }
+  static int n; static bool pic;
   public static string Watch(string title) {
     var w = Stopwatch.StartNew(); var log = new List<string>(); string last = ""; long first = 0;
     while (w.ElapsedMilliseconds < 9000) {
@@ -210,7 +213,7 @@ public static class T {
       } catch { }
       var n = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "NOIR", "NOIR Notification"); int cl = 0; if (h != IntPtr.Zero) DwmGetWindowAttribute(h, 14, out cl, 4);
       var now = (h != IntPtr.Zero && IsWindowVisible(h) && cl == 0 ? "windows " : "") + (IsWindowVisible(n) ? "NOIR " : "") + kinds;
-      if (now != last) { if (first == 0 && kinds.Contains(title)) first = w.ElapsedMilliseconds; log.Add(w.ElapsedMilliseconds + " ms: " + now.Trim()); last = now; }
+      if (now != last) { if (first == 0 && kinds.Contains(title)) first = w.ElapsedMilliseconds; log.Add(w.ElapsedMilliseconds + " ms: " + now.Trim()); last = now; pic = true; if (n < 9 && now.StartsWith("windows") && now.Contains("Three")) { Thread.Sleep(60); Shot("s" + (++n)); } }
       if (first > 0 && w.ElapsedMilliseconds - first > 1200) break;
       Thread.Sleep(5);
     }
@@ -218,11 +221,12 @@ public static class T {
   }
 }
 "@
-foreach ($i in 1..12) {
+foreach ($i in 1..10) {
   Toast "Three $i" "<action content='Open display' activationType='protocol' arguments='ms-settings:display'/><action content='Later' activationType='system' arguments='dismiss'/>"
   [void](Until 9 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; $ok = Press "NOIR Notification" "Dismiss"; [void](Until 4 { -not [F]::Shown("NOIR Notification") })
   Toast "Answer $i" "<input id='t' type='text' placeHolderContent='Reply'/><action content='Send' arguments='x'/>"
   "$i, dismissed $ok`: $([T]::Watch("Answer $i"))"
   Start-Sleep 7
 }
+[T]::Shots
 Start-Process $Exe exit; Start-Sleep 3
