@@ -45,11 +45,13 @@ Add-Content "$env:windir\System32\drivers\etc\hosts" "`n0.0.0.0 telemetry.seelen
 $tag = (Invoke-WebRequest "https://github.com/eythaann/seelen-ui/releases/latest" -UseBasicParsing -MaximumRedirection 5).BaseResponse.ResponseUri.Segments[-1]; "newest release: $tag"; $v = $tag.TrimStart("v")
 $setup = "$env:TEMP\seelen-setup.exe"; Invoke-WebRequest "https://github.com/eythaann/seelen-ui/releases/download/$tag/Seelen.UI_${v}_x64-setup.exe" -OutFile $setup -UseBasicParsing
 "setup: $([int]((Get-Item $setup).Length / 1MB)) MB, signed by $((Get-AuthenticodeSignature $setup).SignerCertificate.Subject), $((Get-AuthenticodeSignature $setup).Status)"
-Start-Process $setup "/S" -Wait
-$exe = Get-ChildItem "$env:ProgramFiles", "${env:ProgramFiles(x86)}", "$env:LOCALAPPDATA" -Recurse -Filter "seelen-ui.exe" -ErrorAction Ignore | Select-Object -First 1
-"installed: $($exe.FullName)"; Get-ChildItem $exe.Directory | ForEach-Object { "  $($_.Name)" }
+$t = [Diagnostics.Stopwatch]::StartNew(); $p = Start-Process $setup "/S" -PassThru; [void]$p.WaitForExit(90000); "setup took $([int]$t.Elapsed.TotalSeconds) s, ended $($p.HasExited) $($p.ExitCode)"
+$where = Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction Ignore | Where-Object DisplayName -like "Seelen*" | Select-Object -First 1
+"uninstall entry: $($where.DisplayName) $($where.DisplayVersion) at $($where.InstallLocation)"
+$exe = Get-Item (Join-Path ($where.InstallLocation.Trim('"')) "seelen-ui.exe")
+"files: $((Get-ChildItem $exe.Directory | ForEach-Object Name) -join ', ')"
 $data = "$env:APPDATA\com.seelen.seelen-ui"; $slu = Get-ChildItem $exe.Directory -Filter "slu*.exe" | Select-Object -First 1
-Start-Process $exe.FullName
-$up = Until 60 { @([S]::Windows("seelen-ui") | Where-Object { $_ -like "shown*toolbar*" }).Count -gt 0 }; "the bar is there: $up"; Start-Sleep 12
+if (-not (Get-Process seelen-ui -ErrorAction Ignore)) { Start-Process $exe.FullName }
+$up = Until 45 { @([S]::Windows("seelen-ui") | Where-Object { $_ -like "shown*toolbar*" }).Count -gt 0 }; "the bar is there: $up"; Start-Sleep 8
 [S]::Windows("seelen-ui"); Get-ChildItem $data -Recurse -File -ErrorAction Ignore | Where-Object FullName -notlike "*EBWebView*" | Select-Object -First 40 | ForEach-Object { "file $($_.FullName.Substring($data.Length)) $($_.Length)" }
 [S]::Pic("start", 0, 0, 0, 0)

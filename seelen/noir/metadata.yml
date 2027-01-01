@@ -1,0 +1,48 @@
+id: "@noir/theme"
+metadata:
+  displayName: NOIR
+  description: Dark glass, thin edges and one accent colour, as in the NOIR desktop. With 24 colour themes.
+  tags: [dark, glass, minimal]
+
+sharedStyles: !include shared.css
+styles:
+  "@seelen/fancy-toolbar": !include bar.css
+
+settings:
+  - syntax: <string>
+    name: --noir-theme
+    label: Colour theme
+    initialValue: Dark Angel Noir
+    options:
+      - Dark Angel Noir
+      - Blood Moon
+      - Halo
+      - Midnight
+      - Emerald
+      - Ember
+      - Sakura
+      - Frost
+      - Toxic
+      - Gold
+      - Violet
+      - Ocean
+      - Rose
+      - Mint
+      - Lava
+      - Lavender
+      - Cyber
+      - Neon
+      - Forest
+      - Sand
+      - Steel
+      - Cherry
+      - Indigo
+      - Sunset
+  - syntax: <number>
+    name: --noir-opacity
+    label: Glass of the bar and the dock
+    description: How much of the wallpaper shows through. 100 is none.
+    initialValue: 86
+    min: 40
+    max: 100
+    step: 1

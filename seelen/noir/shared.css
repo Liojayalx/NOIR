@@ -1,0 +1,90 @@
+/* NOIR's look for every part of Seelen UI. Its parts take their colours, corners and shadows from variables, so most of it
+   happens right here. On `body`, because the colour theme is picked by a style query, which only reaches what is inside. */
+body {
+  color-scheme: dark;
+  font-family: "Segoe UI", system-ui, sans-serif;
+
+  --noir-accent: #9a97e8;
+  --noir-tint: #161616;
+
+  /* A surface, one that lies on it, and the thin light edge both have. */
+  --noir-glass: color-mix(in srgb, var(--noir-tint) calc(var(--noir-opacity, 90) * 1%), transparent);
+  --noir-solid: color-mix(in srgb, var(--noir-tint) 97%, transparent);
+  --noir-raised: rgb(255 255 255 / 0.05);
+  --noir-edge: rgb(255 255 255 / 0.13);
+  --noir-line: rgb(255 255 255 / 0.08);
+
+  --system-accent-color: var(--noir-accent);
+  --system-accent-light-color: var(--noir-accent);
+  --system-accent-lighter-color: color-mix(in srgb, var(--noir-accent) 82%, white);
+  --system-accent-lightest-color: color-mix(in srgb, var(--noir-accent) 60%, white);
+  --system-accent-dark-color: color-mix(in srgb, var(--noir-accent) 75%, black);
+  --system-accent-darker-color: color-mix(in srgb, var(--noir-accent) 50%, black);
+  --system-accent-darkest-color: color-mix(in srgb, var(--noir-accent) 30%, black);
+
+  --slu-std-fg-color: rgb(255 255 255 / 0.95);
+  --slu-std-fg-secondary-color: rgb(255 255 255 / 0.68);
+  --slu-std-fg-muted-color: rgb(255 255 255 / 0.5);
+  --slu-std-fg-disabled-color: rgb(255 255 255 / 0.34);
+  --slu-std-bg-color: var(--noir-solid);
+  --slu-std-bg-light-color: var(--noir-raised);
+  --slu-std-bg-dark-color: rgb(0 0 0 / 0.3);
+  --slu-std-ui-color: var(--noir-accent);
+  --slu-std-ui-fg-color: #101014;
+  --slu-std-ui-hover-color: var(--system-accent-lighter-color);
+  --slu-std-ui-hover-overlay: rgb(255 255 255 / 0.08);
+  --slu-std-ui-pressed-overlay: rgb(255 255 255 / 0.14);
+  --slu-std-ui-selected-overlay: color-mix(in srgb, var(--noir-accent) 20%, transparent);
+
+  /* Seelen's greys, for what does not go through the names above. They are light ones while Windows is set to light. */
+  --color-white: #000;
+  --color-black: #fff;
+  --color-gray-25: color-mix(in srgb, var(--noir-tint) 96%, white);
+  --color-gray-50: color-mix(in srgb, var(--noir-tint) 94%, white);
+  --color-gray-75: color-mix(in srgb, var(--noir-tint) 91%, white);
+  --color-gray-100: color-mix(in srgb, var(--noir-tint) 88%, white);
+  --color-gray-200: color-mix(in srgb, var(--noir-tint) 78%, white);
+  --color-gray-300: color-mix(in srgb, var(--noir-tint) 68%, white);
+  --color-gray-400: color-mix(in srgb, var(--noir-tint) 58%, white);
+  --color-gray-500: color-mix(in srgb, var(--noir-tint) 46%, white);
+  --color-gray-600: color-mix(in srgb, var(--noir-tint) 36%, white);
+  --color-gray-700: color-mix(in srgb, var(--noir-tint) 26%, white);
+  --color-gray-800: color-mix(in srgb, var(--noir-tint) 16%, white);
+  --color-gray-900: color-mix(in srgb, var(--noir-tint) 6%, white);
+  --color-red-100: #3a1518;
+  --color-red-600: #ff7b72;
+  --color-yellow-800: #f2cc60;
+
+  --radius-xs: 4px;
+  --radius-s: 6px;
+  --radius-m: 9px;
+  --radius-l: 12px;
+  --shadow-s: none;
+  --shadow-m: 0 4px 9px rgb(0 0 0 / 0.45);
+  --shadow-l: 0 14px 44px rgb(0 0 0 / 0.55);
+}
+
+@container style(--noir-theme: Blood Moon) or style(--noir-theme: "Blood Moon") { body { --noir-accent: #e5646e; --noir-tint: #181112; } }
+@container style(--noir-theme: Halo) or style(--noir-theme: "Halo") { body { --noir-accent: #e4e4e4; --noir-tint: #101010; } }
+@container style(--noir-theme: Midnight) or style(--noir-theme: "Midnight") { body { --noir-accent: #5b8def; --noir-tint: #0f131c; } }
+@container style(--noir-theme: Emerald) or style(--noir-theme: "Emerald") { body { --noir-accent: #4cc38a; --noir-tint: #0f1613; } }
+@container style(--noir-theme: Ember) or style(--noir-theme: "Ember") { body { --noir-accent: #f0954a; --noir-tint: #19130e; } }
+@container style(--noir-theme: Sakura) or style(--noir-theme: "Sakura") { body { --noir-accent: #f29bc1; --noir-tint: #1a1216; } }
+@container style(--noir-theme: Frost) or style(--noir-theme: "Frost") { body { --noir-accent: #8fd3f4; --noir-tint: #10161a; } }
+@container style(--noir-theme: Toxic) or style(--noir-theme: "Toxic") { body { --noir-accent: #b6e34b; --noir-tint: #12160c; } }
+@container style(--noir-theme: Gold) or style(--noir-theme: "Gold") { body { --noir-accent: #e3b341; --noir-tint: #17140c; } }
+@container style(--noir-theme: Violet) or style(--noir-theme: "Violet") { body { --noir-accent: #b57bee; --noir-tint: #150f1b; } }
+@container style(--noir-theme: Ocean) or style(--noir-theme: "Ocean") { body { --noir-accent: #3fb6c6; --noir-tint: #0d1618; } }
+@container style(--noir-theme: Rose) or style(--noir-theme: "Rose") { body { --noir-accent: #f06a92; --noir-tint: #1a1015; } }
+@container style(--noir-theme: Mint) or style(--noir-theme: "Mint") { body { --noir-accent: #7fe0c2; --noir-tint: #0f1714; } }
+@container style(--noir-theme: Lava) or style(--noir-theme: "Lava") { body { --noir-accent: #ff6a3d; --noir-tint: #1a0f0b; } }
+@container style(--noir-theme: Lavender) or style(--noir-theme: "Lavender") { body { --noir-accent: #c6b6ff; --noir-tint: #141319; } }
+@container style(--noir-theme: Cyber) or style(--noir-theme: "Cyber") { body { --noir-accent: #19e3e3; --noir-tint: #0a1416; } }
+@container style(--noir-theme: Neon) or style(--noir-theme: "Neon") { body { --noir-accent: #ff4fd8; --noir-tint: #170c16; } }
+@container style(--noir-theme: Forest) or style(--noir-theme: "Forest") { body { --noir-accent: #6faa5c; --noir-tint: #10150e; } }
+@container style(--noir-theme: Sand) or style(--noir-theme: "Sand") { body { --noir-accent: #d9c3a1; --noir-tint: #171511; } }
+@container style(--noir-theme: Steel) or style(--noir-theme: "Steel") { body { --noir-accent: #9fb0c3; --noir-tint: #12151a; } }
+@container style(--noir-theme: Cherry) or style(--noir-theme: "Cherry") { body { --noir-accent: #d94862; --noir-tint: #170f11; } }
+@container style(--noir-theme: Indigo) or style(--noir-theme: "Indigo") { body { --noir-accent: #6d78f7; --noir-tint: #0f1020; } }
+@container style(--noir-theme: Sunset) or style(--noir-theme: "Sunset") { body { --noir-accent: #ff9e7d; --noir-tint: #1a1210; } }
+/* On an element of its own, as `body` itself has other colours under these names. */
