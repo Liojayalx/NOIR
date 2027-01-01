@@ -17,7 +17,7 @@ public static class S {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   public struct RECT { public int L, T, R, B; }
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
-  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);
   public static string Modes() { var s = new SortedSet<string>(); for (int n = 0; ; n++) { var m = new byte[220]; m[68] = 220; if (!EnumDisplaySettings(null, n, m)) break; s.Add(BitConverter.ToInt32(m, 172) + "x" + BitConverter.ToInt32(m, 176)); } return string.Join(" ", s); }
   public static int Resolution(int w, int h) { for (int n = 0; ; n++) { var m = new byte[220]; m[68] = 220; if (!EnumDisplaySettings(null, n, m)) return 99; if (BitConverter.ToInt32(m, 172) == w && BitConverter.ToInt32(m, 176) == h) return ChangeDisplaySettings(m, 0); } }
   public static string Size() { return GetSystemMetrics(0) + "x" + GetSystemMetrics(1); }
@@ -50,8 +50,26 @@ $where = Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Unins
 "uninstall entry: $($where.DisplayName) $($where.DisplayVersion) at $($where.InstallLocation)"
 $exe = Get-Item (Join-Path ($where.InstallLocation.Trim('"')) "seelen-ui.exe")
 "files: $((Get-ChildItem $exe.Directory | ForEach-Object Name) -join ', ')"
-$data = "$env:APPDATA\com.seelen.seelen-ui"; $slu = Get-ChildItem $exe.Directory -Filter "slu*.exe" | Select-Object -First 1
-if (-not (Get-Process seelen-ui -ErrorAction Ignore)) { Start-Process $exe.FullName }
-$up = Until 45 { @([S]::Windows("seelen-ui") | Where-Object { $_ -like "shown*toolbar*" }).Count -gt 0 }; "the bar is there: $up"; Start-Sleep 8
-[S]::Windows("seelen-ui"); Get-ChildItem $data -Recurse -File -ErrorAction Ignore | Where-Object FullName -notlike "*EBWebView*" | Select-Object -First 40 | ForEach-Object { "file $($_.FullName.Substring($data.Length)) $($_.Length)" }
-[S]::Pic("start", 0, 0, 0, 0)
+$data = "$env:APPDATA\com.seelen.seelen-ui"; $slu = Join-Path $exe.Directory "slu.exe"; Get-Process seelen-ui -ErrorAction Ignore | Stop-Process -Force
+# A dark picture to look at, as Seelen's own hides what is see-through.
+$b = New-Object Drawing.Bitmap 1920, 1080; $g = [Drawing.Graphics]::FromImage($b); $path = New-Object Drawing.Drawing2D.GraphicsPath; $path.AddEllipse(260, -240, 1400, 1400); $g.Clear([Drawing.Color]::FromArgb(12, 12, 16))
+$q = New-Object Drawing.Drawing2D.PathGradientBrush $path; $q.CenterColor = [Drawing.Color]::FromArgb(120, 116, 190); $q.SurroundColors = @([Drawing.Color]::FromArgb(0, 12, 12, 16)); $g.FillPath($q, $path); $b.Save("$env:TEMP\wall.bmp", "Bmp"); [S]::SystemParametersInfo(20, 0, "$env:TEMP\wall.bmp", 3) | Out-Null
+[void](New-Item "$data\themes" -ItemType Directory -Force); Copy-Item seelen\noir "$data\themes\noir" -Recurse -Force
+$set = @{ byWidget = @{ "@seelen/wallpaper-manager" = @{ enabled = $false }; "@seelen/weg" = @{ enabled = $true; hideMode = "Never" } }; activeThemes = @("@default/theme") }
+if ($Look -ne "default") { $set.activeThemes += "@noir/theme"; if ($Look -ne "noir") { $set.byTheme = @{ "@noir/theme" = @{ "--noir-theme" = $Look } } } }
+[IO.File]::WriteAllText("$data\settings.json", ($set | ConvertTo-Json -Depth 9))
+Set-Content "$env:TEMP\one.txt" "one"; $n1 = Start-Process notepad "$env:TEMP\one.txt" -PassThru; $n2 = Start-Process mspaint -PassThru; Start-Sleep 3
+Start-Process $exe.FullName; $up = Until 45 { @([S]::Windows("seelen-ui") | Where-Object { $_ -like "shown*Toolbar*" }).Count -gt 0 }; "the bar is there: $up"; [void](Until 10 { @([S]::Windows("seelen-ui") | Where-Object { $_ -like "shown Running as*" }).Count -gt 0 }); [S]::Keys(0x0D); Start-Sleep 5
+function Trigger($id) { $o = & $slu widget trigger $id 2>&1; if ($o) { "slu $id`: $o" } }
+# The window of a part, or the whole screen, with something around it.
+function Shot($name, $title) {
+  $w = if ($title) { [S]::Windows("seelen-ui") | Where-Object { $_ -like "shown *$title*" } | Select-Object -Last 1 }
+  if ($w -and $w -match " (-?\d+),(-?\d+) (\d+)x(\d+)$") { $x, $y, $wi, $h = [int]$Matches[1], [int]$Matches[2], [int]$Matches[3], [int]$Matches[4]; "$name`: $w"; $x = [math]::Max(0, $x - 12); $y = [math]::Max(0, $y - 12); [S]::Pic($name, $x, $y, [math]::Min(1920 - $x, $wi + 24), [math]::Min(1080 - $y, $h + 24)) }
+  else { if ($title) { "$name`: NO WINDOW like $title" }; [S]::Pic($name, 0, 0, 0, 0) }
+}
+Shot "desk"
+$parts = [ordered]@{ "apps-menu" = "Apps Menu"; "quick-settings" = "Quick Settings"; "calendar-popup" = "Calendar"; "notifications" = "Notifications"; "media-popup" = "Media"; "network-popup" = "Network"; "bluetooth-popup" = "Bluetooth"; "keyboard-selector" = "Keyboard"; "user-menu" = "User"; "system-tray" = "Tray"; "power-menu" = ""; "workspaces-viewer" = "" }
+foreach ($id in $parts.Keys) { Trigger "@seelen/$id"; Start-Sleep -Milliseconds 2600; if ($id -eq "power-menu") { [S]::Windows("seelen-ui") | Where-Object { $_ -like "shown*" } }; Shot $id.Replace("-", "") $parts[$id]; [S]::Keys(0x1B); Start-Sleep -Milliseconds 500; Trigger "@seelen/$id"; Start-Sleep -Milliseconds 300; [S]::Keys(0x1B); Start-Sleep -Milliseconds 400 }
+[S]::Windows("seelen-ui") | Where-Object { $_ -notlike "*IME*" -and $_ -notlike "*MSCT*" }
+Get-Process seelen-ui, slu-service, msedgewebview2 -ErrorAction Ignore | Group-Object ProcessName | ForEach-Object { "memory $($_.Name): $($_.Count) processes, $([int](($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)) MB private, $([int](($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB)) MB in use" }
+Get-ChildItem "$env:LOCALAPPDATA\com.seelen.seelen-ui\logs" -ErrorAction Ignore | ForEach-Object { Get-Content $_.FullName -Tail 400 } | Select-String -Pattern "noir|Failed|theme" | Select-Object -First 12 | ForEach-Object { "LOG $_" }

@@ -7,6 +7,8 @@ metadata:
 sharedStyles: !include shared.css
 styles:
   "@seelen/fancy-toolbar": !include bar.css
+  "@seelen/weg": !include dock.css
+  "@seelen/apps-menu": !include start.css
 
 settings:
   - syntax: <string>

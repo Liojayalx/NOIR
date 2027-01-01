@@ -1,0 +1,48 @@
+/* The bar on top: one strip of glass with a thin line below it. */
+.ft-bar {
+  background: var(--noir-glass);
+  box-shadow: inset 0 -1px var(--noir-line);
+
+  &.bottom {
+    box-shadow: inset 0 1px var(--noir-line);
+  }
+
+  &[data-has-margin="true"] {
+    border-radius: var(--radius-m);
+    box-shadow: inset 0 0 0 1px var(--noir-edge);
+  }
+}
+
+.ft-bar-item {
+  font-weight: 400;
+  color: rgb(255 255 255 / 0.86);
+
+  &.ft-bar-item-clickable {
+    border-radius: var(--radius-xs);
+  }
+}
+
+.ft-bar-center .ft-bar-item {
+  font-weight: 600;
+  color: var(--slu-std-fg-color);
+}
+
+.ft-bar-item-badge {
+  font-weight: 700;
+}
+
+/* Desktops as 01, 02, 03. Seelen marks the current one with a colour on the button itself, and nothing else. */
+[data-plugin-id="@default/workspaces-numbered"] button {
+  gap: 0;
+  min-width: 26px;
+  border-radius: var(--radius-xs);
+  font-size: 0.72rem;
+
+  &:nth-child(-n + 9)::before {
+    content: "0";
+  }
+
+  &[style*="accent"] {
+    background: var(--slu-std-ui-selected-overlay);
+  }
+}

@@ -4,13 +4,14 @@ permissions:
   contents: read
 jobs:
   look:
-    timeout-minutes: 5
+    timeout-minutes: 7
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
+        os: [windows-2025]
+        look: [default, noir]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-      - run: tests\probe.ps1
+      - run: tests\probe.ps1 ${{ matrix.look }}
         shell: powershell

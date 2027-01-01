@@ -1,0 +1,132 @@
+/* The start menu as NOIR // LAUNCH: title and wings, a search field with an edge, icons on small cards. */
+.apps-menu {
+  grid-template-rows: min-content min-content 1fr min-content;
+  background: var(--noir-solid);
+
+  &[data-fullscreen="false"] {
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 1px var(--noir-edge), var(--shadow-m);
+  }
+
+  &::before {
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='236' height='30' fill='white' font-family='Segoe UI Semibold, Segoe UI' font-size='21'%3E%3Ctext x='0' y='22'%3ENOIR%3Ctspan fill='%23a0a0a9'%3E // %3C/tspan%3ELAUNCH%3C/text%3E%3Cg transform='translate(190 7)' fill='none' stroke='%23dddde4' stroke-linejoin='round'%3E%3Cpath d='M16,15 C12,15 8,13.5 6,11 C8,11.6 10,11.6 11.5,11 C7.5,10.5 3.8,8 2.4,4.6 C5,6.6 8,7.4 10.5,7.2 C5.5,5.6 1.5,3 0.5,0.5 C6,2.6 12.5,2.8 14.5,6.5 C15.7,8.8 15.8,12 16,15 Z'/%3E%3Cpath d='M16,15 C12,15 8,13.5 6,11 C8,11.6 10,11.6 11.5,11 C7.5,10.5 3.8,8 2.4,4.6 C5,6.6 8,7.4 10.5,7.2 C5.5,5.6 1.5,3 0.5,0.5 C6,2.6 12.5,2.8 14.5,6.5 C15.7,8.8 15.8,12 16,15 Z' transform='matrix(-1 0 0 1 34 0)'/%3E%3C/g%3E%3C/svg%3E") / "";
+    padding: 18px 22px 2px;
+  }
+
+  .apps-menu-header {
+    padding: 4px 22px 10px;
+    gap: 10px;
+
+    input[type="search"] {
+      height: 36px;
+      padding: 0 12px;
+      border: 1px solid var(--noir-edge);
+      border-radius: 8px;
+      background: rgb(0 0 0 / 0.35);
+      font-size: 13px;
+
+      &:focus {
+        border-color: var(--noir-accent);
+      }
+    }
+
+    button,
+    select {
+      height: 36px;
+      padding: 0 14px;
+      font-size: 12.5px;
+    }
+  }
+
+  .apps-menu-footer {
+    padding: 8px 14px;
+    border-top: 1px solid var(--noir-line);
+    font-size: 12.5px;
+
+    .user-profile {
+      font-weight: 400;
+    }
+  }
+}
+
+.pinned-view,
+.all-apps-view {
+  padding: 8px 18px;
+}
+
+.pinned-view-list,
+.all-apps-view-list {
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 2px;
+}
+
+.app,
+.folder {
+  aspect-ratio: auto;
+  height: 104px;
+  grid-template-rows: 48px 32px;
+  align-content: center;
+  gap: 6px;
+  padding: 6px 4px;
+  border-radius: 9px;
+
+  &:hover {
+    background: none;
+  }
+
+  .app-name,
+  .folder-name {
+    font-size: 11.5px;
+    font-weight: 400;
+    line-height: 15.5px;
+  }
+
+  /* The square under every icon. It lights up in the accent colour, as the cards of NOIR do. */
+  .app-icon,
+  .folder-grid {
+    border: 1px solid var(--noir-line);
+    border-radius: 10px;
+    background: var(--noir-raised);
+    transition: border-color 0.14s ease, box-shadow 0.14s ease;
+  }
+
+  .app-icon,
+  .app-icon:not([data-shape="square"]) {
+    padding: 7px;
+  }
+
+  .app-icon img {
+    border-radius: 5px;
+  }
+
+  &:hover,
+  &:focus-visible,
+  .apps-menu:has(.apps-menu-header input:focus) &[aria-selected="true"] {
+    .app-icon,
+    .folder-grid {
+      border-color: var(--noir-accent);
+      box-shadow: 0 0 11px color-mix(in srgb, var(--noir-accent) 40%, transparent);
+    }
+  }
+
+  &:focus-visible,
+  .apps-menu:has(.apps-menu-header input:focus) &[aria-selected="true"] {
+    background: var(--noir-raised);
+    outline: none;
+  }
+
+  /* Glyphs of Windows' settings. */
+  .app-icon-glyph {
+    font-size: 24px;
+    color: var(--noir-accent);
+  }
+}
+
+.folder-modal {
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--noir-edge), var(--shadow-l);
+
+  .folder-modal {
+    box-shadow: none;
+  }
+}
