@@ -27,8 +27,10 @@ public static class G {
   public static double Cycles(IntPtr p) { ulong c; QueryProcessCycleTime(p, out c); return c; }
   static readonly Proc run = On;
   public static volatile string What = "";
-  public static volatile int Told; // Settings changes the game heard of; each one can make it stop and look.
-  static IntPtr On(IntPtr h, int m, IntPtr w, IntPtr l) { if (m == 0x1A) { Told++; What += " " + w + (l == IntPtr.Zero ? "" : ":" + Marshal.PtrToStringUni(l)); } if (m == 0x7E && h == game) SetWindowPos(h, IntPtr.Zero, 0, 0, (int)l & 0xffff, (int)((long)l >> 16) & 0xffff, 0x14); return DefWindowProc(h, m, w, l); }
+  // Settings changes the game heard of; each one can make it stop and look. The one about colors is not counted, as Windows
+  // sends it once by itself some minutes after the sign-in, and NOIR only when it starts and exits.
+  public static volatile int Told;
+  static IntPtr On(IntPtr h, int m, IntPtr w, IntPtr l) { if (m == 0x1A) { var about = l == IntPtr.Zero ? "" : ":" + Marshal.PtrToStringUni(l); if (about != ":ImmersiveColorSet") Told++; What += " " + w + about; } if (m == 0x7E && h == game) SetWindowPos(h, IntPtr.Zero, 0, 0, (int)l & 0xffff, (int)((long)l >> 16) & 0xffff, 0x14); return DefWindowProc(h, m, w, l); }
   static IntPtr Make(int ex, string title, int x, int y, int w, int h) {
     var c = new WNDCLASS { Run = run, Name = "NoirGame", Brush = (IntPtr)5 }; RegisterClass(ref c);
     return CreateWindowEx(ex, "NoirGame", title, unchecked((int)0x90000000), x, y, w, h, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
@@ -92,8 +94,11 @@ function Look($seconds, [scriptblock]$during) {
   $r
 }
 if (-not $Without) {
-  Start-Process $Exe; Start-Sleep 5
+  Start-Process $Exe
+  for ($i = 0; $i -lt 60 -and -not [G]::Shown(); $i++) { Start-Sleep 1 } # The first start took 17 s on a slow machine.
+  Start-Sleep 5
   for ($i = 0; $i -lt 20 -and (Look 2).App -gt 1; $i++) { } # The first look for apps takes a while on a slow PC.
+  $desktop = (Get-Process noir-shell).Id
 }
 
 if ($Part -eq "quiet") {
@@ -130,5 +135,8 @@ if ($Part -eq "cover") {
   Check "after a game changed the resolution ($r): $([G]::Told - $told) more settings changes in 8 s, all$([G]::What), shown: '$([G]::Shown())'" ($r -eq 0 -and [G]::Told -eq $told -and [G]::Shown() -eq "")
   [void][G]::Resolution(0, 0); Start-Sleep 1
 }
-if (-not $Without) { Start-Process $Exe exit; Start-Sleep 4 }
+if (-not $Without) {
+  Check "NOIR's desktop did not have to start again" (@(Get-Process -Id $desktop -ErrorAction Ignore).Count -eq @($desktop).Count)
+  Start-Process $Exe exit; Start-Sleep 4
+}
 if ($failed) { exit 1 }

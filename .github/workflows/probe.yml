@@ -1,16 +1,16 @@
-name: "Temporary: who keeps sending color changes during a game"
+name: "Temporary: the corrected game check, many times"
 on: [push]
 permissions:
   contents: read
   actions: read
 jobs:
-  with:
-    timeout-minutes: 5
+  again:
+    timeout-minutes: 4
     strategy:
       fail-fast: false
       matrix:
-        a: [0, 1, 2, 3, 4]
-        b: [1, 2, 3, 4, 5, 6, 7, 8]
+        part: [cover, cover2, cover3, cover4, quiet, busy]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v6
@@ -20,16 +20,5 @@ jobs:
           path: out
           run-id: 53086482567
           github-token: ${{ github.token }}
-      - run: tests\probe.ps1
-        shell: powershell
-  without:
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v6
-      - run: tests\probe.ps1 -Without
+      - run: $part = "${{ matrix.part }}" -replace "\d"; tests\game.ps1 $part
         shell: powershell
