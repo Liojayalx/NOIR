@@ -608,7 +608,8 @@ impl Ui<'_> {
         for i in from..to {
             let first = self.st.hits.len();
             draw(self, i, (x, y + i as f32 * row - *scroll, w, row));
-            let on = if i + 1 == to && to < len { -1. } else if i == from && from > 0 { 1. } else { continue };
+            let (up, down) = (*scroll > 0.5, *scroll + h < all - 0.5);
+            let on = if down && i + 1 == to { -1. } else if up && i == from { 1. } else { continue };
             self.st.edges.extend(self.st.hits[first..].iter().map(|x| (x.1, on)));
         }
         if all > h {
