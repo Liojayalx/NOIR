@@ -286,6 +286,9 @@ if ($Part -eq "notes") {
   Toast "Answer me" "" "<input id='t' type='text' placeHolderContent='Reply'/><action content='Send' arguments='x'/>"; $w = Until 8 { Windows }; Check "one with a field to type in is left to Windows" ($w -and -not [F]::Shown("NOIR Notification"))
   [void](Until 12 { -not (Windows) }); Start-Sleep 1
   Toast "Four"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Check "without a click it goes by itself" (Until 15 { -not [F]::Shown("NOIR Notification") })
+  Toast "Uno"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; [void](Press "NOIR Notification" "Dismiss"); [void](Until 4 { -not [F]::Shown("NOIR Notification") }); Toast "Due"
+  $twice = $false; $again = $false; $seen = Until 12 { if (Windows) { $script:twice = $true }; $n = if ([F]::Shown("NOIR Notification")) { Names "NOIR Notification" }; if ($n -like "*Uno*") { $script:again = $true }; $n -like "*Due*" }; 1..20 | ForEach-Object { if (Windows) { $twice = $true }; Start-Sleep -Milliseconds 100 }
+  Check "one right after one that was dismissed shows once, in NOIR's style: Windows' own too $twice, the old one again $again" ($seen -and -not $twice -and -not $again)
   Check "the bell counts them: $((Thing 'NOIR Bar' '*otification*').Name)" (Until 8 { $b = Thing "NOIR Bar" "*otification*"; $b.Name -match "^\d+$" -and $b.Help -eq "$($b.Name) notifications" })
   [void](Press "NOIR Bar" "*otification*"); Check "the list: $(if (Until 4 { [F]::Shown('NOIR Notifications') }) { Start-Sleep 1; Names 'NOIR Notifications' })" ((Names "NOIR Notifications") -like "*Four*Clear all*" -or (Names "NOIR Notifications") -like "*Clear all*Four*")
   $n = @(Things "NOIR Notifications" | Where-Object Name -eq "Dismiss").Count; [void](Press "NOIR Notifications" "Dismiss"); Check "one can be removed" (Until 6 { @(Things "NOIR Notifications" | Where-Object Name -eq "Dismiss").Count -eq $n - 1 })
