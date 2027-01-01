@@ -14,7 +14,8 @@ function State {
 $last = ""
 function Watch($ms) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.ElapsedMilliseconds -lt $ms) { $s = State; if ($s -ne $script:last) { "    $([Environment]::TickCount - [G]::T0) ms: $s"; $script:last = $s }; Start-Sleep -Milliseconds 120 } }
 function Cpu { $r = @{}; Get-Process | ForEach-Object { try { $r["$($_.ProcessName):$($_.Id)"] = $_.TotalProcessorTime.TotalMilliseconds } catch { } }; $r }
-function Used($name, $seconds) { $a = (Get-Process $name -ErrorAction Ignore | Measure-Object { $_.TotalProcessorTime.TotalMilliseconds } -Sum).Sum; Start-Sleep $seconds; ((Get-Process $name -ErrorAction Ignore | Measure-Object { $_.TotalProcessorTime.TotalMilliseconds } -Sum).Sum - $a) / $seconds }
+function Total($name) { $sum = 0; Get-Process $name -ErrorAction Ignore | ForEach-Object { $sum += $_.TotalProcessorTime.TotalMilliseconds }; $sum }
+function Used($name, $seconds) { $a = Total $name; Start-Sleep $seconds; ((Total $name) - $a) / $seconds }
 $begin = Get-Date; "machine up for $([int]((Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime).TotalSeconds) s"; [G]::T0 = [Environment]::TickCount; State
 $game = [IntPtr]::Zero
 foreach ($trial in 1..3) {
