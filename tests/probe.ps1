@@ -59,7 +59,7 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Runtime.Win
 function Shown($like) { [S]::Windows("seelen-ui") | Where-Object { $_ -like "shown *$like*" } | Select-Object -Last 1 }
 function Slu([string]$say) { $p = Start-Process $slu $say -PassThru -WindowStyle Hidden; if (-not $p.WaitForExit(5000)) { Say "slu $say does not answer"; $p.Kill() } elseif ($p.ExitCode) { Say "slu $say ended with $($p.ExitCode)" } }
 # After a start: the bar, and the box that says it runs as administrator, which only test machines see.
-function Ready($what) { $up = Until 40 { Shown "Toolbar" }; $box = Until 9 { [S]::Close("Running as Administrator") }; [void][S]::Close("System Properties"); Say "$what`: bar $up, box $box"; Start-Sleep 2 }
+function Ready($what) { $up = Until 40 { Shown "Toolbar" }; $box = Until 9 { [S]::Close("Running as Administrator") }; if ([S]::Close("System Properties")) { [void](Until 4 { [S]::Close("Performance Options") }) }; [void][S]::Close("Performance Options"); Say "$what`: bar $up, box $box"; Start-Sleep 2 }
 # The window of a part, or the whole screen, with something around it.
 function Shot($name, $title) {
   $w = if ($title) { [void](Until 5 { Shown $title }); Start-Sleep -Milliseconds 900; Shown $title }
@@ -73,6 +73,7 @@ function Press($window, $name) {
 }
 function Json { [IO.File]::ReadAllText("$data\settings.json") | ConvertFrom-Json }
 
+$start = if ($Look -eq "left") { '{"byWidget":{"@seelen/weg":{"enabled":true,"position":"Left"},"@seelen/fancy-toolbar":{"enabled":true,"position":"Bottom"}}}' }; if ($start) { [void](New-Item $data -ItemType Directory -Force); [IO.File]::WriteAllText("$data\settings.json", $start); $Look = "noir" }
 if ($Look -notin "default", "noir") { [void](New-Item $data -ItemType Directory -Force); [IO.File]::WriteAllText("$data\settings.json", "{`"byTheme`":{`"@noir/theme`":{`"--noir-theme`":`"$Look`"}}}") }
 # What a PC has and these machines do not: a night light, and the permission to read notifications.
 $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default`$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate"
@@ -96,6 +97,7 @@ foreach ($id in $Parts.Split(",")) {
     "switcher" { Slu "task-switcher select-next-task"; Start-Sleep 2; Shot $n; [S]::Keys(0x1B) }
     { $_ -in "power-menu", "workspaces-viewer" } { Slu "widget trigger @seelen/$id"; Start-Sleep 3; Shot $n; [S]::Keys(0x1B); Start-Sleep 1 }
     "dialog" { Start-Process "seelen-ui.uri:auth/callback?code=x&state=y"; Start-Sleep 4; Shot $n }
+    "full" { Slu "widget trigger @seelen/apps-menu"; [void](Until 5 { Shown "Apps Menu" }); Start-Sleep 2; [S]::Click(1451, 804, $false); Start-Sleep 3; Shot $n; [S]::Keys(0x1B) }
     "search" { Slu "widget trigger @seelen/apps-menu"; [void](Until 5 { Shown "Apps Menu" }); Start-Sleep 1; [S]::Keys(0x4E); [S]::Keys(0x4F); [S]::Keys(0x54); Start-Sleep 1; Shot $n "Apps Menu"; [S]::Keys(0x1B) }
     "clicks" { [S]::Click(960, 14, $false); Start-Sleep 2; [S]::Pic("clickclock", 620, 0, 680, 400); [S]::Keys(0x1B); Start-Sleep 1; [S]::Click(1905, 14, $false); Start-Sleep 3; [S]::Pic("clickquick", 1300, 0, 620, 420); [S]::Keys(0x1B); Start-Sleep 1; [S]::Move(1905, 14); Start-Sleep 2; [S]::Pic("tip", 1300, 0, 620, 100); [S]::Click(700, 14, $true); Start-Sleep 2; [S]::Pic("barmenu", 560, 0, 520, 420); [S]::Keys(0x1B) }
     "load" { foreach ($x in 1680, 1640, 1700) { [S]::Click($x, 14, $false); if (Until 3 { Get-Process Taskmgr -ErrorAction Ignore }) { break }; [S]::Keys(0x1B) }; Say "Task Manager opens from $x`: $([bool](Get-Process Taskmgr -ErrorAction Ignore))"; Get-Process Taskmgr -ErrorAction Ignore | Stop-Process -Force }

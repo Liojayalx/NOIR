@@ -17,8 +17,13 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
         run:
-          - noir "settings"
-          - noir "dialog"
+          - noir "desk,apps-menu,full"
+          - noir "playing"
+          - noir "toast,notifications,user-menu,dialog"
+          - noir "windows,switcher,dock"
+          - left "windows,desk,dock"
+          - Neon "desk"
+          - Sakura "desk"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
