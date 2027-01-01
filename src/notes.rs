@@ -142,7 +142,9 @@ impl Reader {
     fn new() -> Result<Self> {
         unsafe {
             let uia: IUIAutomation2 = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
-            uia.SetAutoSetFocus(false)?; // Otherwise Windows' own window takes the keyboard when one of its buttons is pressed.
+            // Otherwise pressing a button of Windows' own window gives it the keyboard. It is hidden, so what is typed would
+            // be lost, and Windows shows no other notification until it has let go.
+            uia.SetAutoSetFocus(false)?;
             let wanted = uia.CreateCacheRequest()?;
             for p in [UIA_NamePropertyId, UIA_AutomationIdPropertyId, UIA_ControlTypePropertyId] {
                 wanted.AddProperty(p)?;
@@ -213,9 +215,7 @@ impl Toast {
         };
         unsafe {
             // Only the program behind the last click may bring another one to the front.
-            if std::env::var("NOIR_PROBE").is_ok_and(|v| v != "2") || e.is_none_or(|e| *e != self.dismiss) {
-                _ = AllowSetForegroundWindow(ASFW_ANY);
-            }
+            _ = AllowSetForegroundWindow(ASFW_ANY);
             e.ok_or(E_FAIL)?.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?.Invoke()
         }
     }

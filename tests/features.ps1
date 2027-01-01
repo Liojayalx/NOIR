@@ -282,9 +282,16 @@ if ($Part -eq "notes") {
   Check "and Windows' own does not" (-not (Windows))
   [void](Press "NOIR Notification" "*One*"); Check "a click on it does what the app wants" (Settings); Check "it goes" (Until 4 { -not [F]::Shown("NOIR Notification") })
   Toast "Two"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; [void](Press "NOIR Notification" "Open display"); Check "its buttons work" (Settings); [void](Until 4 { -not [F]::Shown("NOIR Notification") })
-  Toast "Three"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; [void](Press "NOIR Notification" "Dismiss"); Check "the cross sends it away" (Until 4 { -not [F]::Shown("NOIR Notification") })
+  $pad = Notepad "typed"; $h = $pad.MainWindowHandle; [F]::Front($h)
+  Toast "Three"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; [void](Press "NOIR Notification" "Dismiss"); Start-Sleep -Milliseconds 300; [F]::Keys(0x58); Check "the cross sends it away" (Until 4 { -not [F]::Shown("NOIR Notification") })
+  Check "and the window in use keeps the keyboard: $([F]::TextIn($h))" (Until 2 { [F]::TextIn($h) -like "x*" })
   Toast "Answer me" "" "<input id='t' type='text' placeHolderContent='Reply'/><action content='Send' arguments='x'/>"; $w = Until 8 { Windows }; Check "one with a field to type in is left to Windows" ($w -and -not [F]::Shown("NOIR Notification"))
-  [void](Until 12 { -not (Windows) }); Start-Sleep 1
+  # With the keyboard in that field, Windows gives it to no panel that opens without a click. It has to come back with the next one.
+  function InIt($property, $value) { $A::RootElement.FindAll("Children", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, "New notification"))) | ForEach-Object { $_.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($property, $value))) } | Select-Object -First 1 }
+  $e = InIt $A::ControlTypeProperty ([Windows.Automation.ControlType]::Edit); if ($e) { $e.SetFocus(); Start-Sleep 1 }; $had = [F]::Title([F]::GetForegroundWindow())
+  foreach ($i in 1..2) { [void](Press "NOIR Bar" "*otification*"); Start-Sleep 1 }
+  $e = InIt $A::AutomationIdProperty "DismissButton"; if ($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }; [void](Until 12 { -not (Windows) }); Start-Sleep 1
+  [void](Press "NOIR Bar" "*otification*"); [void](Until 4 { [F]::Shown("NOIR Notifications") }); Start-Sleep 1; [F]::Keys(0x1B); Check "a panel has the keyboard, also after one for which Windows kept it ($had)" (Until 3 { -not [F]::Shown("NOIR Notifications") })
   Toast "Four"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Check "without a click it goes by itself" (Until 15 { -not [F]::Shown("NOIR Notification") })
   Toast "Uno"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; [void](Press "NOIR Notification" "Dismiss"); [void](Until 4 { -not [F]::Shown("NOIR Notification") }); Toast "Due"
   $twice = $false; $again = $false; $seen = Until 12 { if (Windows) { $script:twice = $true }; $n = if ([F]::Shown("NOIR Notification")) { Names "NOIR Notification" }; if ($n -like "*Uno*") { $script:again = $true }; $n -like "*Due*" }; 1..20 | ForEach-Object { if (Windows) { $twice = $true }; Start-Sleep -Milliseconds 100 }
