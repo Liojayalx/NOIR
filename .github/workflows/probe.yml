@@ -4,13 +4,8 @@ permissions:
   contents: read
   actions: read
 jobs:
-  again:
+  must-fail: # Its desktop is closed in the middle: the check has to notice.
     timeout-minutes: 4
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [cover, cover2, cover3, cover4, quiet, busy]
-        n: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v6
@@ -20,5 +15,7 @@ jobs:
           path: out
           run-id: 53086482567
           github-token: ${{ github.token }}
-      - run: $part = "${{ matrix.part }}" -replace "\d"; tests\game.ps1 $part
+      - run: |
+          Start-Process powershell '-NoProfile -Command "while (-not (Get-Process noir-shell -ErrorAction Ignore)) { Start-Sleep 1 }; Start-Sleep 34; Get-Process noir-shell | Stop-Process -Force"' -WindowStyle Hidden
+          tests\game.ps1 quiet
         shell: powershell
