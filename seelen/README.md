@@ -7,7 +7,8 @@
 - **Bar**: desktops 01, 02, 03 · what is playing · clock · tray · notifications · CPU and RAM · keyboard, network, sound and battery
 - **Dock**: as high as NOIR's, always there, with plain icons
 - **Six wallpapers** that take the color of the theme
-- While a game runs, Seelen closes its windows
+- **Games**: while a game is in front, Seelen closes its bar, dock and wallpaper, and opens them again afterwards. To keep them open, turn
+  off *Suspend widgets on Game Mode* in Seelen's settings → General
 
 Nothing in Seelen UI itself is changed or copied. These are only files for its theme folder.
 

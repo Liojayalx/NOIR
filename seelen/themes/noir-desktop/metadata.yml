@@ -14,7 +14,6 @@ styles:
   "@seelen/workspaces-viewer": !include switcher.css
   "@seelen/power-menu": !include switcher.css
   "@seelen/weg-preview": !include switcher.css
-  "@seelen/window-manager": !include tiling.css
   "@seelen/quick-settings": !include panels.css
   "@seelen/notifications": !include panels.css
   "@seelen/calendar-popup": !include panels.css
