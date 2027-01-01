@@ -8,7 +8,7 @@ body {
   --noir-tint: #161616;
 
   /* A surface, one that lies on it, and the thin light edge both have. */
-  --noir-glass: color-mix(in srgb, var(--noir-tint) calc(var(--noir-opacity, 90) * 1%), transparent);
+  --noir-glass: color-mix(in srgb, var(--noir-tint) calc(var(--noir-opacity, 86) * 1%), transparent);
   --noir-solid: color-mix(in srgb, var(--noir-tint) 86%, black);
   --noir-raised: rgb(255 255 255 / 0.05);
   --noir-edge: rgb(255 255 255 / 0.13);
@@ -67,29 +67,29 @@ body {
   --shadow-l: 0 14px 44px rgb(0 0 0 / 0.55);
 }
 
-@container style(--noir-theme: Blood Moon) or style(--noir-theme: "Blood Moon") { body { --noir-accent: #e5646e; --noir-tint: #181112; } }
-@container style(--noir-theme: Halo) or style(--noir-theme: "Halo") { body { --noir-accent: #e4e4e4; --noir-tint: #101010; } }
-@container style(--noir-theme: Midnight) or style(--noir-theme: "Midnight") { body { --noir-accent: #5b8def; --noir-tint: #0f131c; } }
-@container style(--noir-theme: Emerald) or style(--noir-theme: "Emerald") { body { --noir-accent: #4cc38a; --noir-tint: #0f1613; } }
-@container style(--noir-theme: Ember) or style(--noir-theme: "Ember") { body { --noir-accent: #f0954a; --noir-tint: #19130e; } }
-@container style(--noir-theme: Sakura) or style(--noir-theme: "Sakura") { body { --noir-accent: #f29bc1; --noir-tint: #1a1216; } }
-@container style(--noir-theme: Frost) or style(--noir-theme: "Frost") { body { --noir-accent: #8fd3f4; --noir-tint: #10161a; } }
-@container style(--noir-theme: Toxic) or style(--noir-theme: "Toxic") { body { --noir-accent: #b6e34b; --noir-tint: #12160c; } }
-@container style(--noir-theme: Gold) or style(--noir-theme: "Gold") { body { --noir-accent: #e3b341; --noir-tint: #17140c; } }
-@container style(--noir-theme: Violet) or style(--noir-theme: "Violet") { body { --noir-accent: #b57bee; --noir-tint: #150f1b; } }
-@container style(--noir-theme: Ocean) or style(--noir-theme: "Ocean") { body { --noir-accent: #3fb6c6; --noir-tint: #0d1618; } }
-@container style(--noir-theme: Rose) or style(--noir-theme: "Rose") { body { --noir-accent: #f06a92; --noir-tint: #1a1015; } }
-@container style(--noir-theme: Mint) or style(--noir-theme: "Mint") { body { --noir-accent: #7fe0c2; --noir-tint: #0f1714; } }
-@container style(--noir-theme: Lava) or style(--noir-theme: "Lava") { body { --noir-accent: #ff6a3d; --noir-tint: #1a0f0b; } }
-@container style(--noir-theme: Lavender) or style(--noir-theme: "Lavender") { body { --noir-accent: #c6b6ff; --noir-tint: #141319; } }
-@container style(--noir-theme: Cyber) or style(--noir-theme: "Cyber") { body { --noir-accent: #19e3e3; --noir-tint: #0a1416; } }
-@container style(--noir-theme: Neon) or style(--noir-theme: "Neon") { body { --noir-accent: #ff4fd8; --noir-tint: #170c16; } }
-@container style(--noir-theme: Forest) or style(--noir-theme: "Forest") { body { --noir-accent: #6faa5c; --noir-tint: #10150e; } }
-@container style(--noir-theme: Sand) or style(--noir-theme: "Sand") { body { --noir-accent: #d9c3a1; --noir-tint: #171511; } }
-@container style(--noir-theme: Steel) or style(--noir-theme: "Steel") { body { --noir-accent: #9fb0c3; --noir-tint: #12151a; } }
-@container style(--noir-theme: Cherry) or style(--noir-theme: "Cherry") { body { --noir-accent: #d94862; --noir-tint: #170f11; } }
-@container style(--noir-theme: Indigo) or style(--noir-theme: "Indigo") { body { --noir-accent: #6d78f7; --noir-tint: #0f1020; } }
-@container style(--noir-theme: Sunset) or style(--noir-theme: "Sunset") { body { --noir-accent: #ff9e7d; --noir-tint: #1a1210; } }
+@container style(--noir-theme: Blood Moon) { body { --noir-accent: #e5646e; --noir-tint: #181112; } }
+@container style(--noir-theme: Halo) { body { --noir-accent: #e4e4e4; --noir-tint: #101010; } }
+@container style(--noir-theme: Midnight) { body { --noir-accent: #5b8def; --noir-tint: #0f131c; } }
+@container style(--noir-theme: Emerald) { body { --noir-accent: #4cc38a; --noir-tint: #0f1613; } }
+@container style(--noir-theme: Ember) { body { --noir-accent: #f0954a; --noir-tint: #19130e; } }
+@container style(--noir-theme: Sakura) { body { --noir-accent: #f29bc1; --noir-tint: #1a1216; } }
+@container style(--noir-theme: Frost) { body { --noir-accent: #8fd3f4; --noir-tint: #10161a; } }
+@container style(--noir-theme: Toxic) { body { --noir-accent: #b6e34b; --noir-tint: #12160c; } }
+@container style(--noir-theme: Gold) { body { --noir-accent: #e3b341; --noir-tint: #17140c; } }
+@container style(--noir-theme: Violet) { body { --noir-accent: #b57bee; --noir-tint: #150f1b; } }
+@container style(--noir-theme: Ocean) { body { --noir-accent: #3fb6c6; --noir-tint: #0d1618; } }
+@container style(--noir-theme: Rose) { body { --noir-accent: #f06a92; --noir-tint: #1a1015; } }
+@container style(--noir-theme: Mint) { body { --noir-accent: #7fe0c2; --noir-tint: #0f1714; } }
+@container style(--noir-theme: Lava) { body { --noir-accent: #ff6a3d; --noir-tint: #1a0f0b; } }
+@container style(--noir-theme: Lavender) { body { --noir-accent: #c6b6ff; --noir-tint: #141319; } }
+@container style(--noir-theme: Cyber) { body { --noir-accent: #19e3e3; --noir-tint: #0a1416; } }
+@container style(--noir-theme: Neon) { body { --noir-accent: #ff4fd8; --noir-tint: #170c16; } }
+@container style(--noir-theme: Forest) { body { --noir-accent: #6faa5c; --noir-tint: #10150e; } }
+@container style(--noir-theme: Sand) { body { --noir-accent: #d9c3a1; --noir-tint: #171511; } }
+@container style(--noir-theme: Steel) { body { --noir-accent: #9fb0c3; --noir-tint: #12151a; } }
+@container style(--noir-theme: Cherry) { body { --noir-accent: #d94862; --noir-tint: #170f11; } }
+@container style(--noir-theme: Indigo) { body { --noir-accent: #6d78f7; --noir-tint: #0f1020; } }
+@container style(--noir-theme: Sunset) { body { --noir-accent: #ff9e7d; --noir-tint: #1a1210; } }
 
 /* ---- What the panels are made of ---- */
 
@@ -104,6 +104,17 @@ body {
 hr {
   border: 0;
   border-top: 1px solid var(--noir-line);
+}
+
+.notification .notification-header {
+  border: 0;
+  margin: 0;
+
+  .notification-header-info {
+    font-size: 10.5px;
+    font-weight: 400;
+    color: var(--slu-std-fg-muted-color);
+  }
 }
 
 button[data-skin="default"] {

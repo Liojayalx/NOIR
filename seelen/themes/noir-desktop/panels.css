@@ -76,17 +76,6 @@
   text-align: left;
 }
 
-.notification .notification-header {
-  border: 0;
-  margin: 0;
-
-  .notification-header-info {
-    font-size: 10.5px;
-    font-weight: 400;
-    color: var(--slu-std-fg-muted-color);
-  }
-}
-
 .calendar-popup {
   .calendar-weekday {
     font-size: 11px;

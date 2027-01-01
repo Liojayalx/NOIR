@@ -161,7 +161,7 @@ mod tests {
         let (css, options) = (include_str!("../seelen/themes/noir-desktop/shared.css"), include_str!("../seelen/themes/noir-desktop/metadata.yml"));
         for (i, (name, accent, tint)) in super::THEMES.iter().enumerate() {
             let colours = format!("--noir-accent: #{accent:06x};{}--noir-tint: #{tint:06x};", if i == 0 { "\n  " } else { " " });
-            let chosen = if i == 0 { "body {".into() } else { format!("style(--noir-theme: \"{name}\") {{ body {{ {colours}") };
+            let chosen = if i == 0 { "body {".into() } else { format!("style(--noir-theme: {name}) {{ body {{ {colours}") };
             assert!(css.replace("\r\n", "\n").contains(&colours) && css.contains(&chosen), "{name} has other colours there");
             assert!(options.lines().any(|l| l.trim() == format!("- {name}")), "{name} cannot be chosen there");
         }

@@ -24,7 +24,7 @@ function Set-Values($noir, $from, $to) {
   foreach ($p in $noir.PSObject.Properties) {
     $name = $p.Name
     if ($p.Value -is [Management.Automation.PSCustomObject]) {
-      # A part of Seelen that has settings but not this one counts as switched off, so it also stays on the way back.
+      # Seelen takes a part whose settings lack `enabled` for switched off. So new ones get it, and -Undo leaves it there.
       if (-not $to.$name) { $to | Add-Member $name $(if ($name -like "@*") { [pscustomobject]@{ enabled = $true } } else { [pscustomobject]@{} }) -Force }
       Set-Values $p.Value $from.$name $to.$name
     } elseif ($null -ne $from.$name) { $to | Add-Member $name $from.$name -Force }
