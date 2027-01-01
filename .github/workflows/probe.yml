@@ -1,29 +1,20 @@
-name: "Temporary: notifications and tray, several times"
+name: "Temporary: notifications, several times"
 on: [push]
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v6
-      - run: cargo build --release --locked
-      - run: dotnet publish app -c Release -o out
-      - uses: actions/upload-artifact@v7
-        with: { name: noir-probe, path: out/NOIR.exe }
   again:
-    needs: build
     timeout-minutes: 9
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        test: [notes, tray]
         again: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
-        with: { name: noir-probe, path: out }
-      - run: tests\features.ps1 ${{ matrix.test }}
+        with: { name: noir-probe, path: out, run-id: 53068378247, github-token: "${{ github.token }}" }
+      - run: tests\features.ps1 notes
         shell: powershell

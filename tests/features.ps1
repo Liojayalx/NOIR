@@ -270,10 +270,10 @@ if ($Part -eq "band") {
 }
 if ($Part -eq "notes") {
   [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
-  function Toast($title, $more = "", $actions = "<action content='Open display' activationType='protocol' arguments='ms-settings:display'/><action content='Later' activationType='system' arguments='dismiss'/>") {
+  function Toast($title, $more = "", $actions = "<action content='Open display' activationType='protocol' arguments='ms-settings:display'/><action content='Later' activationType='system' arguments='dismiss'/>", [switch]$Silent) {
     $x = New-Object Windows.Data.Xml.Dom.XmlDocument
     $x.LoadXml("<toast launch='ms-settings:about' activationType='protocol'><visual><binding template='ToastGeneric'><text>$title</text><text>A line that is long enough to need more than one line in the pop-up, so that it wraps</text>$more</binding></visual><actions>$actions</actions></toast>")
-    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show((New-Object Windows.UI.Notifications.ToastNotification $x))
+    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show((New-Object Windows.UI.Notifications.ToastNotification $x -Property @{ SuppressPopup = [bool]$Silent }))
   }
   function Windows { $h = $none; while (($h = [F]::FindWindowEx($none, $h, "Windows.UI.Core.CoreWindow", "New notification")) -ne $none) { if ([F]::IsWindowVisible($h) -and [F]::Cloaked($h) -eq 0) { return $true } }; $false }
   function Settings { $ok = Until 8 { Get-Process SystemSettings -ErrorAction Ignore }; Start-Sleep 1; Get-Process SystemSettings -ErrorAction Ignore | Stop-Process -Force; $ok }
@@ -296,12 +296,13 @@ if ($Part -eq "notes") {
   Toast "Uno"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; [void](Press "NOIR Notification" "Dismiss"); [void](Until 4 { -not [F]::Shown("NOIR Notification") }); Toast "Due"
   $twice = $false; $again = $false; $seen = Until 12 { if (Windows) { $script:twice = $true }; $n = if ([F]::Shown("NOIR Notification")) { Names "NOIR Notification" }; if ($n -like "*Uno*") { $script:again = $true }; $n -like "*Due*" }; 1..20 | ForEach-Object { if (Windows) { $twice = $true }; Start-Sleep -Milliseconds 100 }
   Check "one right after one that was dismissed shows once, in NOIR's style: Windows' own too $twice, the old one again $again" ($seen -and -not $twice -and -not $again)
-  Check "the bell counts them: $((Thing 'NOIR Bar' '*otification*').Name)" (Until 8 { $b = Thing "NOIR Bar" "*otification*"; $b.Name -match "^\d+$" -and $b.Help -eq "$($b.Name) notifications" })
-  [void](Press "NOIR Bar" "*otification*"); Check "the list: $(if (Until 4 { [F]::Shown('NOIR Notifications') }) { Start-Sleep 1; Names 'NOIR Notifications' })" ((Names "NOIR Notifications") -like "*Four*Clear all*" -or (Names "NOIR Notifications") -like "*Clear all*Four*")
-  # The list shows five of them and a half at a time.
   function Count { [int](Thing "NOIR Bar" "*otification*").Name }
-  $n = Count; $at = @(1..(3 * $n + 12) | ForEach-Object { [F]::Keys(0x28); [F]::Pump(40); Things "NOIR Notifications" | Where-Object { $_.Focus -and $_.Name -like "*A line*" } | ForEach-Object { ($_.Name -split ", ")[1] } } | Select-Object -Unique)
-  Check "the arrow keys get to each of them: $($at -join ', '), of $n" ($at.Count -eq $n)
+  1..4 | ForEach-Object { Toast "Silent $_" -Silent }; [void](Until 8 { (Count) -ge 9 })
+  Check "the bell counts them: $((Thing 'NOIR Bar' '*otification*').Name)" (Until 8 { $b = Thing "NOIR Bar" "*otification*"; $b.Name -match "^\d+$" -and $b.Help -eq "$($b.Name) notifications" })
+  [void](Press "NOIR Bar" "*otification*"); Check "the list: $(if (Until 4 { [F]::Shown('NOIR Notifications') }) { Start-Sleep 1; Names 'NOIR Notifications' })" ((Names "NOIR Notifications") -like "*Clear all*Silent 4*Due*")
+  # The list shows five of them and a half at a time. Each is called "app, a dot, when, title, text".
+  $n = Count; $at = @(1..(3 * $n + 12) | ForEach-Object { [F]::Keys(0x28); [F]::Pump(40); Things "NOIR Notifications" | Where-Object { $_.Focus -and $_.Name -like "*$([char]0x2022)*" } | ForEach-Object { ($_.Name -split ", ")[1] } } | Select-Object -Unique)
+  Check "the arrow keys get to each of them: $($at -join ', '), of $n" ($n -ge 9 -and $at.Count -eq $n)
   [void](Press "NOIR Notifications" "Dismiss"); Check "one can be removed" (Until 6 { (Count) -eq $n - 1 })
   [void](Press "NOIR Notifications" "Clear all"); Check "or all: $(if (Until 6 { (Names 'NOIR Notifications') -like '*Nothing new*' }) { 'none left' } else { Names 'NOIR Notifications' })" ((Names "NOIR Notifications") -like "*Nothing new*"); [F]::Keys(0x1B)
   # The switches above the list. This PC may have none of them, so one is made for the test: how Windows keeps the night light, off.
