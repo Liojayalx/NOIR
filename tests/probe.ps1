@@ -128,9 +128,14 @@ public static class X {
   }
 }
 "@
-Start-Noir
-foreach ($i in 1..9) {
-  $d = Desktop; Stop-Process -Name explorer -Force; $r = [X]::Watch(40); $n = Desktop
-  "$i, desktop $(if ($d -eq $n) { 'the same' } else { "$d then $n" }), $r"; Start-Sleep 3
+$with = $env:WITH_NOIR -eq "yes"; $start = Get-Date
+if ($with) { Start-Noir }
+$died = 0; $shape = @()
+foreach ($i in 1..14) {
+  Stop-Process -Name explorer -Force; $t = [Diagnostics.Stopwatch]::StartNew(); $ids = @(); $at = @()
+  while ($t.Elapsed.TotalSeconds -lt 7) { $e = @(Trays "explorer"); if ($e.Count) { $id = 0; [void][R]::GetWindowThreadProcessId($e[0], [ref]$id); if ($ids -notcontains $id) { $ids += $id; $at += $t.ElapsedMilliseconds } }; Start-Sleep -Milliseconds 30 }
+  if ($ids.Count -gt 1) { $died += $ids.Count - 1; "restart $i`: Explorer came $($ids.Count) times, after $($at -join ', ') ms" }
 }
-Stop-Noir
+"with NOIR: $with, 14 restarts, Explorer died by itself $died times"
+Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error"; StartTime = $start } -ErrorAction Ignore | ForEach-Object { "CRASH " + $_.TimeCreated.ToString("HH:mm:ss.fff") + " " + ($_.Message -replace "\s+", " ") }
+if ($with) { Stop-Noir }

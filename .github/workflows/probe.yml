@@ -1,4 +1,4 @@
-name: "Temporary: Explorer restarts, many times"
+name: "Temporary: does Explorer crash on its own?"
 on: [push]
 permissions:
   contents: read
@@ -9,14 +9,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
+        noir: ["yes", "no"]
         again: [1, 2, 3, 4, 5, 6, 7, 8]
-        exclude:
-          - { os: windows-2022, again: 5 }
-          - { os: windows-2022, again: 6 }
-          - { os: windows-2022, again: 7 }
-          - { os: windows-2022, again: 8 }
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2025
+    env:
+      WITH_NOIR: ${{ matrix.noir }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
