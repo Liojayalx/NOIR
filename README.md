@@ -106,6 +106,12 @@ old Start menu there. On several monitors the bar and dock are on the main one o
 `NOIR.exe launcher` runs the drawer without the desktop, and `NOIR.exe settings` only the settings (`NOIR.exe settings sound`
 opens a page). More about both is in [app/](app/).
 
+## NOIR's look for Seelen UI
+
+If you would rather use [Seelen UI](https://github.com/eythaann/Seelen-UI), the free desktop by other people, [seelen/](seelen/) makes it look
+like NOIR: theme, bar, dock and wallpapers, with an installer that can take it all out again. The latest build has it as
+**noir-for-seelen**. NOIR itself does not need it.
+
 ## Build
 
 Install [Rust](https://rustup.rs) and the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or later, then:
@@ -123,6 +129,7 @@ The first line makes the desktop, the second packs it into `out\NOIR.exe`. For t
 | `src/` | The desktop, in Rust: bar, dock, files, window switcher |
 | `app/` | The program itself, in C#: starting everything, the drawer and the settings |
 | `themes.txt` | The themes, for both of them |
+| `seelen/` | NOIR's look for Seelen UI, a desktop by others |
 | `tests/` | Tests; the `.ps1` files drive the real program on Windows |
 
 The emoji's names and the places in the world clock come from Unicode and GeoNames: see [THIRD-PARTY.md](THIRD-PARTY.md).

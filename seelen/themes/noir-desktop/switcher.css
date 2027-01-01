@@ -8,6 +8,11 @@
   box-shadow: inset 0 0 0 1px var(--noir-edge), var(--shadow-l);
 }
 
+/* Its window ends close to it, so the shadow has to as well. */
+.weg-item-preview-container {
+  box-shadow: inset 0 0 0 1px var(--noir-edge), var(--shadow-m);
+}
+
 .task,
 .workspace,
 .window,

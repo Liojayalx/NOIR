@@ -60,8 +60,9 @@ if ($Undo) {
 
 # Seelen reads its settings only when it starts. The Store version has its own way to slu.exe.
 if ($app = Get-Process seelen-ui -ErrorAction Ignore | Select-Object -First 1) {
-  $slu = (Get-Command slu.exe -ErrorAction Ignore).Source
-  if (-not $slu -and $app.Path) { $slu = Join-Path (Split-Path $app.Path) "slu.exe" }
-  if ($slu) { & $slu restart } else { "Please restart Seelen UI." }
+  try {
+    $slu = Get-Command slu.exe -ErrorAction Ignore
+    & $(if ($slu) { $slu.Source } else { Join-Path (Split-Path $app.Path) "slu.exe" }) restart
+  } catch { "Please restart Seelen UI now." }
 }
 if ($Undo) { "Done. Seelen UI looks the way it did before." } else { "Done. Seelen UI now looks like NOIR. To go back, run Undo.cmd." }

@@ -1,7 +1,7 @@
 id: "@noir/theme"
 metadata:
   displayName: NOIR
-  description: Dark glass, thin edges and one accent colour, as in the NOIR desktop. With 24 colour themes.
+  description: Dark glass, thin edges and one accent color, as in the NOIR desktop. With 24 color themes.
   tags: [dark, glass, minimal]
 
 sharedStyles: !include shared.css
@@ -30,7 +30,7 @@ styles:
 settings:
   - syntax: <string>
     name: --noir-theme
-    label: Colour theme
+    label: Color theme
     initialValue: Dark Angel Noir
     options:
       - Dark Angel Noir
@@ -59,8 +59,8 @@ settings:
       - Sunset
   - syntax: <number>
     name: --noir-opacity
-    label: Glass of the bar and the dock
-    description: How much of the wallpaper shows through. 100 is none.
+    label: Opacity of the bar and the dock
+    description: The lower, the more of the wallpaper shows through.
     initialValue: 86
     min: 40
     max: 100

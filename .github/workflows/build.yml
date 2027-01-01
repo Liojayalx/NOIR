@@ -18,6 +18,10 @@ jobs:
         with:
           name: noir
           path: out/NOIR.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: noir-for-seelen
+          path: seelen
   standalone: # The same program with .NET inside.
     runs-on: windows-2022
     steps:

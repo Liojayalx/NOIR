@@ -2,11 +2,11 @@
 
 [Seelen UI](https://github.com/eythaann/Seelen-UI) is a free desktop for Windows by other people. This folder makes it look like NOIR:
 
-- **Theme**: dark glass, thin edges and one accent colour for the bar, the dock, the start menu (as *NOIR // LAUNCH*), all panels,
-  notifications, menus, Alt+Tab and the power menu, in the same 24 colour themes as NOIR
+- **Theme**: dark glass, thin edges and one accent color for the bar, the dock, the start menu (as *NOIR // LAUNCH*), all panels,
+  notifications, menus, Alt+Tab and the power menu, in the same 24 color themes as NOIR
 - **Bar**: desktops 01, 02, 03 · what is playing · clock · tray · notifications · CPU and RAM · keyboard, network, sound and battery
 - **Dock**: as high as NOIR's, always there, with plain icons
-- **Six wallpapers** that take the colour of the theme
+- **Six wallpapers** that take the color of the theme
 - While a game runs, Seelen closes its windows
 
 Nothing in Seelen UI itself is changed or copied. These are only files for its theme folder.
@@ -15,9 +15,10 @@ Nothing in Seelen UI itself is changed or copied. These are only files for its t
 
 1. Install [Seelen UI](https://seelen.io) 2.9 or later (or from the Microsoft Store) and start it once.
 2. If NOIR is running, choose **Exit NOIR** in its gear. Both replace the taskbar, so use one at a time.
-3. Double-click `Install.cmd`. Seelen restarts by itself.
+3. Extract the ZIP file and double-click `Install.cmd`. Seelen restarts by itself. If Windows warns you because the file is not
+   signed, choose **More info** → **Run anyway**.
 
-**Colours:** Seelen's settings → Resources → Themes → NOIR → *Colour theme*. **Wallpapers:** Seelen's settings → Wallpaper Manager.
+**Colors:** Seelen's settings → Resources → Themes → NOIR → *Color theme*. **Wallpapers:** Seelen's settings → Wallpaper Manager.
 
 `Undo.cmd` takes everything out again and gives you back your own bar, dock, theme and wallpaper. Other things you changed in
 Seelen in the meantime stay. Your old files are in `%AppData%\com.seelen.seelen-ui\before-noir` until then.

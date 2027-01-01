@@ -2,5 +2,5 @@ id: "@noir/silk"
 type: layered
 metadata:
   displayName: NOIR Silk
-  description: Takes its colour from the NOIR theme.
+  description: Takes its color from the NOIR theme.
 html: !include picture.html

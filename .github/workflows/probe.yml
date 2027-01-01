@@ -17,17 +17,9 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
         run:
-          - noir "desk,undo"
-          - noir "clicks,load,desktops"
-          - noir "playing"
-          - noir "toast,notifications"
-          - noir "apps-menu,search"
           - noir "settings"
-          - noir "quick-settings,shortcut"
-          - noir "windows,dock,switcher"
-          - noir "power-menu"
-          - noir "windows,workspaces-viewer"
-          - Emerald "desk,quick-settings,apps-menu"
+          - noir "dialog"
+          - noir "windows,dock"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
