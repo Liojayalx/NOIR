@@ -676,8 +676,10 @@ extern "system" fn on_window_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
                 _ => {}
             }
         }
-        if ev == EVENT_OBJECT_UNCLOAKED {
-            notes::appeared(h);
+        match ev {
+            EVENT_OBJECT_UNCLOAKED => notes::appeared(h),
+            EVENT_OBJECT_SHOW => notes::shown(h),
+            _ => {}
         }
         if ev == EVENT_OBJECT_CREATE || ev == EVENT_OBJECT_DESTROY {
             return; // Windows tells when a window shows or hides, also right before it is destroyed. Many never show.

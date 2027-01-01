@@ -9,7 +9,7 @@ use crate::{
 use std::{
     sync::{
         LazyLock, Mutex, OnceLock,
-        atomic::{AtomicI32, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicI32, Ordering::Relaxed},
         mpsc::*,
     },
     time::{Duration, Instant, SystemTime},
@@ -37,6 +37,13 @@ pub struct Card {
     pub title: String,
     pub text: String,
     pub buttons: Vec<String>,
+}
+
+impl Card {
+    /// Whether this is the same notification. Its buttons go first when it goes.
+    fn same(&self, other: &Card) -> bool {
+        (&self.app, &self.title, &self.text) == (&other.app, &other.title, &other.text)
+    }
 }
 
 pub enum Press {
@@ -80,6 +87,14 @@ fn is_banner(h: HWND) -> bool {
     apps::class(h) == "Windows.UI.Core.CoreWindow" && !TITLE.is_empty() && apps::title(h) == *TITLE && host(h)
 }
 
+/// Whether NOIR's takes the place of Windows' own window now.
+static STANDING_IN: AtomicBool = AtomicBool::new(false);
+
+fn hide(h: HWND) {
+    STANDING_IN.store(true, Relaxed);
+    unsafe { _ = ShowWindowAsync(h, SW_HIDE) };
+}
+
 /// A window has come on screen. If it is Windows' own for notifications, NOIR's takes its place.
 pub fn appeared(h: HWND) {
     if cfg().notes
@@ -87,9 +102,16 @@ pub fn appeared(h: HWND) {
         && is_banner(h)
         && let Some(tx) = BANNERS.get()
     {
-        unsafe { _ = ShowWindowAsync(h, SW_HIDE) };
+        hide(h);
         _ = tx.send(Banner::Shown(h.0 as isize));
         look();
+    }
+}
+
+/// A window was shown that was there before. Windows does that with its own when the next notification comes.
+pub fn shown(h: HWND) {
+    if STANDING_IN.load(Relaxed) && is_banner(h) {
+        hide(h);
     }
 }
 
@@ -165,18 +187,16 @@ impl Reader {
     /// The same once it stays as it is, because its parts come and go one after the other. `old` is what was on show last:
     /// it can still be in the window for a second when that comes for the next one.
     fn steady(&self, h: HWND, old: Option<&Card>) -> Result<Option<Toast>> {
-        const GONE: u32 = 40;
-        let (mut before, mut i) = (None, if old.is_some() { 0 } else { GONE });
-        while i < GONE + 20 {
+        let (mut before, mut empty) = (None, 0);
+        for i in 0..if old.is_some() { 60 } else { 20 } {
             let toast = self.read(h)?;
             let card = toast.as_ref().map(|t| t.card.clone());
-            if i < GONE && card.as_ref() != old {
-                i = GONE;
-            }
-            if i >= GONE && card.is_some() && card == before {
+            empty += card.is_none() as u32;
+            let gone = empty > 4 || i > 50 || !card.as_ref().zip(old).is_some_and(|(a, b)| a.same(b));
+            if gone && card.is_some() && card == before {
                 return Ok(toast);
             }
-            (before, i) = (card, i + 1);
+            before = card;
             std::thread::sleep(Duration::from_millis(40));
         }
         Ok(None)
@@ -214,34 +234,43 @@ fn stand_in(rx: Receiver<Banner>) -> Result<()> {
     while let Ok(m) = rx.recv() {
         let Banner::Shown(h) = m else { continue };
         let h = apps::hwnd(h);
+        hide(h); // Once more, in case it was given back just now.
         // Later than that it is the same notification once more.
         let old = last.as_ref().filter(|l| l.1.elapsed() < Duration::from_secs(2)).map(|l| &l.0);
-        if let Ok(Some(mut toast)) = reader.steady(h, old) {
-            // The one that was clicked, which takes a moment to go.
-            let mut done = None;
+        if let Ok(mut toast @ Some(_)) = reader.steady(h, old) {
+            // One that was clicked takes a moment to go, and then there is nothing for another moment.
+            let (mut done, mut empty) = (false, 0);
             while !apps::cloaked(h) {
-                show(Some(&toast.card).filter(|c| done.as_ref() != Some(*c)).cloned());
+                show(toast.as_ref().filter(|_| !done).map(|t| t.card.clone()));
                 match rx.recv_timeout(Duration::from_millis(250)) {
                     Ok(Banner::Press(p)) => {
-                        done = Some(toast.card.clone());
+                        done = true;
                         show(None);
-                        _ = toast.press(p);
+                        _ = toast.as_ref().map(|t| t.press(p));
                     }
                     // An app can change it, and another can take its place.
                     _ => match reader.read(h) {
-                        Ok(Some(t)) if t.card != toast.card => match reader.steady(h, None) {
-                            Ok(t) => toast = t.unwrap_or(toast),
+                        Ok(None) => {
+                            empty += 1;
+                            if empty > 1 {
+                                toast = None;
+                            }
+                        }
+                        Ok(Some(t)) if toast.as_ref().is_some_and(|o| o.card.same(&t.card)) => (toast, empty) = (Some(t), 0),
+                        Ok(_) => match reader.steady(h, None) {
+                            Ok(t @ Some(_)) => (toast, done, empty) = (t, false, 0),
+                            Ok(None) => {}
                             Err(_) => break,
                         },
-                        Ok(t) => toast = t.unwrap_or(toast),
                         Err(_) => break,
                     },
                 }
             }
             show(None);
-            last = Some((toast.card, Instant::now()));
+            last = toast.map(|t| (t.card, Instant::now()));
         }
         // So that Windows can show the next one, or this one if it is nothing for NOIR.
+        STANDING_IN.store(false, Relaxed);
         unsafe { _ = ShowWindowAsync(h, SW_SHOWNA) };
     }
     Ok(())
