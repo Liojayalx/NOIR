@@ -212,8 +212,9 @@ public static class T {
         foreach (AutomationElement e in AutomationElement.FromHandle(h).FindAll(TreeScope.Descendants, System.Windows.Automation.Condition.TrueCondition)) { var c = e.Current; if (c.AutomationId == "NormalToastView") kinds += "VIEW "; if (c.ControlType == ControlType.Text && c.AutomationId != "SenderName") kinds += "'" + (c.Name.Length > 12 ? c.Name.Substring(0, 12) : c.Name) + "' "; if (c.ControlType == ControlType.Edit) kinds += "FIELD "; if (c.ControlType == ControlType.Button && c.AutomationId != "SettingsButton") kinds += "b:" + (c.AutomationId == "VerbButton" ? c.Name : c.AutomationId) + " "; }
       } catch { }
       var n = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "NOIR", "NOIR Notification"); int cl = 0; if (h != IntPtr.Zero) DwmGetWindowAttribute(h, 14, out cl, 4);
-      var now = (h != IntPtr.Zero && IsWindowVisible(h) && cl == 0 ? "windows " : "") + (IsWindowVisible(n) ? "NOIR " : "") + kinds;
-      if (now != last) { if (first == 0 && kinds.Contains(title)) first = w.ElapsedMilliseconds; log.Add(w.ElapsedMilliseconds + " ms: " + now.Trim()); last = now; if (shots < 9 && now.StartsWith("windows") && now.Contains("Three")) { Thread.Sleep(60); Shot("s" + (++shots)); } }
+      kinds = kinds.Replace("'A line of te' ", "").Replace("b:DismissButton ", "x ").Replace("b:Open display 'Open display' b:Later 'Later' ", "buttons ").Replace("b:Send 'Send' ", "");
+      var now = (h == IntPtr.Zero ? "none " : (IsWindowVisible(h) ? "shown" : "hidden") + (cl != 0 ? "+cloaked" + cl : "") + (IsWindowVisible(h) && cl == 0 ? " SEEN " : " ")) + (IsWindowVisible(n) ? "NOIR " : "") + kinds;
+      if (now != last) { if (first == 0 && kinds.Contains(title)) first = w.ElapsedMilliseconds; log.Add(w.ElapsedMilliseconds + " ms: " + now.Trim()); last = now; if (shots < 9 && now.Contains("SEEN") && now.Contains("Three")) { Thread.Sleep(60); Shot("s" + (++shots)); } }
       if (first > 0 && w.ElapsedMilliseconds - first > 1200) break;
       Thread.Sleep(5);
     }
@@ -221,11 +222,12 @@ public static class T {
   }
 }
 "@
-foreach ($i in 1..10) {
+foreach ($i in 1..9) {
+  $how = $i % 3 # 0: dismissed, another follows; 1: dismissed, alone; 2: goes by itself, alone
   Toast "Three $i" "<action content='Open display' activationType='protocol' arguments='ms-settings:display'/><action content='Later' activationType='system' arguments='dismiss'/>"
-  [void](Until 9 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; $ok = Press "NOIR Notification" "Dismiss"; [void](Until 4 { -not [F]::Shown("NOIR Notification") })
-  Toast "Answer $i" "<input id='t' type='text' placeHolderContent='Reply'/><action content='Send' arguments='x'/>"
-  "$i, dismissed $ok`: $([T]::Watch("Answer $i"))"
+  [void](Until 9 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; if ($how -ne 2) { [void](Press "NOIR Notification" "Dismiss") }
+  if ($how -eq 0) { [void](Until 4 { -not [F]::Shown("NOIR Notification") }); Toast "Answer $i" "<input id='t' type='text' placeHolderContent='Reply'/><action content='Send' arguments='x'/>" }
+  "$i, $(('dismissed, another follows', 'dismissed, alone', 'goes by itself')[$how])`: $([T]::Watch("Answer $i"))"
   Start-Sleep 7
 }
 [T]::Shots
