@@ -1,17 +1,32 @@
-name: "Temporary: the NOIR theme in the real Seelen UI"
+name: "Temporary: the NOIR look in the real Seelen UI"
 on: [push]
 permissions:
   contents: read
 jobs:
+  installer:
+    timeout-minutes: 3
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+      - run: tests\seelen.ps1
+        shell: powershell
   look:
-    timeout-minutes: 4
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
-        look: [default, noir]
-        parts: ["desk,dock", "apps-menu,search", "quick-settings,calendar-popup,notifications", "media-popup,network-popup,bluetooth-popup", "keyboard-selector,user-menu,system-tray", "power-menu,workspaces-viewer", "switcher,settings"]
-    runs-on: windows-2025
+        os: [windows-2022, windows-2025]
+        run:
+          - noir "desk,undo"
+          - noir "clicks,load,desktops"
+          - noir "playing,toast,notifications"
+          - noir "apps-menu,search,settings"
+          - noir "quick-settings,network-popup,bluetooth-popup,dialog"
+          - noir "windows,switcher,workspaces-viewer,dock"
+          - noir "keyboard-selector,user-menu,system-tray,power-menu"
+          - Neon "desk,quick-settings,apps-menu"
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-      - run: tests\probe.ps1 ${{ matrix.look }} "${{ matrix.parts }}"
+      - run: tests\probe.ps1 ${{ matrix.run }}
         shell: powershell

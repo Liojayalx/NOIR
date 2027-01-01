@@ -9,7 +9,7 @@ body {
 
   /* A surface, one that lies on it, and the thin light edge both have. */
   --noir-glass: color-mix(in srgb, var(--noir-tint) calc(var(--noir-opacity, 90) * 1%), transparent);
-  --noir-solid: color-mix(in srgb, var(--noir-tint) 97%, transparent);
+  --noir-solid: color-mix(in srgb, var(--noir-tint) 86%, black);
   --noir-raised: rgb(255 255 255 / 0.05);
   --noir-edge: rgb(255 255 255 / 0.13);
   --noir-line: rgb(255 255 255 / 0.08);
@@ -87,7 +87,6 @@ body {
 @container style(--noir-theme: Cherry) or style(--noir-theme: "Cherry") { body { --noir-accent: #d94862; --noir-tint: #170f11; } }
 @container style(--noir-theme: Indigo) or style(--noir-theme: "Indigo") { body { --noir-accent: #6d78f7; --noir-tint: #0f1020; } }
 @container style(--noir-theme: Sunset) or style(--noir-theme: "Sunset") { body { --noir-accent: #ff9e7d; --noir-tint: #1a1210; } }
-/* On an element of its own, as `body` itself has other colours under these names. */
 
 /* ---- What the panels are made of ---- */
 

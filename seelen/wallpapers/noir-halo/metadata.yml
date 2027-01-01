@@ -1,0 +1,6 @@
+id: "@noir/halo"
+type: layered
+metadata:
+  displayName: NOIR Halo
+  description: Takes its colour from the NOIR theme.
+html: !include picture.html

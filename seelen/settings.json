@@ -1,0 +1,9 @@
+{
+  "activeThemes": ["@default/theme", "@noir/theme"],
+  "suspendOnGameMode": true,
+  "byWidget": {
+    "@seelen/fancy-toolbar": { "itemSize": 16, "padding": 6, "margin": 0 },
+    "@seelen/weg": { "size": 36, "padding": 6, "margin": 6, "spaceBetweenItems": 8, "hideMode": "Never" },
+    "@seelen/wallpaper-manager": { "defaultCollection": "6e6f6972-0000-4000-8000-6c61756e6368" }
+  }
+}

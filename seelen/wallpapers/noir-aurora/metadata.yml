@@ -1,0 +1,6 @@
+id: "@noir/aurora"
+type: layered
+metadata:
+  displayName: NOIR Aurora
+  description: Takes its colour from the NOIR theme.
+html: !include picture.html

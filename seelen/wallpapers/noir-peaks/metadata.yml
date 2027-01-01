@@ -1,0 +1,6 @@
+id: "@noir/peaks"
+type: layered
+metadata:
+  displayName: NOIR Peaks
+  description: Takes its colour from the NOIR theme.
+html: !include picture.html

@@ -1,0 +1,38 @@
+# NOIR's bar: desktops and what is playing, the clock, and the rest on the right.
+isReorderDisabled: false
+left:
+  - "@default/workspaces-numbered"
+  - id: noir-playing
+    scopes: [Media]
+    template: |
+      if (!mediaSession) {
+        return null;
+      }
+      const { title, author, playing, umid } = mediaSession;
+      return [
+        Button({
+          content: Icon({ name: playing ? "IoPause" : "IoPlay" }),
+          tooltip: playing ? "Pause" : "Play",
+          onClick: "invoke(SeelenCommand.MediaTogglePlayPause, " + JSON.stringify({ id: umid }) + ")",
+        }),
+        Button({ content: author ? title + "  •  " + author : title, onClick: 'trigger("@seelen/media-popup")' }),
+      ];
+center:
+  - "@seelen/tb-calendar-popup"
+right:
+  - "@seelen/tb-system-tray"
+  - "@seelen/tb-notifications"
+  - id: noir-load
+    scopes: [Cpu, Memory]
+    template: |
+      const cpu = cores.reduce((sum, core) => sum + core.usage, 0) / cores.length;
+      const ram = 100 - (memory.free / memory.total) * 100;
+      return "CPU " + cpu.toFixed(0) + "%  •  RAM " + ram.toFixed(0) + "%";
+    tooltip: return "Task Manager"
+    onClick: open("taskmgr.exe")
+  - "@seelen/tb-keyboard-selector"
+  - "@seelen/tb-bluetooth-popup"
+  - "@seelen/tb-network-popup"
+  - "@seelen/tb-media-popup"
+  - "@default/power"
+  - "@seelen/tb-quick-settings"
