@@ -1,0 +1,16 @@
+name: "Temporary: what Windows does with a hook that is too late"
+on: [push]
+permissions:
+  contents: read
+jobs:
+  look:
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: tests\probe.ps1 keys
+        shell: powershell
