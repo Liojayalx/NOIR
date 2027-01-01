@@ -10,8 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        run: [53062315755]
-        again: [1, 2]
+        run: [53058924665, 53062315755]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6

@@ -461,8 +461,10 @@ if ($Part -eq "tray") {
   $t = Thing "NOIR Bar" "Probe 1"; $r = [F]::IconRect(1); $x = "0 $([int]$t.Rect.X),$([int]$t.Rect.Y),$([int]($t.Rect.X + $t.Rect.Width)),$([int]($t.Rect.Y + $t.Rect.Height))"; Check "and can ask where its icon is: $r" ($r -eq $x)
   [F]::Tray(40); [F]::Pump(2500); $clock = Thing "NOIR Bar" "*$((Get-Date).Year)*"; $over = @(Things "NOIR Bar" | Where-Object { $_.Name -like "Probe*" -and $_.Rect.X -lt $clock.Rect.X + $clock.Rect.Width }).Count
   Check "many icons do not run into the clock: $over do" ($over -eq 0 -and (Thing "NOIR Bar" "More icons"))
-  [void](Press "NOIR Bar" "More icons"); [void](Until 4 { [F]::Shown("NOIR Tray") }); [F]::Pump(800); $n = @(Things "NOIR Tray").Count + @(Things "NOIR Bar" | Where-Object Name -like "Probe*").Count; Check "the rest is behind a button, $n in all" ($n -ge 43)
-  Point (Thing "NOIR Tray" "Probe*"); [F]::Untray(20); [F]::Pump(1500); $m = @(Things "NOIR Tray").Count + @(Things "NOIR Bar" | Where-Object Name -like "Probe*").Count; Check "icons that go while the panel is open leave it too: $m" ($m -eq $n - 20)
+  # By name, because one can move from the bar to the panel in between.
+  function Probes { @(@(Things "NOIR Tray") + @(Things "NOIR Bar") | Where-Object Name -like "Probe*" | Select-Object -ExpandProperty Name -Unique).Count }
+  [void](Press "NOIR Bar" "More icons"); [void](Until 4 { [F]::Shown("NOIR Tray") }); [F]::Pump(800); $seen = Until 4 { (Probes) -eq 43 }; Check "the rest is behind a button, $(Probes) in all" $seen
+  Point (Thing "NOIR Tray" "Probe*"); [F]::Untray(20); $seen = Until 4 { (Probes) -eq 23 }; Check "icons that go while the panel is open leave it too: $(Probes)" $seen
   [F]::Untray(23); [F]::Pump(500); Check "and it closes with the last of them" (Until 3 { -not [F]::Shown("NOIR Tray") })
 }
 if ($pad) { Stop-Process -Id $pad.Id -Force -ErrorAction Ignore }; Get-Process notepad -ErrorAction Ignore | Stop-Process -Force

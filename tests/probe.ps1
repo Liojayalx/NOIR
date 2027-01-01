@@ -189,6 +189,11 @@ function Pic($name, $h, $margin = 6) {
   $b = New-Object Drawing.Bitmap $w, $hh; [Drawing.Graphics]::FromImage($b).CopyFromScreen($x, $y, 0, 0, $b.Size); $m = New-Object IO.MemoryStream; $b.Save($m, $codec, $quality)
   $t = [Convert]::ToBase64String($m.ToArray()); for ($i = 0; $i -lt $t.Length; $i += 8000) { "PIC ${name}: " + $t.Substring($i, [math]::Min(8000, $t.Length - $i)) }
 }
+# Does the panel stay open when the pop-up goes, and does it hear Esc?
+[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
+Loud
+$who = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'; $maker = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($who)
+function Toast($title) { $x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$title</text><text>A line of text</text></binding></visual></toast>"); $maker.Show((New-Object Windows.UI.Notifications.ToastNotification $x)) }
 Add-Type @"
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class T {
@@ -209,43 +214,19 @@ public static class T {
   public static string Stop() { on = false; Thread.Sleep(30); lock (log) return string.Join(" | ", log); }
 }
 "@
-if ($true) {
-  [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
-  function Toast($title, $more = "", $actions = "<action content='Open display' activationType='protocol' arguments='ms-settings:display'/><action content='Later' activationType='system' arguments='dismiss'/>") {
-    $x = New-Object Windows.Data.Xml.Dom.XmlDocument
-    $x.LoadXml("<toast launch='ms-settings:about' activationType='protocol'><visual><binding template='ToastGeneric'><text>$title</text><text>A line that is long enough to need more than one line in the pop-up, so that it wraps</text>$more</binding></visual><actions>$actions</actions></toast>")
-    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show((New-Object Windows.UI.Notifications.ToastNotification $x))
-  }
-  function Windows { $h = $none; while (($h = [F]::FindWindowEx($none, $h, "Windows.UI.Core.CoreWindow", "New notification")) -ne $none) { if ([F]::IsWindowVisible($h) -and [F]::Cloaked($h) -eq 0) { return $true } }; $false }
-  function Settings { $ok = Until 8 { Get-Process SystemSettings -ErrorAction Ignore }; Start-Sleep 1; Get-Process SystemSettings -ErrorAction Ignore | Stop-Process -Force; $ok }
-  $old = Thing "NOIR Bar" "*otification*"; Check "the bell: $($old.Name) $($old.Help)" ($null -ne $old); Loud
-  Toast "One"; $seen = Until 8 { [F]::Shown("NOIR Notification") }; Start-Sleep 1; Check "a notification pops up in NOIR's style: $(Names 'NOIR Notification')" ($seen -and (Names "NOIR Notification") -like "*One*A line*Open display*Later*")
-  Check "and Windows' own does not" (-not (Windows))
-  [void](Press "NOIR Notification" "*One*"); Check "a click on it does what the app wants" (Settings); Check "it goes" (Until 4 { -not [F]::Shown("NOIR Notification") })
-  Toast "Two"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; [void](Press "NOIR Notification" "Open display"); Check "its buttons work" (Settings); [void](Until 4 { -not [F]::Shown("NOIR Notification") })
-  Toast "Three"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; [void](Press "NOIR Notification" "Dismiss"); Check "the cross sends it away" (Until 4 { -not [F]::Shown("NOIR Notification") })
-  Toast "Answer me" "" "<input id='t' type='text' placeHolderContent='Reply'/><action content='Send' arguments='x'/>"; $w = Until 8 { Windows }; Check "one with a field to type in is left to Windows" ($w -and -not [F]::Shown("NOIR Notification"))
-  [void](Until 12 { -not (Windows) }); Start-Sleep 1
-  Toast "Four"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Check "without a click it goes by itself" (Until 15 { -not [F]::Shown("NOIR Notification") })
-  Toast "Uno"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; [void](Press "NOIR Notification" "Dismiss"); [void](Until 4 { -not [F]::Shown("NOIR Notification") }); Toast "Due"
-  $twice = $false; $again = $false; $seen = Until 12 { if (Windows) { $script:twice = $true }; $n = if ([F]::Shown("NOIR Notification")) { Names "NOIR Notification" }; if ($n -like "*Uno*") { $script:again = $true }; $n -like "*Due*" }; 1..20 | ForEach-Object { if (Windows) { $twice = $true }; Start-Sleep -Milliseconds 100 }
-  Check "one right after one that was dismissed shows once, in NOIR's style: Windows' own too $twice, the old one again $again" ($seen -and -not $twice -and -not $again)
-  Check "the bell counts them: $((Thing 'NOIR Bar' '*otification*').Name)" (Until 8 { $b = Thing "NOIR Bar" "*otification*"; $b.Name -match "^\d+$" -and $b.Help -eq "$($b.Name) notifications" })
-  [void](Press "NOIR Bar" "*otification*"); Check "the list: $(if (Until 4 { [F]::Shown('NOIR Notifications') }) { Start-Sleep 1; Names 'NOIR Notifications' })" ((Names "NOIR Notifications") -like "*Four*Clear all*" -or (Names "NOIR Notifications") -like "*Clear all*Four*")
-  $n = @(Things "NOIR Notifications" | Where-Object Name -eq "Dismiss").Count; [void](Press "NOIR Notifications" "Dismiss"); Check "one can be removed" (Until 6 { @(Things "NOIR Notifications" | Where-Object Name -eq "Dismiss").Count -eq $n - 1 })
-  [T]::Start(); [T]::Say("clear")
-  [void](Press "NOIR Notifications" "Clear all"); Check "or all: $(if (Until 6 { (Names 'NOIR Notifications') -like '*Nothing new*' }) { 'none left' } else { Names 'NOIR Notifications' })" ((Names "NOIR Notifications") -like "*Nothing new*"); [T]::Say("esc"); [F]::Keys(0x1B); [T]::Say("esc sent")
-  # The switches above the list. This PC may have none of them, so one is made for the test: how Windows keeps the night light, off.
-  $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default`$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate"; $was = (Get-ItemProperty $k -ErrorAction Ignore).Data
-  if (-not $was) { [void](New-Item $k -Force); Set-ItemProperty $k Data ([byte[]](0x43, 0x42, 0x01, 0, 0x0A, 0x02, 0x01, 0, 0x2A, 0x06, 0xB1, 0xC1, 0xE2, 0xA7, 0x06, 0x2A, 0x2B, 0x0E, 0x13, 0x43, 0x42, 0x01, 0, 0xD0, 0x0A, 0x02, 0xC6, 0x14, 0xAC, 0xE7, 0x82, 0xAF, 0xE1, 0xB5, 0xE9, 0xEC, 0x01, 0, 0, 0, 0)) -Type Binary }
-  function Night { (Get-ItemProperty $k).Data[18] -eq 0x15 }
-  [T]::Say("open again")
-  $on = Night; [void](Press "NOIR Bar" "*otification*"); [void](Until 4 { [F]::Shown("NOIR Notifications") }); Check "the switches this PC has: $(if (Until 10 { Thing 'NOIR Notifications' 'Night light' }) { Names 'NOIR Notifications' })" ($null -ne (Thing "NOIR Notifications" "Night light") -and $null -ne (Thing "NOIR Notifications" "Screenshot"))
-  "LOG $([T]::Stop())"; "NOW shown $([F]::Shown('NOIR Notifications')): $(Names 'NOIR Notifications')"; "DATA $((Get-ItemProperty $k).Data -join ',')"
-  [void](Press "NOIR Notifications" "Night light"); Check "a click flips one: was $on" (Until 6 { (Night) -ne $on }); $t = [Diagnostics.Stopwatch]::StartNew(); $seen = Until 3 { (Thing "NOIR Notifications" "Night light").Help -eq $(if ($on) { "Off" } else { "On" }) }; Check "and it shows, $($t.ElapsedMilliseconds) ms later" $seen
-  Start-Sleep 1; [void](Press "NOIR Notifications" "Night light"); Check "and back" (Until 6 { (Night) -eq $on }); [F]::Keys(0x1B)
-  # NOIR ends while a notification is up: Windows shows the next one itself.
-  Toast "Five"; [void](Until 8 { [F]::Shown("NOIR Notification") }); Get-CimInstance Win32_Process -Filter "Name='noir-shell.exe'" | Where-Object { $_.CommandLine -notmatch " guard " } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-  Start-Sleep 9; Toast "Six"; Check "Windows' own are back when NOIR has gone" (Until 8 { Windows })
+
+function Try-List($what) {
+  [T]::Start(); [T]::Say("open"); [void](Press "NOIR Bar" "*otification*"); [void](Until 4 { [F]::Shown("NOIR Notifications") }); Start-Sleep 1; $front = [F]::GetForegroundWindow() -eq [F]::Noir("NOIR Notifications")
+  [T]::Say("esc"); [F]::Keys(0x1B); Start-Sleep 1; $open = [F]::Shown("NOIR Notifications")
+  "$what`: keyboard $front, closed by Esc $(-not $open) $([T]::Stop())"; if ($open) { [void](Press "NOIR Bar" "*otification*"); Start-Sleep 1 }
+}
+function Pop($t) { Toast $t; [void](Until 12 { [F]::Shown("NOIR Notification") }) }
+function Cross { Start-Sleep 1; [void](Press "NOIR Notification" "Dismiss"); [void](Until 4 { -not [F]::Shown("NOIR Notification") }) }
+foreach ($i in 1..3) {
+  Try-List "$i nothing"; Start-Sleep 1
+  Pop "A$i"; Start-Sleep 2; Try-List "$i one is there"; [void](Until 12 { -not [F]::Shown("NOIR Notification") }); Start-Sleep 2
+  Pop "B$i"; Cross; Try-List "$i dismissed just now"; Start-Sleep 2
+  Pop "C$i"; Cross; Start-Sleep 9; Try-List "$i dismissed 9 s ago"; Start-Sleep 2
+  Pop "D$i"; Cross; Pop "E$i"; Start-Sleep 2; Try-List "$i dismissed, and the next is there"; [void](Until 12 { -not [F]::Shown("NOIR Notification") }); Start-Sleep 2
 }
 Start-Process $Exe exit; Start-Sleep 3
