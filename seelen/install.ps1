@@ -26,8 +26,9 @@ if ($Undo) {
     $ProgressPreference = "SilentlyContinue" # Drawing the progress makes the download many times slower.
     [Net.ServicePointManager]::SecurityProtocol = "Tls12"
     Invoke-WebRequest "https://github.com/eythaann/seelen-ui/releases/download/v2.9.0/Seelen.UI_2.9.0_x64-setup.exe" -OutFile $setup -UseBasicParsing
-    if ((Get-FileHash $setup).Hash -ne "@@HASH@@") { throw "The download is not the file it should be." }
-    (Start-Process $setup "/P /R" -PassThru).WaitForExit() # Not -Wait: that would also wait for Seelen, which it starts.
+    if ((Get-FileHash $setup).Hash -ne "64A190D7BE44426A95B900C524A15D71044957160A245300C9EE98E2AD2BE906") { throw "The download is not the file it should be." }
+    "Installing it. This takes a few seconds."
+    (Start-Process $setup "/S /R" -PassThru).WaitForExit() # Not -Wait: that would also wait for Seelen, which it starts.
   } catch { "$_" } finally { Remove-Item $setup -ErrorAction Ignore }
   if (-not (Find-Seelen)) { "Seelen UI was not installed, and nothing was changed. You can also get it from https://seelen.io and then run this again."; exit 1 }
   # Its first start writes a bar of its own. That would replace NOIR's.
