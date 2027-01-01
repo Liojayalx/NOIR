@@ -1,0 +1,25 @@
+name: "Temporary: Explorer restarts, many times"
+on: [push]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  restart:
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        again: [1, 2, 3, 4, 5, 6, 7, 8]
+        exclude:
+          - { os: windows-2022, again: 5 }
+          - { os: windows-2022, again: 6 }
+          - { os: windows-2022, again: 7 }
+          - { os: windows-2022, again: 8 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with: { name: noir-probe, path: out, run-id: 53069516941, github-token: "${{ github.token }}" }
+      - run: tests\probe.ps1 explorer
+        shell: powershell
