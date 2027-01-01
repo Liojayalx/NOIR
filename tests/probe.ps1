@@ -203,7 +203,7 @@ public static class T {
   static IntPtr Toast() { for (var h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, "Windows.UI.Core.CoreWindow", "New notification")) != IntPtr.Zero; ) return h; return IntPtr.Zero; }
   public static List<string> Shots = new List<string>();
   static void Shot(string name) { using (var b = new Bitmap(1024, 768)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size); using (var m = new System.IO.MemoryStream()) { b.Save(m, System.Drawing.Imaging.ImageFormat.Jpeg); var t = Convert.ToBase64String(m.ToArray()); for (int i = 0; i < t.Length; i += 8000) Shots.Add("PIC " + name + ": " + t.Substring(i, Math.Min(8000, t.Length - i))); } } }
-  static int n; static bool pic;
+  static int shots;
   public static string Watch(string title) {
     var w = Stopwatch.StartNew(); var log = new List<string>(); string last = ""; long first = 0;
     while (w.ElapsedMilliseconds < 9000) {
@@ -213,7 +213,7 @@ public static class T {
       } catch { }
       var n = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "NOIR", "NOIR Notification"); int cl = 0; if (h != IntPtr.Zero) DwmGetWindowAttribute(h, 14, out cl, 4);
       var now = (h != IntPtr.Zero && IsWindowVisible(h) && cl == 0 ? "windows " : "") + (IsWindowVisible(n) ? "NOIR " : "") + kinds;
-      if (now != last) { if (first == 0 && kinds.Contains(title)) first = w.ElapsedMilliseconds; log.Add(w.ElapsedMilliseconds + " ms: " + now.Trim()); last = now; pic = true; if (n < 9 && now.StartsWith("windows") && now.Contains("Three")) { Thread.Sleep(60); Shot("s" + (++n)); } }
+      if (now != last) { if (first == 0 && kinds.Contains(title)) first = w.ElapsedMilliseconds; log.Add(w.ElapsedMilliseconds + " ms: " + now.Trim()); last = now; if (shots < 9 && now.StartsWith("windows") && now.Contains("Three")) { Thread.Sleep(60); Shot("s" + (++shots)); } }
       if (first > 0 && w.ElapsedMilliseconds - first > 1200) break;
       Thread.Sleep(5);
     }
