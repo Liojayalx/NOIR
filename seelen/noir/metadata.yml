@@ -9,6 +9,23 @@ styles:
   "@seelen/fancy-toolbar": !include bar.css
   "@seelen/weg": !include dock.css
   "@seelen/apps-menu": !include start.css
+  "@seelen/flyouts": !include flyouts.css
+  "@seelen/task-switcher": !include switcher.css
+  "@seelen/workspaces-viewer": !include switcher.css
+  "@seelen/power-menu": !include switcher.css
+  "@seelen/weg-preview": !include switcher.css
+  "@seelen/window-manager": !include tiling.css
+  "@seelen/quick-settings": !include panels.css
+  "@seelen/notifications": !include panels.css
+  "@seelen/calendar-popup": !include panels.css
+  "@seelen/media-popup": !include panels.css
+  "@seelen/network-popup": !include panels.css
+  "@seelen/bluetooth-popup": !include panels.css
+  "@seelen/keyboard-selector": !include panels.css
+  "@seelen/user-menu": !include panels.css
+  "@seelen/system-tray": !include panels.css
+  "@seelen/context-menu": !include panels.css
+  "@seelen/tooltip": !include panels.css
 
 settings:
   - syntax: <string>

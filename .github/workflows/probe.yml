@@ -1,17 +1,17 @@
-name: "Temporary: the official Seelen UI on a test machine"
+name: "Temporary: the NOIR theme in the real Seelen UI"
 on: [push]
 permissions:
   contents: read
 jobs:
   look:
-    timeout-minutes: 7
+    timeout-minutes: 4
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025]
         look: [default, noir]
-    runs-on: ${{ matrix.os }}
+        parts: ["desk,dock", "apps-menu,search", "quick-settings,calendar-popup,notifications", "media-popup,network-popup,bluetooth-popup", "keyboard-selector,user-menu,system-tray", "power-menu,workspaces-viewer", "switcher,settings"]
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@v6
-      - run: tests\probe.ps1 ${{ matrix.look }}
+      - run: tests\probe.ps1 ${{ matrix.look }} "${{ matrix.parts }}"
         shell: powershell

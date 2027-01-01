@@ -88,3 +88,101 @@ body {
 @container style(--noir-theme: Indigo) or style(--noir-theme: "Indigo") { body { --noir-accent: #6d78f7; --noir-tint: #0f1020; } }
 @container style(--noir-theme: Sunset) or style(--noir-theme: "Sunset") { body { --noir-accent: #ff9e7d; --noir-tint: #1a1210; } }
 /* On an element of its own, as `body` itself has other colours under these names. */
+
+/* ---- What the panels are made of ---- */
+
+.slu-std-popover {
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--noir-solid);
+  box-shadow: inset 0 0 0 1px var(--noir-edge), var(--shadow-m);
+  font-size: 12px;
+}
+
+button[data-skin="default"] {
+  background: var(--noir-raised);
+  box-shadow: inset 0 0 0 1px var(--noir-line);
+
+  &:hover:enabled {
+    color: inherit;
+    background: var(--slu-std-ui-hover-overlay);
+    box-shadow: inset 0 0 0 1px var(--noir-accent);
+  }
+}
+
+button[data-skin="solid"] {
+  box-shadow: none;
+}
+
+input:is([type="text"], [type="search"], [type="password"], [type="email"], [type="number"], [type="tel"], [type="url"])[data-skin="default"],
+select[data-skin="default"] {
+  border-color: var(--noir-edge);
+  background: rgb(0 0 0 / 0.3);
+
+  &:hover:enabled,
+  &:focus {
+    border-color: var(--noir-accent);
+  }
+}
+
+::picker(select) {
+  border: 1px solid var(--noir-edge);
+  background: var(--noir-tint);
+}
+
+/* A thin line to slide along. What is above and below it still takes the mouse. */
+input[type="range"][data-skin="flat"] {
+  height: 20px;
+  border-block: 7.5px solid transparent;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.14);
+  background-clip: padding-box;
+
+  &[data-orientation="vertical"] {
+    width: 20px;
+    height: 100%;
+  }
+}
+
+input[type="checkbox"][data-skin="switch"] {
+  background: rgb(255 255 255 / 0.16);
+
+  &::before {
+    background: rgb(255 255 255 / 0.85);
+  }
+
+  &:hover:enabled {
+    background: rgb(255 255 255 / 0.24);
+  }
+
+  &:checked {
+    background: var(--noir-accent);
+
+    &::before {
+      background: #101014;
+    }
+
+    &:hover:enabled {
+      background: var(--slu-std-ui-hover-color);
+    }
+  }
+}
+
+input[type="checkbox"][data-skin="default"]:not(:checked),
+input[type="radio"][data-skin="default"]:not(:checked) {
+  border-width: 1px;
+  border-color: rgb(255 255 255 / 0.35);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.2);
+
+  &:active {
+    background: rgb(255 255 255 / 0.34);
+  }
+}
+
+*:focus-visible {
+  outline-width: 1.5px;
+  outline-color: var(--noir-accent);
+}

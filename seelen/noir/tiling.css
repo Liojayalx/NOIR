@@ -1,0 +1,13 @@
+/* The frame around windows that Seelen arranges. */
+.wm-leaf.wm-leaf-with-borders {
+  border-color: rgb(255 255 255 / 0.16);
+
+  &.wm-leaf-focused {
+    border-color: var(--noir-accent);
+  }
+}
+
+.wm-stack .wm-stack-bar {
+  background: var(--noir-glass);
+  box-shadow: inset 0 0 0 1px var(--noir-edge);
+}
