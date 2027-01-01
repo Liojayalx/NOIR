@@ -21,8 +21,8 @@ Nothing in Seelen UI itself is changed or copied. These are only files for its t
 **Colors:** Seelen's settings → Resources → Themes → the gear next to NOIR → *Color theme* → **Save**.
 **Wallpapers:** Seelen's settings → Wallpaper Manager → *Default wallpaper or collection* → **Save**.
 
-`Undo.cmd` takes everything out again and gives you back your own bar, dock, theme and wallpaper. Other things you changed in
-Seelen in the meantime stay. Your old files are in `%AppData%\com.seelen.seelen-ui\before-noir` until then.
+Keep the folder: `Undo.cmd` in it takes everything out again and gives you back your own bar, dock, theme and wallpaper. Other
+things you changed in Seelen in the meantime stay. Your old files are in `%AppData%\com.seelen.seelen-ui\before-noir` until then.
 
 ## Good to know
 
