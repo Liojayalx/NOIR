@@ -14,10 +14,13 @@ Nothing in Seelen UI itself is changed or copied. These are only files for its t
 
 ## Install
 
-1. Install [Seelen UI](https://seelen.io) 2.9 or later (or from the Microsoft Store) and start it once.
-2. If NOIR is running, choose **Exit NOIR** in its gear. Both replace the taskbar, so use one at a time.
-3. Extract the ZIP file and double-click `Install.cmd`. Seelen restarts by itself. If Windows warns you because the file is not
-   signed, choose **More info** → **Run anyway**.
+1. If NOIR is running, choose **Exit NOIR** in its gear. Both replace the taskbar, so use one at a time.
+2. Extract the ZIP file and double-click `Install.cmd`. If Windows warns you because the file is not signed, choose **More info** →
+   **Run anyway**.
+
+If Seelen UI is not on the PC yet, `Install.cmd` gets version 2.9.0 from
+[its makers](https://github.com/eythaann/Seelen-UI/releases/tag/v2.9.0) and runs its setup. Windows asks for your permission then.
+If you have it already, from there or from the Microsoft Store, it uses that one.
 
 **Colors:** Seelen's settings → Resources → Themes → the gear next to NOIR → *Color theme* → **Save**.
 **Wallpapers:** Seelen's settings → Wallpaper Manager → *Default wallpaper or collection* → **Save**.
@@ -27,6 +30,7 @@ things you changed in Seelen in the meantime stay. Your old files are in `%AppDa
 
 ## Good to know
 
+- To close Seelen, for example to use NOIR again: its settings → Account & Extras → **Quit/Exit**. To remove it: Windows' settings → Apps.
 - Seelen's settings window does not take themes, so it keeps its own look.
 - For network, sound, Bluetooth and power, Seelen opens the settings of Windows.
 - It needs more memory than NOIR, as every part of it is a web page.

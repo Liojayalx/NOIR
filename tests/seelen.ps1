@@ -11,13 +11,23 @@ Check "all $($named.Count) files that the theme and the wallpapers name are ther
 
 Copy-Item seelen\Install.cmd $env:TEMP
 Check "started inside a ZIP file it says what to do" ("$(cmd /c "$env:TEMP\Install.cmd < nul")" -match "extract the whole ZIP")
-Check "without Seelen nothing is written" ("$(seelen\install.ps1)" -match "not here yet" -and -not (Test-Path $env:APPDATA))
+
+# No setup is run here and nothing is started: these stand in for the real ones.
+$global:started = @(); function Start-Process { $global:started += "$args" }
+function Get-AppxPackage {}
+function Invoke-WebRequest { throw "no internet" }
+Check "without Seelen and without internet nothing is changed" ("$(seelen\install.ps1)" -match "no internet.*nothing was changed" -and -not (Test-Path $env:APPDATA))
+function Invoke-WebRequest { Set-Content "$env:TEMP\seelen-setup.exe" "something else" }
+Check "another file than Seelen's setup is not run" ("$(seelen\install.ps1)" -match "not the file it should be" -and -not $started -and -not (Test-Path "$env:TEMP\seelen-setup.exe"))
+function Invoke-WebRequest { throw "Seelen is there, so nothing has to be downloaded" }
+function Get-AppxPackage { [pscustomobject]@{ PackageFamilyName = "Seelen" } }
 
 [void](New-Item (Split-Path $bar), "$data\themes\mine" -ItemType Directory -Force)
 $mine = '{"language":"de","activeThemes":["@default/theme","@mine/theme"],"byWidget":{"@seelen/weg":{"size":50,"position":"Left","pinned":[]},"@mine/clock":{"enabled":true},"@seelen/wallpaper-manager":{"enabled":false}},"wallpaperCollections":[{"id":"1","name":"Ümläut","wallpapers":["@mine/a"],"hidden":false}],"shortcuts":{"enabled":true,"appCommands":[]},"ratio":1.5,"empty":null}'
 [IO.File]::WriteAllText($settings, $mine); [IO.File]::WriteAllText($bar, "left: [mine]")
 foreach ($time in "first", "second") {
   Check "installed, $time time" ("$(seelen\install.ps1)" -match "now looks like NOIR")
+  Check "Seelen is started" ($started[-1] -eq "shell:AppsFolder\Seelen!App"); $global:started = @()
   $s = Get-Settings
   Check "NOIR is on" ((Flat $s.activeThemes) -eq '["@default/theme","@noir/theme"]' -and $s.byWidget."@seelen/fancy-toolbar".padding -eq 6 -and $s.byWidget."@seelen/weg".size -eq 36)
   Check "its wallpaper is there once" ($s.wallpaperCollections.Count -eq 2 -and $s.wallpaperCollections[1].id -eq $s.byWidget."@seelen/wallpaper-manager".defaultCollection -and (Flat $s.wallpaperCollections[1].wallpapers) -eq '["@noir/halo"]')
@@ -31,7 +41,7 @@ foreach ($time in "first", "second") {
 
 # What is changed in the meantime has to outlive the way back.
 $s.language = "fr"; [IO.File]::WriteAllText($settings, (Flat $s))
-Check "undone" ("$(seelen\install.ps1 -Undo)" -match "the way it did before")
+Check "undone" ("$(seelen\install.ps1 -Undo)" -match "the way it did before" -and -not $started)
 $want = $mine.Replace('"de"', '"fr"') | ConvertFrom-Json; $s = Get-Settings
 foreach ($name in $want.PSObject.Properties.Name | Where-Object { $_ -ne "byWidget" }) { Check "$name is back" ((Flat $s.$name) -eq (Flat $want.$name)) }
 Check "the dock is back" ($s.byWidget."@seelen/weg".size -eq 50 -and $s.byWidget."@seelen/weg".position -eq "Left" -and $null -eq $s.byWidget."@seelen/weg".margin -and $null -eq $s.suspendOnGameMode)

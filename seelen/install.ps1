@@ -1,5 +1,6 @@
 # Gives Seelen UI the look of NOIR: the theme, six wallpapers, NOIR's bar and the sizes of its dock. With -Undo all of that goes
 # again and your own values come back. It writes only to Seelen's folder in your profile and changes nothing in Windows.
+# If Seelen UI is not there yet, it gets the setup from its makers and runs it first.
 param([switch]$Undo)
 $ErrorActionPreference = "Stop"
 $data = "$env:APPDATA\com.seelen.seelen-ui"
@@ -7,12 +8,30 @@ $settings = "$data\settings.json"
 $bar = "$data\data\seelen-fancy-toolbar\state.yml"
 $old = "$data\before-noir" # Both files as they were.
 
+# What to start: from its setup, or from the Store.
+function Find-Seelen {
+  $key = "Software\Microsoft\Windows\CurrentVersion\Uninstall\Seelen UI"
+  $exe = Get-ItemProperty "HKLM:\$key", "HKCU:\$key" -ErrorAction Ignore | ForEach-Object { Join-Path $_.InstallLocation.Trim('"') "seelen-ui.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+  if ($exe) { $exe } elseif ($store = Get-AppxPackage Seelen.SeelenUI) { "shell:AppsFolder\$($store.PackageFamilyName)!App" }
+}
+
 if ($Undo) {
   if (-not (Test-Path $old)) { "NOIR's look is not installed, so there is nothing to undo."; exit }
-} elseif (-not (Test-Path $data)) {
-  "Seelen UI is not here yet. Install it from https://seelen.io or the Microsoft Store, start it once, and run this again."; exit 1
 } elseif (Get-Process NOIR, noir-shell -ErrorAction Ignore) {
   "NOIR itself is running. Both replace the taskbar, so choose 'Exit NOIR' in its gear first, and run this again."; exit 1
+} elseif (-not (Find-Seelen)) {
+  "Seelen UI is not on this PC yet. Getting it from its makers (45 MB). Windows then asks if its setup may run: choose Yes."
+  $setup = "$env:TEMP\seelen-setup.exe"
+  try {
+    $ProgressPreference = "SilentlyContinue" # Drawing the progress makes the download many times slower.
+    [Net.ServicePointManager]::SecurityProtocol = "Tls12"
+    Invoke-WebRequest "https://github.com/eythaann/seelen-ui/releases/download/v2.9.0/Seelen.UI_2.9.0_x64-setup.exe" -OutFile $setup -UseBasicParsing
+    if ((Get-FileHash $setup).Hash -ne "@@HASH@@") { throw "The download is not the file it should be." }
+    (Start-Process $setup "/P /R" -PassThru).WaitForExit() # Not -Wait: that would also wait for Seelen, which it starts.
+  } catch { "$_" } finally { Remove-Item $setup -ErrorAction Ignore }
+  if (-not (Find-Seelen)) { "Seelen UI was not installed, and nothing was changed. You can also get it from https://seelen.io and then run this again."; exit 1 }
+  # Its first start writes a bar of its own. That would replace NOIR's.
+  for ($i = 0; $i -lt 60 -and -not (Test-Path $bar); $i++) { Start-Sleep 1 }
 }
 
 function Read-Json($file) {
@@ -58,11 +77,12 @@ if ($Undo) {
   Remove-Item $old -Recurse
 }
 
-# Seelen reads its settings only when it starts. The Store version has its own way to slu.exe.
-if ($app = Get-Process seelen-ui -ErrorAction Ignore | Select-Object -First 1) {
-  try {
-    $slu = Get-Command slu.exe -ErrorAction Ignore
-    & $(if ($slu) { $slu.Source } else { Join-Path (Split-Path $app.Path) "slu.exe" }) restart
-  } catch { "Please restart Seelen UI now." }
-}
+# Seelen reads its settings only when it starts. Shortly after a start it does not listen yet.
+try {
+  $seelen = Find-Seelen
+  if (Get-Process seelen-ui -ErrorAction Ignore) {
+    $slu = if ($seelen -like "shell:*") { "slu.exe" } else { Join-Path (Split-Path $seelen) "slu.exe" }
+    for ($i = 0; (Start-Process $slu restart -WindowStyle Hidden -PassThru -Wait).ExitCode; $i++) { if ($i -eq 20) { throw "no answer" }; Start-Sleep 1 }
+  } elseif (-not $Undo) { Start-Process $seelen }
+} catch { "Please restart Seelen UI now." }
 if ($Undo) { "Done. Seelen UI looks the way it did before." } else { "Done. Seelen UI now looks like NOIR. To go back, run Undo.cmd." }
