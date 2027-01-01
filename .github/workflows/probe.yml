@@ -1,4 +1,4 @@
-name: "Temporary: what makes Explorer crash, in five variants"
+name: "Temporary: how long Explorer needs"
 on: [push]
 permissions:
   contents: read

@@ -307,6 +307,7 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
             WM_DISPLAYCHANGE => _ = SetTimer(Some(h), T_WINDOWS, 50, None),
             _ if msg == TASKBAR_CREATED.get() && msg != 0 => {
                 CREATED_AT.store(GetTickCount64(), Relaxed);
+                say(&format!("heard {:?}", taskbars().first().and_then(|&t| age(t))));
                 enforce()
             }
             _ if msg == SHELL_HOOK.get() && msg != 0 => {
@@ -353,9 +354,7 @@ fn stand_in(up: bool) {
         _ = CreateWindowExW(Default::default(), NOTIFY_CLASS, w!(""), WS_CHILD, 0, 0, 0, 0, Some(h), None, None, None);
         TRAY.store(h.0 as isize, Relaxed);
         // Apps answer this by adding their tray icons again, now to NOIR.
-        if probe() != 'C' || !young() {
-            _ = SendNotifyMessageW(HWND_BROADCAST, TASKBAR_CREATED.get(), WPARAM(0), LPARAM(0));
-        }
+        _ = SendNotifyMessageW(HWND_BROADCAST, TASKBAR_CREATED.get(), WPARAM(0), LPARAM(0));
     }
 }
 const TASK_BAND: PCWSTR = w!("TaskbandHWND");
@@ -423,9 +422,6 @@ extern "system" fn tray_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
 // shortcut: Explorer misses icon changes while it is stuck, resend them if that shows after leaving NOIR.
 fn pass_on(band: bool, msg: u32, w: WPARAM, l: LPARAM) -> isize {
     let mut result = 0;
-    if probe() == 'B' && young() {
-        return 0;
-    }
     unsafe {
         let real = taskbars().first().copied().filter(|_| !EXPLORER_SLOW.get());
         let to = if band { real.map(|h| HWND(GetPropW(h, TASK_BAND).0)).filter(|h| !h.is_invalid()) } else { real };
@@ -438,17 +434,27 @@ fn pass_on(band: bool, msg: u32, w: WPARAM, l: LPARAM) -> isize {
     result as isize
 }
 
-// PROBE
-static GONE_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static CREATED_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-fn probe() -> char {
-    static P: std::sync::LazyLock<char> =
-        std::sync::LazyLock::new(|| std::env::var("NOIR_PROBE").ok().and_then(|v| v.chars().next()).unwrap_or('A'));
-    *P
+fn say(s: &str) {
+    use std::io::Write;
+    let p = std::env::temp_dir().join("noir-probe.txt");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+        _ = writeln!(f, "{s}");
+    }
 }
-fn young() -> bool {
-    let g = GONE_AT.load(Relaxed);
-    g != 0 && unsafe { GetTickCount64() } - g < 6000
+
+/// How long the program behind a window has been running, in milliseconds.
+fn age(h: HWND) -> Option<u64> {
+    use windows::Win32::{Foundation::FILETIME, System::SystemInformation::GetSystemTimeAsFileTime};
+    let ticks = |t: FILETIME| (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64;
+    unsafe {
+        let mut t = [FILETIME::default(); 4];
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, apps::pid(h)).ok()?;
+        let [start, a, b, c] = &mut t;
+        let read = GetProcessTimes(p, start, a, b, c);
+        _ = CloseHandle(p);
+        read.ok().map(|_| ticks(GetSystemTimeAsFileTime()).saturating_sub(ticks(t[0])) / 10_000)
+    }
 }
 
 /// Explorer becomes the whole shell, virtual desktops included, only if it finds no other taskbar window while it
@@ -457,29 +463,21 @@ fn watch_explorer() {
     let tell = |up| unsafe {
         _ = PostMessageW(Some(apps::hwnd(HUB.load(Relaxed))), M_EXPLORER, WPARAM(up), LPARAM(0));
     };
-    let mut needed = 1;
+    let probe = std::env::var("NOIR_PROBE").unwrap_or_default();
+    let wait = probe.parse().unwrap_or(0);
     loop {
-        let mut ready = 0;
         let taskbar = loop {
             match taskbars().first() {
-                Some(&t) if unsafe { !GetShellWindow().is_invalid() } => {
-                    ready += 1;
-                    if ready == needed {
+                Some(&t) if unsafe { !GetShellWindow().is_invalid() } && age(t).is_some_and(|a| a >= wait) => {
+                    if probe != "D" || CREATED_AT.load(Relaxed) != 0 || age(t).is_some_and(|a| a > 9000) {
+                        say(&format!("up {:?}", age(t)));
                         break t;
                     }
                 }
-                _ => ready = 0,
+                _ => {}
             }
-            std::thread::sleep(std::time::Duration::from_millis(500));
+            std::thread::sleep(std::time::Duration::from_millis(100));
         };
-        if probe() == 'D' && needed == 2 {
-            for _ in 0..200 {
-                if CREATED_AT.load(Relaxed) > GONE_AT.load(Relaxed) {
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-        }
         tell(1);
         unsafe {
             let mut pid = 0;
@@ -488,9 +486,8 @@ fn watch_explorer() {
             WaitForSingleObject(p, INFINITE);
             _ = CloseHandle(p);
         }
-        GONE_AT.store(unsafe { GetTickCount64() }, Relaxed);
+        CREATED_AT.store(0, Relaxed);
         tell(0);
-        needed = 2; // Its taskbar can be there a moment before the rest.
     }
 }
 
@@ -815,10 +812,7 @@ fn enforcer(rx: Receiver<()>) {
 /// Puts the desktop into its NOIR state. Cheap when nothing has moved, so it also runs every second.
 fn take_over() {
     unsafe {
-        let mut real = taskbars();
-        if probe() == 'E' && young() {
-            real.clear();
-        }
+        let real = taskbars();
         for &h in &real {
             let rgn = CreateRectRgn(0, 0, 0, 0);
             let empty = GetWindowRgn(h, rgn) == NULLREGION;
@@ -830,7 +824,7 @@ fn take_over() {
                 _ = ShowWindowAsync(h, SW_HIDE);
             }
         }
-        if let Some(h) = desktop_icons().filter(|&h| !(probe() == 'E' && young()) && IsWindowVisible(h).as_bool()) {
+        if let Some(h) = desktop_icons().filter(|&h| IsWindowVisible(h).as_bool()) {
             _ = ShowWindowAsync(h, SW_HIDE);
         }
         // Apps send tray icons to whichever Shell_TrayWnd is in front.

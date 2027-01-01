@@ -128,25 +128,14 @@ public static class X {
   }
 }
 "@
-Add-Type -ReferencedAssemblies System.Windows.Forms @"
-using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Forms;
-public class L : NativeWindow {
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int RegisterWindowMessage(string s);
-  static int created; public static Stopwatch W = Stopwatch.StartNew(); static List<string> at = new List<string>();
-  protected override void WndProc(ref Message m) { if (m.Msg == created) lock (at) at.Add(W.ElapsedMilliseconds.ToString()); base.WndProc(ref m); }
-  public static void Start() { created = RegisterWindowMessage("TaskbarCreated"); var t = new Thread(() => { var l = new L(); l.CreateHandle(new CreateParams { Caption = "listener", X = 0, Y = 0, Width = 1, Height = 1 }); Application.Run(); }); t.IsBackground = true; t.SetApartmentState(ApartmentState.STA); t.Start(); }
-  public static string Said() { lock (at) { var s = string.Join(", ", at); at.Clear(); return s; } }
-}
-"@
-[L]::Start(); $start = Get-Date
-foreach ($mode in "A", "B", "C", "D", "E", "none") {
-  $env:NOIR_PROBE = $mode; if ($mode -ne "none") { Start-Noir }; $died = 0; $all = @()
-  foreach ($i in 1..4) {
-    $old = (Get-Process explorer | Select-Object -First 1).Id; [void][L]::Said(); Stop-Process -Name explorer -Force; [L]::W.Restart(); $ids = @(); $at = @()
-    while ([L]::W.Elapsed.TotalSeconds -lt 6) { $e = @(Trays "explorer"); if ($e.Count) { $id = 0; [void][R]::GetWindowThreadProcessId($e[0], [ref]$id); if ($id -ne $old -and $ids -notcontains $id) { $ids += $id; $at += [L]::W.ElapsedMilliseconds } }; Start-Sleep -Milliseconds 30 }
-    $died += $ids.Count - 1; $all += "came at $($at -join ' ') and said so at $([L]::Said())"
+$start = Get-Date; $note = "$env:TEMP\noir-probe.txt"; $w = [Diagnostics.Stopwatch]::StartNew()
+foreach ($mode in "1000", "2000", "3000", "4000", "6000", "D") {
+  $env:NOIR_PROBE = $mode; Start-Noir; $died = 0; $all = @()
+  foreach ($i in 1..3) {
+    $old = (Get-Process explorer | Select-Object -First 1).Id; Set-Content $note ""; Stop-Process -Name explorer -Force; $w.Restart(); $ids = @(); $at = @()
+    while ($w.Elapsed.TotalSeconds -lt 10) { $e = @(Trays "explorer"); if ($e.Count) { $id = 0; [void][R]::GetWindowThreadProcessId($e[0], [ref]$id); if ($id -ne $old -and $ids -notcontains $id) { $ids += $id; $at += $w.ElapsedMilliseconds } }; Start-Sleep -Milliseconds 30 }
+    $died += $ids.Count - 1; $all += "came at $($at -join ' '): $((Get-Content $note | Where-Object { $_ }) -join ', ')"
   }
-  "MODE $mode`: died $died of 4. $($all -join ' | ')"
-  if ($mode -ne "none") { Stop-Noir }
+  "MODE $mode`: died $died of 3. $($all -join ' | ')"; Stop-Noir
 }
-Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error"; StartTime = $start } -ErrorAction Ignore | ForEach-Object { "CRASH " + $_.TimeCreated.ToString("HH:mm:ss.fff") + " " + ($_.Message -replace "\s+", " ").Substring(0, 200) }
+Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error"; StartTime = $start } -ErrorAction Ignore | ForEach-Object { "CRASH " + $_.TimeCreated.ToString("HH:mm:ss.fff") }
