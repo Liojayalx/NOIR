@@ -305,7 +305,10 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
             }
             M_EXPLORER => stand_in(w.0 != 0),
             WM_DISPLAYCHANGE => _ = SetTimer(Some(h), T_WINDOWS, 50, None),
-            _ if msg == TASKBAR_CREATED.get() && msg != 0 => enforce(), // Explorer restarted.
+            _ if msg == TASKBAR_CREATED.get() && msg != 0 => {
+                CREATED_AT.store(GetTickCount64(), Relaxed);
+                enforce()
+            }
             _ if msg == SHELL_HOOK.get() && msg != 0 => {
                 let on = match w.0 as u32 {
                     HSHELL_FLASH => true,
@@ -350,7 +353,9 @@ fn stand_in(up: bool) {
         _ = CreateWindowExW(Default::default(), NOTIFY_CLASS, w!(""), WS_CHILD, 0, 0, 0, 0, Some(h), None, None, None);
         TRAY.store(h.0 as isize, Relaxed);
         // Apps answer this by adding their tray icons again, now to NOIR.
-        _ = SendNotifyMessageW(HWND_BROADCAST, TASKBAR_CREATED.get(), WPARAM(0), LPARAM(0));
+        if probe() != 'C' || !young() {
+            _ = SendNotifyMessageW(HWND_BROADCAST, TASKBAR_CREATED.get(), WPARAM(0), LPARAM(0));
+        }
     }
 }
 const TASK_BAND: PCWSTR = w!("TaskbandHWND");
@@ -418,6 +423,9 @@ extern "system" fn tray_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
 // shortcut: Explorer misses icon changes while it is stuck, resend them if that shows after leaving NOIR.
 fn pass_on(band: bool, msg: u32, w: WPARAM, l: LPARAM) -> isize {
     let mut result = 0;
+    if probe() == 'B' && young() {
+        return 0;
+    }
     unsafe {
         let real = taskbars().first().copied().filter(|_| !EXPLORER_SLOW.get());
         let to = if band { real.map(|h| HWND(GetPropW(h, TASK_BAND).0)).filter(|h| !h.is_invalid()) } else { real };
@@ -428,6 +436,19 @@ fn pass_on(band: bool, msg: u32, w: WPARAM, l: LPARAM) -> isize {
         }
     }
     result as isize
+}
+
+// PROBE
+static GONE_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static CREATED_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+fn probe() -> char {
+    static P: std::sync::LazyLock<char> =
+        std::sync::LazyLock::new(|| std::env::var("NOIR_PROBE").ok().and_then(|v| v.chars().next()).unwrap_or('A'));
+    *P
+}
+fn young() -> bool {
+    let g = GONE_AT.load(Relaxed);
+    g != 0 && unsafe { GetTickCount64() } - g < 6000
 }
 
 /// Explorer becomes the whole shell, virtual desktops included, only if it finds no other taskbar window while it
@@ -451,6 +472,14 @@ fn watch_explorer() {
             }
             std::thread::sleep(std::time::Duration::from_millis(500));
         };
+        if probe() == 'D' && needed == 2 {
+            for _ in 0..200 {
+                if CREATED_AT.load(Relaxed) > GONE_AT.load(Relaxed) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }
         tell(1);
         unsafe {
             let mut pid = 0;
@@ -459,6 +488,7 @@ fn watch_explorer() {
             WaitForSingleObject(p, INFINITE);
             _ = CloseHandle(p);
         }
+        GONE_AT.store(unsafe { GetTickCount64() }, Relaxed);
         tell(0);
         needed = 2; // Its taskbar can be there a moment before the rest.
     }
@@ -785,7 +815,10 @@ fn enforcer(rx: Receiver<()>) {
 /// Puts the desktop into its NOIR state. Cheap when nothing has moved, so it also runs every second.
 fn take_over() {
     unsafe {
-        let real = taskbars();
+        let mut real = taskbars();
+        if probe() == 'E' && young() {
+            real.clear();
+        }
         for &h in &real {
             let rgn = CreateRectRgn(0, 0, 0, 0);
             let empty = GetWindowRgn(h, rgn) == NULLREGION;
@@ -797,7 +830,7 @@ fn take_over() {
                 _ = ShowWindowAsync(h, SW_HIDE);
             }
         }
-        if let Some(h) = desktop_icons().filter(|&h| IsWindowVisible(h).as_bool()) {
+        if let Some(h) = desktop_icons().filter(|&h| !(probe() == 'E' && young()) && IsWindowVisible(h).as_bool()) {
             _ = ShowWindowAsync(h, SW_HIDE);
         }
         // Apps send tray icons to whichever Shell_TrayWnd is in front.
