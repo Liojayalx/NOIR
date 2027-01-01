@@ -151,8 +151,10 @@ Start-Noir
 $old = @(Trays "explorer")[0]
 Stop-Process -Name explorer -Force
 $back = Until 30 { $t = @(Trays "explorer"); $t.Count -gt 0 -and $t[0] -ne $old }
-Check "Explorer comes back" $back
+function Owner { $id = 0; if ($t = @(Trays "explorer")) { [void][R]::GetWindowThreadProcessId($t[0], [ref]$id) }; $id }
+Check "Explorer comes back" $back; $new = Owner
 Start-Sleep 12
+Check "and does not crash" ($new -ne 0 -and (Owner) -eq $new)
 Check "its taskbar is hidden" (-not (TaskbarShown))
 Check "it is the shell" ([R]::GetShellWindow() -ne $none)
 $id = 0; [void][R]::GetWindowThreadProcessId([R]::FindWindowEx($none, $none, "Shell_TrayWnd", $any), [ref]$id)
@@ -163,6 +165,14 @@ Check "a new window is on a virtual desktop: $d" ($d -notmatch "error|^0000")
 Stop-Process -Id $pad2.Id -Force
 Stop-Noir
 Check "the work area is back: $(Work)" ((Work) -eq $work)
+# ---- NOIR starts while Explorer does, as after signing in ----
+$old = @(Trays "explorer")[0]
+Stop-Process -Name explorer -Force; [void](Until 30 { $t = @(Trays "explorer"); $t.Count -gt 0 -and $t[0] -ne $old }); $new = Owner
+Start-Process $Exe; Start-Sleep 12
+Check "both can start at once" ($new -ne 0 -and (Owner) -eq $new -and (Desktop) -and -not (TaskbarShown))
+$id = 0; [void][R]::GetWindowThreadProcessId([R]::FindWindowEx($none, $none, "Shell_TrayWnd", $any), [ref]$id)
+Check "and tray icons go to NOIR then too" ((Get-Process -Id $id).ProcessName -eq "noir-shell")
+Stop-Noir
 }
 
 if ($Part -eq "screen") {

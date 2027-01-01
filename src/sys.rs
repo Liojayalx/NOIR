@@ -229,11 +229,15 @@ pub fn stamp(t: u64) -> String {
     }
 }
 
+/// In units of 100 ns.
+pub fn ticks(f: FILETIME) -> u64 {
+    (f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64
+}
+
 fn cpu() -> u32 {
     let (mut idle, mut kernel, mut user) = Default::default();
     unsafe { _ = GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) };
-    let t = |f: FILETIME| (f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64;
-    let now = (t(idle), t(kernel) + t(user)); // Kernel time includes idle time.
+    let now = (ticks(idle), ticks(kernel) + ticks(user)); // Kernel time includes idle time.
     let old = LAST_CPU.replace(now);
     busy_percent(old, now)
 }

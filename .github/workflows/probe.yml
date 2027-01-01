@@ -1,7 +1,8 @@
-name: "Temporary: how long Explorer needs"
+name: "Temporary: Explorer restarts, before and after"
 on: [push]
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: windows-2022
@@ -11,17 +12,36 @@ jobs:
       - run: dotnet publish app -c Release -o out
       - uses: actions/upload-artifact@v7
         with: { name: noir-probe, path: out/NOIR.exe }
-  restart:
-    needs: build
-    timeout-minutes: 12
+  before:
+    timeout-minutes: 9
     strategy:
       fail-fast: false
       matrix:
-        again: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+        again: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
+        with: { name: noir-probe, path: out, run-id: 53069516941, github-token: "${{ github.token }}" }
+      - run: tests\recover.ps1 explorer
+        shell: powershell
+  after:
+    needs: build
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025]
+        again: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+        include:
+          - { os: windows-2022, again: 19 }
+          - { os: windows-2022, again: 20 }
+          - { os: windows-2022, again: 21 }
+          - { os: windows-2022, again: 22 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
         with: { name: noir-probe, path: out }
-      - run: tests\probe.ps1 explorer
+      - run: tests\recover.ps1 explorer
         shell: powershell

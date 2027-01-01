@@ -306,8 +306,7 @@ extern "system" fn hub_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT 
             M_EXPLORER => stand_in(w.0 != 0),
             WM_DISPLAYCHANGE => _ = SetTimer(Some(h), T_WINDOWS, 50, None),
             _ if msg == TASKBAR_CREATED.get() && msg != 0 => {
-                CREATED_AT.store(GetTickCount64(), Relaxed);
-                say(&format!("heard {:?}", taskbars().first().and_then(|&t| age(t))));
+                EXPLORER_READY.store(true, Relaxed);
                 enforce()
             }
             _ if msg == SHELL_HOOK.get() && msg != 0 => {
@@ -434,47 +433,36 @@ fn pass_on(band: bool, msg: u32, w: WPARAM, l: LPARAM) -> isize {
     result as isize
 }
 
-static CREATED_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-fn say(s: &str) {
-    use std::io::Write;
-    let p = std::env::temp_dir().join("noir-probe.txt");
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
-        _ = writeln!(f, "{s}");
-    }
-}
+/// Explorer has said that its taskbar can take what programs send to it.
+static EXPLORER_READY: AtomicBool = AtomicBool::new(false);
 
 /// How long the program behind a window has been running, in milliseconds.
 fn age(h: HWND) -> Option<u64> {
-    use windows::Win32::{Foundation::FILETIME, System::SystemInformation::GetSystemTimeAsFileTime};
-    let ticks = |t: FILETIME| (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64;
     unsafe {
-        let mut t = [FILETIME::default(); 4];
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, apps::pid(h)).ok()?;
-        let [start, a, b, c] = &mut t;
-        let read = GetProcessTimes(p, start, a, b, c);
+        let [mut start, mut a, mut b, mut c] = [FILETIME::default(); 4];
+        let read = GetProcessTimes(p, &mut start, &mut a, &mut b, &mut c);
         _ = CloseHandle(p);
-        read.ok().map(|_| ticks(GetSystemTimeAsFileTime()).saturating_sub(ticks(t[0])) / 10_000)
+        read.ok().map(|_| sys::ticks(GetSystemTimeAsFileTime()).saturating_sub(sys::ticks(start)) / 10_000)
     }
 }
 
 /// Explorer becomes the whole shell, virtual desktops included, only if it finds no other taskbar window while it
-/// starts. So the stand-in goes when Explorer ends and comes back once the next one is ready.
+/// starts. So the stand-in goes when Explorer ends and comes back once the next one is ready. On Windows 11 Explorer
+/// crashes if anything for its taskbar is passed on to it before that.
 fn watch_explorer() {
     let tell = |up| unsafe {
         _ = PostMessageW(Some(apps::hwnd(HUB.load(Relaxed))), M_EXPLORER, WPARAM(up), LPARAM(0));
     };
-    let probe = std::env::var("NOIR_PROBE").unwrap_or_default();
-    let wait = probe.parse().unwrap_or(0);
+    // It may have said so before NOIR listened. Then its age has to do.
+    let mut enough = 5_000;
     loop {
         let taskbar = loop {
-            match taskbars().first() {
-                Some(&t) if unsafe { !GetShellWindow().is_invalid() } && age(t).is_some_and(|a| a >= wait) => {
-                    if probe != "D" || CREATED_AT.load(Relaxed) != 0 || age(t).is_some_and(|a| a > 9000) {
-                        say(&format!("up {:?}", age(t)));
-                        break t;
-                    }
-                }
-                _ => {}
+            if let Some(&t) = taskbars().first()
+                && unsafe { !GetShellWindow().is_invalid() }
+                && (EXPLORER_READY.load(Relaxed) || age(t).is_some_and(|a| a > enough))
+            {
+                break t;
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         };
@@ -486,8 +474,9 @@ fn watch_explorer() {
             WaitForSingleObject(p, INFINITE);
             _ = CloseHandle(p);
         }
-        CREATED_AT.store(0, Relaxed);
+        EXPLORER_READY.store(false, Relaxed);
         tell(0);
+        enough = 60_000;
     }
 }
 
