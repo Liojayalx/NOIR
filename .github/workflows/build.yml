@@ -11,6 +11,8 @@ jobs:
       - run: cargo test --locked
       - run: dotnet run --project tests/launch
       - run: dotnet run --project tests/settings
+      - run: tests\seelen.ps1
+        shell: powershell # What Install.cmd uses.
       - run: dotnet publish app -c Release -o out
       - uses: actions/upload-artifact@v7
         with:

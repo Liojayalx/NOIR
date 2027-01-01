@@ -75,7 +75,7 @@ Start-Process $exe.FullName; Ready "first start"
 if ($Look -ne "default") {
   Copy-Item $data "$env:TEMP\first" -Recurse -ErrorAction Ignore; $id = (Get-Process seelen-ui).Id -join ","
   cmd /c "seelen\Install.cmd < nul" 2>&1 | ForEach-Object { "  $_" }
-  Say "restarted: $(Until 20 { ((Get-Process seelen-ui -ErrorAction Ignore).Id -join ",") -notin "", $id })"; Ready "second start"
+  Say "restarted: $(Until 20 { ((Get-Process seelen-ui -ErrorAction Ignore).Id -join ",") -notin '', $id })"; Ready "second start"
   if ($Look -ne "noir") { $s = Json; $wall = ((Get-Content themes.txt | Where-Object { $_ -like "$Look`t*" }) -split "`t")[3].ToLower(); $s.wallpaperCollections[-1].wallpapers = @("@noir/$wall"); [IO.File]::WriteAllText("$data\settings.json", ($s | ConvertTo-Json -Depth 99)); Slu "restart"; Start-Sleep 3; Ready "with $Look, $wall" }
 }
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; [S]::Move(960, 620)
@@ -103,7 +103,7 @@ foreach ($id in $Parts.Split(",")) {
     "settings" { Slu "settings"; [void](Until 9 { Shown "Settings" }); Start-Sleep 2; Press "Seelen UI Settings" "Let's start!"; Press "Seelen UI Settings" "Resources"; Shot "settingsresources"; Press "Seelen UI Settings" "Themes"; Shot "settingsthemes" }
     "undo" {
       $was = { param($f) if (Test-Path $f) { (Get-FileHash $f).Hash } else { "none" } }; $b = "data\seelen-fancy-toolbar\state.yml"; Say "before NOIR: settings $(& $was "$env:TEMP\first\settings.json"), bar $(& $was "$env:TEMP\first\$b"). With NOIR: bar $(& $was "$data\$b")"
-      $id = (Get-Process seelen-ui).Id -join ","; cmd /c "seelen\Undo.cmd < nul" 2>&1 | ForEach-Object { "  $_" }; Say "restarted: $(Until 20 { ((Get-Process seelen-ui -ErrorAction Ignore).Id -join ",") -notin "", $id })"; Ready "after undo"
+      $id = (Get-Process seelen-ui).Id -join ","; cmd /c "seelen\Undo.cmd < nul" 2>&1 | ForEach-Object { "  $_" }; Say "restarted: $(Until 20 { ((Get-Process seelen-ui -ErrorAction Ignore).Id -join ",") -notin '', $id })"; Ready "after undo"
       Say "after: settings $(& $was "$data\settings.json"), bar $(& $was "$data\$b"), themes: $((Get-ChildItem "$data\themes", "$data\wallpapers" -Name) -join ' ')"; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; Shot "undone"; (Json | ConvertTo-Json -Depth 99 -Compress) -replace '(.{1,400})', "  SET `$1`n" }
     default { Slu "widget trigger @seelen/$id"; Shot $n $names[$id]; [S]::Keys(0x1B); Start-Sleep -Milliseconds 600 }
   }
