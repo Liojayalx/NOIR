@@ -1,4 +1,4 @@
-name: "Temporary: when the field comes"
+name: "Temporary: between two notifications"
 on: [push]
 permissions:
   contents: read
@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
-        again: [1, 2]
+        os: [windows-2022]
+        again: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6

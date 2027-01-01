@@ -189,7 +189,7 @@ function Pic($name, $h, $margin = 6) {
   $b = New-Object Drawing.Bitmap $w, $hh; [Drawing.Graphics]::FromImage($b).CopyFromScreen($x, $y, 0, 0, $b.Size); $m = New-Object IO.MemoryStream; $b.Save($m, $codec, $quality)
   $t = [Convert]::ToBase64String($m.ToArray()); for ($i = 0; $i -lt $t.Length; $i += 8000) { "PIC ${name}: " + $t.Substring($i, [math]::Min(8000, $t.Length - $i)) }
 }
-# How long after its texts does the field of a notification come?
+# What is in the window of notifications between one that was dismissed and the next?
 [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
 Loud
 $who = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'; $maker = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($who)
@@ -206,11 +206,11 @@ public static class T {
     while (w.ElapsedMilliseconds < 9000) {
       var h = Toast(); var kinds = "";
       if (h != IntPtr.Zero) try {
-        foreach (AutomationElement e in AutomationElement.FromHandle(h).FindAll(TreeScope.Descendants, System.Windows.Automation.Condition.TrueCondition)) { var c = e.Current; if (c.Name == title) kinds += "title "; if (c.ControlType == ControlType.Edit) kinds += "FIELD "; if (c.ControlType == ControlType.Button) kinds += "b:" + c.AutomationId + " "; }
+        foreach (AutomationElement e in AutomationElement.FromHandle(h).FindAll(TreeScope.Descendants, System.Windows.Automation.Condition.TrueCondition)) { var c = e.Current; if (c.AutomationId == "NormalToastView") kinds += "VIEW "; if (c.ControlType == ControlType.Text && c.AutomationId != "SenderName") kinds += "'" + (c.Name.Length > 12 ? c.Name.Substring(0, 12) : c.Name) + "' "; if (c.ControlType == ControlType.Edit) kinds += "FIELD "; if (c.ControlType == ControlType.Button && c.AutomationId != "SettingsButton") kinds += "b:" + (c.AutomationId == "VerbButton" ? c.Name : c.AutomationId) + " "; }
       } catch { }
       var n = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "NOIR", "NOIR Notification"); int cl = 0; if (h != IntPtr.Zero) DwmGetWindowAttribute(h, 14, out cl, 4);
       var now = (h != IntPtr.Zero && IsWindowVisible(h) && cl == 0 ? "windows " : "") + (IsWindowVisible(n) ? "NOIR " : "") + kinds;
-      if (now != last) { if (first == 0 && kinds.Contains("title")) first = w.ElapsedMilliseconds; log.Add((w.ElapsedMilliseconds - first) + " ms: " + now.Trim()); last = now; }
+      if (now != last) { if (first == 0 && kinds.Contains(title)) first = w.ElapsedMilliseconds; log.Add(w.ElapsedMilliseconds + " ms: " + now.Trim()); last = now; }
       if (first > 0 && w.ElapsedMilliseconds - first > 1200) break;
       Thread.Sleep(5);
     }
@@ -218,9 +218,11 @@ public static class T {
   }
 }
 "@
-foreach ($i in 1..14) {
+foreach ($i in 1..12) {
+  Toast "Three $i" "<action content='Open display' activationType='protocol' arguments='ms-settings:display'/><action content='Later' activationType='system' arguments='dismiss'/>"
+  [void](Until 9 { [F]::Shown("NOIR Notification") }); Start-Sleep 1; $ok = Press "NOIR Notification" "Dismiss"; [void](Until 4 { -not [F]::Shown("NOIR Notification") })
   Toast "Answer $i" "<input id='t' type='text' placeHolderContent='Reply'/><action content='Send' arguments='x'/>"
-  "$i`: $([T]::Watch("Answer $i"))"
+  "$i, dismissed $ok`: $([T]::Watch("Answer $i"))"
   Start-Sleep 7
 }
 Start-Process $Exe exit; Start-Sleep 3
