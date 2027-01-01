@@ -1,20 +1,30 @@
-name: "Temporary: the notification panel while a pop-up goes"
+name: "Temporary: who has the keyboard after a click on a pop-up"
 on: [push]
 permissions:
   contents: read
-  actions: read
 jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo build --release --locked
+      - run: dotnet publish app -c Release -o out
+      - uses: actions/upload-artifact@v7
+        with: { name: noir-probe, path: out/NOIR.exe }
   look:
+    needs: build
     timeout-minutes: 9
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        run: [53058924665, 53062315755]
+        mode: [0, 1, 2, 3, 4, 5]
     runs-on: ${{ matrix.os }}
+    env:
+      NOIR_PROBE: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
-        with: { name: noir-probe, path: out, run-id: "${{ matrix.run }}", github-token: "${{ github.token }}" }
+        with: { name: noir-probe, path: out }
       - run: tests\probe.ps1 notes
         shell: powershell

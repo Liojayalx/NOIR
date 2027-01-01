@@ -193,7 +193,7 @@ function Pic($name, $h, $margin = 6) {
 [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
 Loud
 $who = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'; $maker = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($who)
-function Toast($title) { $x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$title</text><text>A line of text</text></binding></visual></toast>"); $maker.Show((New-Object Windows.UI.Notifications.ToastNotification $x)) }
+function Toast($title) { $x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$title</text><text>A line of text</text></binding></visual><actions><action content='Open display' activationType='protocol' arguments='ms-settings:display'/><action content='Later' activationType='system' arguments='dismiss'/></actions></toast>"); $maker.Show((New-Object Windows.UI.Notifications.ToastNotification $x)) }
 Add-Type @"
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class T {
@@ -203,30 +203,36 @@ public static class T {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int r, int n);
+  [StructLayout(LayoutKind.Sequential)] struct GUI { public int Size, Flags; public IntPtr Active, Focus, Capture, Menu, Move, Caret; public int A, B, C, D; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(int t, ref GUI g);
+  static string Name(IntPtr h) { if (h == IntPtr.Zero) return "nothing"; var t = new StringBuilder(60); var c = new StringBuilder(60); GetWindowText(h, t, 60); GetClassName(h, c, 60); return c.ToString().Replace("Windows.UI.Core.CoreWindow", "CORE") + "/" + t; }
   static readonly Stopwatch w = Stopwatch.StartNew(); static readonly List<string> log = new List<string>(); static volatile bool on;
   static IntPtr Noir(string t) { return FindWindowEx(IntPtr.Zero, IntPtr.Zero, "NOIR", t); }
   public static void Say(string s) { lock (log) log.Add("[" + s + "]"); }
   public static void Start() { lock (log) log.Clear(); w.Restart(); on = true; new Thread(() => { var last = ""; while (on) {
-    var f = GetForegroundWindow(); var t = new StringBuilder(60); var c = new StringBuilder(60); GetWindowText(f, t, 60); GetClassName(f, c, 60);
+    var f = GetForegroundWindow(); var g = new GUI(); g.Size = Marshal.SizeOf(g); GetGUIThreadInfo(0, ref g);
     var b = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Windows.UI.Core.CoreWindow", "New notification"); int cl = 0; if (b != IntPtr.Zero) DwmGetWindowAttribute(b, 14, out cl, 4);
-    var now = (IsWindowVisible(Noir("NOIR Notifications")) ? "PANEL " : "") + (IsWindowVisible(Noir("NOIR Notification")) ? "popup " : "") + "banner:" + (b == IntPtr.Zero ? "none" : (IsWindowVisible(b) ? "shown" : "hidden") + (cl != 0 ? "+" + cl : "")) + " keyboard:" + c + "/" + t;
+    var now = (IsWindowVisible(Noir("NOIR Notifications")) ? "PANEL " : "") + (IsWindowVisible(Noir("NOIR Notification")) ? "popup " : "") + "banner:" + (b == IntPtr.Zero ? "none" : (IsWindowVisible(b) ? "shown" : "hidden") + (cl != 0 ? "+" + cl : "")) + " front:" + Name(f) + (g.Focus == f ? "" : " focus:" + Name(g.Focus));
     if (now != last) { lock (log) log.Add(w.ElapsedMilliseconds + " " + now); last = now; } Thread.Sleep(3); } }).Start(); }
   public static string Stop() { on = false; Thread.Sleep(30); lock (log) return string.Join(" | ", log); }
 }
 "@
 
-function Try-List($what) {
+function Pop($t) { Toast $t; [void](Until 12 { [F]::Shown("NOIR Notification") }); Start-Sleep 1 }
+function Gone { [void](Until 12 { -not [F]::Shown("NOIR Notification") }); Start-Sleep 8 }
+Set-Content "$env:TEMP\pad.txt" ""; $p = Start-Process notepad "$env:TEMP\pad.txt" -PassThru; [void](Until 10 { $p.Refresh(); $p.MainWindowHandle -ne $none }); $pad = $p.MainWindowHandle
+function Hit-It($what, $name, $mouse) {
+  [F]::Front($pad); Start-Sleep -Milliseconds 300; $was = [F]::TextIn($pad); Pop $what
+  [T]::Start(); if ($mouse) { Point (Thing "NOIR Notification" $name); [T]::Say("click"); [F]::Click(2) } else { [T]::Say("press"); [void](Press "NOIR Notification" $name) }
+  Start-Sleep -Milliseconds 400; [T]::Say("x"); [F]::Keys(0x58); Start-Sleep -Milliseconds 1200; $now = [F]::TextIn($pad)
+  "$what, $name by $(if ($mouse) { 'mouse' } else { 'keyboard' })`: typed arrives $($now.Length -gt $was.Length) $([T]::Stop())"
+  Get-Process SystemSettings -ErrorAction Ignore | Stop-Process -Force; Gone
+}
+Hit-It "A" "Dismiss" $true; Hit-It "B" "Dismiss" $false; Hit-It "C" "Later" $true; Hit-It "D" "Open display" $true; Hit-It "E" "Open display" $false; Hit-It "F" "Dismiss" $true
+[F]::Front($pad); Pop "G"; [void](Press "NOIR Notification" "Dismiss"); [void](Until 4 { -not [F]::Shown("NOIR Notification") }); Pop "H"
+foreach ($i in 1..4) {
   [T]::Start(); [T]::Say("open"); [void](Press "NOIR Bar" "*otification*"); [void](Until 4 { [F]::Shown("NOIR Notifications") }); Start-Sleep 1; $front = [F]::GetForegroundWindow() -eq [F]::Noir("NOIR Notifications")
   [T]::Say("esc"); [F]::Keys(0x1B); Start-Sleep 1; $open = [F]::Shown("NOIR Notifications")
-  "$what`: keyboard $front, closed by Esc $(-not $open) $([T]::Stop())"; if ($open) { [void](Press "NOIR Bar" "*otification*"); Start-Sleep 1 }
+  "panel $i`: in front $front, closed by Esc $(-not $open) $([T]::Stop())"; if ($open) { [void](Press "NOIR Bar" "*otification*"); Start-Sleep 1 }; Start-Sleep 4
 }
-function Pop($t) { Toast $t; [void](Until 12 { [F]::Shown("NOIR Notification") }) }
-function Cross { Start-Sleep 1; [void](Press "NOIR Notification" "Dismiss"); [void](Until 4 { -not [F]::Shown("NOIR Notification") }) }
-foreach ($i in 1..3) {
-  Try-List "$i nothing"; Start-Sleep 1
-  Pop "A$i"; Start-Sleep 2; Try-List "$i one is there"; [void](Until 12 { -not [F]::Shown("NOIR Notification") }); Start-Sleep 2
-  Pop "B$i"; Cross; Try-List "$i dismissed just now"; Start-Sleep 2
-  Pop "C$i"; Cross; Start-Sleep 9; Try-List "$i dismissed 9 s ago"; Start-Sleep 2
-  Pop "D$i"; Cross; Pop "E$i"; Start-Sleep 2; Try-List "$i dismissed, and the next is there"; [void](Until 12 { -not [F]::Shown("NOIR Notification") }); Start-Sleep 2
-}
-Start-Process $Exe exit; Start-Sleep 3
+Stop-Process -Id $p.Id -Force; Start-Process $Exe exit; Start-Sleep 3
