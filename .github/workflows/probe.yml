@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        mode: [0, 1, 2, 3, 4, 5]
+        mode: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     env:
       NOIR_PROBE: ${{ matrix.mode }}

@@ -218,21 +218,30 @@ public static class T {
 }
 "@
 
-function Pop($t) { Toast $t; [void](Until 12 { [F]::Shown("NOIR Notification") }); Start-Sleep 1 }
-function Gone { [void](Until 12 { -not [F]::Shown("NOIR Notification") }); Start-Sleep 8 }
+
+$own = $env:NOIR_PROBE -eq 3
+if ($own) { Start-Process $Exe exit; [void](Until 20 { -not (Get-Process NOIR -ErrorAction Ignore) }); [void](New-Item HKCU:\Software\NOIR -Force -ErrorAction Ignore); Set-ItemProperty HKCU:\Software\NOIR Notes 0 -Type DWord; Start-Process $Exe; [void](Until 60 { [F]::Shown("NOIR Bar") }); Start-Sleep 5 }
+function Banner { $h = $none; while (($h = [F]::FindWindowEx($none, $h, "Windows.UI.Core.CoreWindow", "New notification")) -ne $none) { if ([F]::IsWindowVisible($h) -and [F]::Cloaked($h) -eq 0) { return $h } }; $none }
+function There { if ($own) { (Banner) -ne $none } else { [F]::Shown("NOIR Notification") } }
+function Pop($t) { Toast $t; [void](Until 12 { There }); Start-Sleep 1 }
+function Gone { [void](Until 12 { -not (There) }); Start-Sleep 8 }
 Set-Content "$env:TEMP\pad.txt" ""; $p = Start-Process notepad "$env:TEMP\pad.txt" -PassThru; [void](Until 10 { $p.Refresh(); $p.MainWindowHandle -ne $none }); $pad = $p.MainWindowHandle
 function Hit-It($what, $name, $mouse) {
   [F]::Front($pad); Start-Sleep -Milliseconds 300; $was = [F]::TextIn($pad); Pop $what
-  [T]::Start(); if ($mouse) { Point (Thing "NOIR Notification" $name); [T]::Say("click"); [F]::Click(2) } else { [T]::Say("press"); [void](Press "NOIR Notification" $name) }
-  Start-Sleep -Milliseconds 400; [T]::Say("x"); [F]::Keys(0x58); Start-Sleep -Milliseconds 1200; $now = [F]::TextIn($pad)
-  "$what, $name by $(if ($mouse) { 'mouse' } else { 'keyboard' })`: typed arrives $($now.Length -gt $was.Length) $([T]::Stop())"
-  Get-Process SystemSettings -ErrorAction Ignore | Stop-Process -Force; Gone
+  $b = if ($own) { $b = $null; if ((Banner) -ne $none) { foreach ($e in $A::FromHandle((Banner)).FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition)) { $c = $e.Current; if (($name -eq "Dismiss" -and $c.AutomationId -eq "DismissButton") -or ($c.Name -eq $name -and $c.ControlType -eq [Windows.Automation.ControlType]::Button)) { $b = [pscustomobject]@{ Rect = $c.BoundingRectangle }; break } } }; $b } else { Thing "NOIR Notification" $name }
+  if (-not $b) { "$what, $name`: not found"; return }
+  [T]::Start(); if ($mouse) { Point $b; Start-Sleep -Milliseconds 200; [T]::Say("click"); [F]::Click(2) } else { [T]::Say("press"); [void](Press "NOIR Notification" $name) }
+  Start-Sleep -Milliseconds 400; [T]::Say("x"); [F]::Keys(0x58); Start-Sleep -Milliseconds 400; $a = [F]::TextIn($pad).Length - $was.Length; Start-Sleep -Milliseconds 1600; [T]::Say("y"); [F]::Keys(0x59); Start-Sleep -Milliseconds 400; $now = [F]::TextIn($pad).Length - $was.Length
+  "$what, $name by $(if ($mouse) { 'mouse' } else { 'keyboard' })`: typed at once $a of 1, later $now of 2 $([T]::Stop())"
+  [F]::Move(300, 400); Get-Process SystemSettings -ErrorAction Ignore | Stop-Process -Force; Gone
 }
-Hit-It "A" "Dismiss" $true; Hit-It "B" "Dismiss" $false; Hit-It "C" "Later" $true; Hit-It "D" "Open display" $true; Hit-It "E" "Open display" $false; Hit-It "F" "Dismiss" $true
-[F]::Front($pad); Pop "G"; [void](Press "NOIR Notification" "Dismiss"); [void](Until 4 { -not [F]::Shown("NOIR Notification") }); Pop "H"
-foreach ($i in 1..4) {
-  [T]::Start(); [T]::Say("open"); [void](Press "NOIR Bar" "*otification*"); [void](Until 4 { [F]::Shown("NOIR Notifications") }); Start-Sleep 1; $front = [F]::GetForegroundWindow() -eq [F]::Noir("NOIR Notifications")
-  [T]::Say("esc"); [F]::Keys(0x1B); Start-Sleep 1; $open = [F]::Shown("NOIR Notifications")
-  "panel $i`: in front $front, closed by Esc $(-not $open) $([T]::Stop())"; if ($open) { [void](Press "NOIR Bar" "*otification*"); Start-Sleep 1 }; Start-Sleep 4
+Hit-It "A" "Dismiss" $true; Hit-It "C" "Later" $true; Hit-It "D" "Open display" $true; if (-not $own) { Hit-It "B" "Dismiss" $false; Hit-It "E" "Later" $false }; Hit-It "F" "Dismiss" $true
+if (-not $own) {
+  [F]::Front($pad); Pop "G"; [void](Press "NOIR Notification" "Dismiss"); [void](Until 4 { -not [F]::Shown("NOIR Notification") }); Pop "H"
+  foreach ($i in 1..4) {
+    [T]::Start(); [T]::Say("open"); [void](Press "NOIR Bar" "*otification*"); [void](Until 4 { [F]::Shown("NOIR Notifications") }); Start-Sleep 1; $front = [F]::GetForegroundWindow() -eq [F]::Noir("NOIR Notifications")
+    [T]::Say("esc"); [F]::Keys(0x1B); Start-Sleep 1; $open = [F]::Shown("NOIR Notifications")
+    "panel $i`: in front $front, closed by Esc $(-not $open) $([T]::Stop())"; if ($open) { [void](Press "NOIR Bar" "*otification*"); Start-Sleep 1 }; Start-Sleep 4
+  }
 }
 Stop-Process -Id $p.Id -Force; Start-Process $Exe exit; Start-Sleep 3

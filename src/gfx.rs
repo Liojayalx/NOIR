@@ -1044,7 +1044,7 @@ fn render(h: HWND, host: &Host) {
         }
         drop(view);
         if ask {
-            crate::shell::activate(h);
+            take_keyboard(h);
         }
     }
 }
@@ -1069,6 +1069,12 @@ pub fn fade_out(h: HWND) {
     redraw(h);
 }
 
+/// In front alone is not enough: after an opening for which Windows refused the keyboard, keys would reach no window at all.
+fn take_keyboard(h: HWND) {
+    crate::shell::activate(h);
+    unsafe { _ = SetFocus(Some(h)) };
+}
+
 pub fn show(h: HWND, activate: bool) {
     if !visible(h) {
         if let Some(Ok(mut st)) = host(h).map(|x| x.st.try_borrow_mut()) {
@@ -1080,7 +1086,7 @@ pub fn show(h: HWND, activate: bool) {
     }
     unsafe { _ = ShowWindow(h, if activate { SW_SHOW } else { SW_SHOWNOACTIVATE }) };
     if activate {
-        crate::shell::activate(h);
+        take_keyboard(h);
         // Windows can refuse it, such as when a key of the shortcut goes up at that moment.
         let refused = unsafe { GetForegroundWindow() } != h;
         if let Some(Ok(mut st)) = host(h).map(|x| x.st.try_borrow_mut()) {

@@ -133,7 +133,7 @@ struct Toast {
 }
 
 struct Reader {
-    uia: IUIAutomation,
+    uia: IUIAutomation2,
     all: IUIAutomationCondition,
     wanted: IUIAutomationCacheRequest,
 }
@@ -141,7 +141,8 @@ struct Reader {
 impl Reader {
     fn new() -> Result<Self> {
         unsafe {
-            let uia: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+            let uia: IUIAutomation2 = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
+            uia.SetAutoSetFocus(false)?; // Otherwise Windows' own window takes the keyboard when one of its buttons is pressed.
             let wanted = uia.CreateCacheRequest()?;
             for p in [UIA_NamePropertyId, UIA_AutomationIdPropertyId, UIA_ControlTypePropertyId] {
                 wanted.AddProperty(p)?;
@@ -211,38 +212,11 @@ impl Toast {
             Press::Button(i) => self.buttons.get(i),
         };
         unsafe {
-            let probe: u32 = std::env::var("NOIR_PROBE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-            let before = GetForegroundWindow();
             // Only the program behind the last click may bring another one to the front.
-            if probe != 1 || e.is_none_or(|e| *e != self.dismiss) {
+            if std::env::var("NOIR_PROBE").is_ok_and(|v| v != "2") || e.is_none_or(|e| *e != self.dismiss) {
                 _ = AllowSetForegroundWindow(ASFW_ANY);
             }
-            let r = e.ok_or(E_FAIL)?.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?.Invoke();
-            if probe >= 2 {
-                std::thread::sleep(Duration::from_millis(40));
-                let now = GetForegroundWindow();
-                if is_banner(now) {
-                    match probe {
-                        2 => crate::shell::activate(before),
-                        3 => SwitchToThisWindow(before, true),
-                        4 => {
-                            use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-                            let (me, it) = (GetCurrentThreadId(), GetWindowThreadProcessId(now, None));
-                            _ = AttachThreadInput(me, it, true);
-                            _ = SetForegroundWindow(before);
-                            _ = AttachThreadInput(me, it, false);
-                        }
-                        _ => {
-                            crate::shell::send_keys(&[
-                                (windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY(0x87), true),
-                                (windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY(0x87), false),
-                            ]);
-                            _ = SetForegroundWindow(before);
-                        }
-                    }
-                }
-            }
-            r
+            e.ok_or(E_FAIL)?.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?.Invoke()
         }
     }
 }
