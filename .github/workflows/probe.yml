@@ -1,0 +1,20 @@
+name: "Temporary: the notification panel while a pop-up goes"
+on: [push]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  look:
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        run: [53058924665, 53062315755]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with: { name: noir-probe, path: out, run-id: "${{ matrix.run }}", github-token: "${{ github.token }}" }
+      - run: tests\probe.ps1 notes
+        shell: powershell
