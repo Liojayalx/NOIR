@@ -5,6 +5,10 @@ function Check($what, $ok) { if (-not $ok) { throw "Wrong: $what" }; "ok: $what"
 function Get-Settings { [IO.File]::ReadAllText($settings) | ConvertFrom-Json }
 function Flat($s) { ConvertTo-Json -InputObject $s -Depth 99 -Compress }
 
+# One file that is missing, and Seelen does not load the theme at all.
+$named = Get-ChildItem seelen -Recurse -Filter metadata.yml | ForEach-Object { $at = $_.DirectoryName; Select-String "!include (\S+)" $_.FullName | ForEach-Object { Join-Path $at $_.Matches[0].Groups[1].Value } }
+Check "all $($named.Count) files that the theme and the wallpapers name are there" ($named.Count -ge 20 -and -not ($named | Where-Object { -not (Test-Path $_) }))
+
 Copy-Item seelen\Install.cmd $env:TEMP
 Check "started inside a ZIP file it says what to do" ("$(cmd /c "$env:TEMP\Install.cmd < nul")" -match "extract the whole ZIP")
 Check "without Seelen nothing is written" ("$(seelen\install.ps1)" -match "not here yet" -and -not (Test-Path $env:APPDATA))
