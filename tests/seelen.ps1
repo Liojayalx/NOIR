@@ -5,6 +5,8 @@ function Check($what, $ok) { if (-not $ok) { throw "Wrong: $what" }; "ok: $what"
 function Get-Settings { [IO.File]::ReadAllText($settings) | ConvertFrom-Json }
 function Flat($s) { ConvertTo-Json -InputObject $s -Depth 99 -Compress }
 
+Copy-Item seelen\Install.cmd $env:TEMP
+Check "started inside a ZIP file it says what to do" ("$(cmd /c "$env:TEMP\Install.cmd < nul")" -match "extract the whole ZIP")
 Check "without Seelen nothing is written" ("$(seelen\install.ps1)" -match "not here yet" -and -not (Test-Path $env:APPDATA))
 
 [void](New-Item (Split-Path $bar), "$data\themes\mine" -ItemType Directory -Force)

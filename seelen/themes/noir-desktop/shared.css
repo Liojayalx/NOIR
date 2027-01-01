@@ -53,6 +53,9 @@ body {
   --color-gray-900: color-mix(in srgb, var(--noir-tint) 6%, white);
   --color-red-100: #3a1518;
   --color-red-600: #ff7b72;
+  --color-red-800: #ff7b72;
+  --color-blue-800: #7cb3ff;
+  --color-blue-900: #7cb3ff;
   --color-yellow-800: #f2cc60;
 
   --radius-xs: 4px;

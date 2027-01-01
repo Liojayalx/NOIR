@@ -18,7 +18,8 @@ Nothing in Seelen UI itself is changed or copied. These are only files for its t
 3. Extract the ZIP file and double-click `Install.cmd`. Seelen restarts by itself. If Windows warns you because the file is not
    signed, choose **More info** → **Run anyway**.
 
-**Colors:** Seelen's settings → Resources → Themes → NOIR → *Color theme*. **Wallpapers:** Seelen's settings → Wallpaper Manager.
+**Colors:** Seelen's settings → Resources → Themes → the gear next to NOIR → *Color theme* → **Save**.
+**Wallpapers:** Seelen's settings → Wallpaper Manager → *Default wallpaper or collection* → **Save**.
 
 `Undo.cmd` takes everything out again and gives you back your own bar, dock, theme and wallpaper. Other things you changed in
 Seelen in the meantime stay. Your old files are in `%AppData%\com.seelen.seelen-ui\before-noir` until then.
