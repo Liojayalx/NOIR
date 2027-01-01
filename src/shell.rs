@@ -483,7 +483,10 @@ fn watch_explorer() {
 fn command(s: &Surfaces, c: Cmd, arg: isize) {
     let toggle = |h| if gfx::visible(h) { gfx::fade_out(h) } else { poke(h, 0) };
     match c {
-        Cmd::Launcher => apps::launch(apps::LAUNCHER),
+        Cmd::Launcher => {
+            say("launcher ordered");
+            apps::launch(apps::LAUNCHER)
+        }
         Cmd::Settings => apps::launch(apps::SETTINGS),
         Cmd::Files => apps::launch(apps::FILES),
         Cmd::Suite => toggle(s.suite),
@@ -1168,7 +1171,7 @@ fn probe() -> &'static str {
     static P: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| std::env::var("NOIR_PROBE").unwrap_or_default());
     &P
 }
-fn say(s: &str) {
+pub fn say(s: &str) {
     use std::io::Write;
     let p = std::env::temp_dir().join("noir-probe.txt");
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
@@ -1252,11 +1255,13 @@ fn swallow(vk: VIRTUAL_KEY, down: bool) -> bool {
             if !win || now - last > 1100 {
                 LONE_WIN.set(!(ctrl || alt || shift));
             }
+            say(&format!("win down, lone {} (win {win} ctrl {ctrl} alt {alt} shift {shift}, last {})", LONE_WIN.get(), now - last));
             false
         }
         VK_LWIN | VK_RWIN => {
             // Release Win ourselves, with a dummy key before it, so the stock Start menu never opens.
             send_keys(&[(NOTHING_KEY, true), (NOTHING_KEY, false), (vk, false)]);
+            say(&format!("win up, lone {}", LONE_WIN.get()));
             if LONE_WIN.replace(false) {
                 post(Cmd::Launcher, 0);
             }

@@ -472,6 +472,7 @@ public partial class MainWindow : Window
     public void Open()
     {
         // Clicking the tray icon first closes the drawer by taking focus; that click must not open it again.
+        Noir.App.Note($"open, was {open}");
         if (open || DateTime.UtcNow - closedAt < TimeSpan.FromMilliseconds(250)) return;
         open = true;
         if (settings.Count == 0) NameSettings();
@@ -486,8 +487,10 @@ public partial class MainWindow : Window
         Show("All");
         Scroller.ScrollToTop();
         Show();
+        Noir.App.Note("shown");
         Activate();
         Noir.App.Front(handle);
+        Noir.App.Note("in front");
         Search.Focus();
         Animate(to: 1);
     }
@@ -495,6 +498,7 @@ public partial class MainWindow : Window
     /// <summary>Fades out and hides, and then does something if asked to.</summary>
     async void Close(bool restoreFocus, Action? then = null)
     {
+        Noir.App.Note($"close, was {open}, {new System.Diagnostics.StackTrace().ToString().Split('\n').Skip(1).Take(7).Aggregate("", (x, y) => x + y.Trim().Split('(')[0] + " < ")}");
         if (!open) return;
         open = false;
         closedAt = DateTime.UtcNow;

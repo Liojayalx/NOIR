@@ -540,7 +540,8 @@ pub fn tell(ask: &str) {
         }
         let text: Vec<u16> = ask.encode_utf16().collect();
         let data = COPYDATASTRUCT { dwData: 0, cbData: text.len() as u32 * 2, lpData: text.as_ptr() as _ };
-        SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&data as *const _ as isize), SMTO_ABORTIFHUNG, 1000, None);
+        let r = SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&data as *const _ as isize), SMTO_ABORTIFHUNG, 1000, None);
+        crate::shell::say(&format!("told {ask}: {}", r.0));
     }
 }
 

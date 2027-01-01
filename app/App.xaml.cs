@@ -241,8 +241,11 @@ public partial class App : Application
         var ask = Marshal.PtrToStringUni(data.Text, data.Size / 2);
         Dispatcher.BeginInvoke(() => Do(ask)); // The sender is waiting for an answer.
         handled = true;
+        Note("heard " + ask);
         return 1;
     }
+
+    public static void Note(string s) { try { lock (typeof(App)) File.AppendAllText(Path.Combine(Path.GetTempPath(), "noir-probe2.txt"), Environment.TickCount64 % 1000000 + " " + s + "\n"); } catch { } }
 
     [StructLayout(LayoutKind.Sequential)] struct COPYDATA { public IntPtr Kind; public int Size; public IntPtr Text; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "FindWindowExW")] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? kind, string? title);

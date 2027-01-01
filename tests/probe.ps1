@@ -95,17 +95,36 @@ $work = Work
 $tmp = Join-Path $env:TEMP "noir-recover"; [void](New-Item $tmp -ItemType Directory -Force)
 
 
-$note = "$env:TEMP\noir-probe.txt"; Start-Noir; [void](Until 30 { $script:drawer = [R]::FindWindowEx($none, $none, $any, "NOIR // LAUNCH"); $script:drawer -ne $none })
-function Ms { [Environment]::TickCount % 1000000 }
-$missed = 0; $second = 0
-foreach ($i in 1..10) {
-  Set-Content $note ""; $p = Get-Process -Id (Desktop); $a = Ms
-  [void][R]::NtSuspendProcess($p.Handle); $t = [Diagnostics.Stopwatch]::StartNew()
-  1..12 | ForEach-Object { if ($t.Elapsed.TotalSeconds -lt 8) { [R]::Press(0x87) } }
-  [void][R]::NtResumeProcess($p.Handle); $b = Ms; Start-Sleep 2; $c = Ms; [R]::Press(0x5B)
-  $ok = Until 5 { [R]::IsWindowVisible($drawer) }
-  if (-not $ok) { $missed++; $n = (Get-Content $note | Where-Object { $_ }) -join ', '; [R]::Press(0x1B); Start-Sleep 2; [R]::Press(0x5B); $two = Until 5 { [R]::IsWindowVisible($drawer) }; if ($two) { $second++ }; "MISSED $i, the second time $two. Frozen at $a, free at $b, Win at $c`: $n" } elseif ($i -le 2) { "GOOD $i. Frozen at $a, free at $b, Win at $c`: $((Get-Content $note | Where-Object { $_ }) -join ', ')" }
-  if ([R]::IsWindowVisible($drawer)) { [R]::Press(0x5B); [void](Until 5 { -not [R]::IsWindowVisible($drawer) }) }; Start-Sleep 1
+Add-Type @"
+using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text; using System.Threading;
+public static class W {
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  public static int Late; public static bool Seen;
+  // What becomes of a window, as the test would see it every 200 ms.
+  public static string See(IntPtr h, int ms) {
+    var w = Stopwatch.StartNew(); var log = new List<string>(); string last = ""; long next = 0; Seen = false; Late = -1;
+    while (w.ElapsedMilliseconds < ms) {
+      bool v = IsWindowVisible(h); if (w.ElapsedMilliseconds >= next) { next += 200; if (v && !Seen) { Seen = true; } } if (v && Late < 0) Late = (int)w.ElapsedMilliseconds;
+      var f = GetForegroundWindow(); var c = new StringBuilder(50); var t = new StringBuilder(30); GetClassName(f, c, 50); GetWindowText(f, t, 30);
+      var now = (v ? "DRAWER" : "no drawer") + ", front " + c + "/" + t; if (now != last) { log.Add(Environment.TickCount % 1000000 + " " + now); last = now; }
+      if (Seen && w.ElapsedMilliseconds > Late + 600) break; Thread.Sleep(5);
+    }
+    return string.Join(" | ", log);
+  }
 }
-"MODE $env:NOIR_PROBE`: died $missed of 10"
-Stop-Noir
+"@
+$one = "$env:TEMP\noir-probe.txt"; $two = "$env:TEMP\noir-probe2.txt"; $missed = 0; $times = @()
+function Ms { [Environment]::TickCount % 1000000 }
+foreach ($i in 1..13) {
+  Remove-Item $one, $two -ErrorAction Ignore; $s = Ms; Start-Noir; [void](Until 30 { $script:drawer = [R]::FindWindowEx($none, $none, $any, "NOIR // LAUNCH"); $script:drawer -ne $none })
+  $p = Get-Process -Id (Desktop); $a = Ms
+  if ($i % 4) { [void][R]::NtSuspendProcess($p.Handle); $t = [Diagnostics.Stopwatch]::StartNew(); 1..12 | ForEach-Object { if ($t.Elapsed.TotalSeconds -lt 8) { [R]::Press(0x87) } }; [void][R]::NtResumeProcess($p.Handle); $b = Ms; Start-Sleep 2 } else { $b = 0 }
+  $c = Ms; [R]::Press(0x5B); $log = [W]::See($drawer, 5000); $times += [W]::Late
+  if (-not [W]::Seen) { $missed++; "MISSED $i, in sight after $([W]::Late) ms. Start $s, frozen at $a, free at $b, Win at $c. WINDOWS: $log"; "DESKTOP: $((Get-Content $one -ErrorAction Ignore | Where-Object { $_ }) -join ' | ')"; "APP: $((Get-Content $two -ErrorAction Ignore | Where-Object { $_ }) -join ' | ')" }
+  elseif ($i -eq 1) { "GOOD $i, in sight after $([W]::Late) ms. Start $s, frozen at $a, free at $b, Win at $c. WINDOWS: $log"; "DESKTOP: $((Get-Content $one -ErrorAction Ignore | Where-Object { $_ }) -join ' | ')"; "APP: $((Get-Content $two -ErrorAction Ignore | Where-Object { $_ }) -join ' | ')" }
+  Stop-Noir
+}
+"MODE taps: died $missed of 13. In sight after $($times -join ', ') ms"

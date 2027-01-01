@@ -1,4 +1,4 @@
-name: "Temporary: the keyboard hook after a freeze"
+name: "Temporary: where a tap on the Windows key gets lost"
 on: [push]
 permissions:
   contents: read
@@ -17,11 +17,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [old, new]
-        again: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        again: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     runs-on: windows-2022
     env:
-      NOIR_PROBE: ${{ matrix.mode }}
+      NOIR_PROBE: old
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
