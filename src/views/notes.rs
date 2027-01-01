@@ -31,8 +31,8 @@ const ALLOW: usize = 103;
 const BRIGHTNESS: usize = 104;
 const SNIP: usize = 105;
 const SWITCH: usize = 110;
-const NOTE: usize = 10_000;
-const REMOVE: usize = 20_000;
+const NOTE: usize = 1_000;
+const REMOVE: usize = 5_000;
 
 /// The switches that the settings app knows how to flip.
 const FOCUS: &str = "focus";
@@ -214,6 +214,10 @@ impl View for Notes {
             Ev::Middle(i) if i >= NOTE => _ = id((i - NOTE) % (REMOVE - NOTE)).map(notes::remove),
             _ => {}
         }
+    }
+
+    fn arrows(&self) -> bool {
+        true
     }
 
     fn flyout(&self) -> bool {

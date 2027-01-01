@@ -413,6 +413,8 @@ impl Drop for Surface {
 struct State {
     surface: Option<Surface>,
     hits: Vec<(R, usize)>,
+    /// What is at the edge of a list that goes on there, and which way to scroll when the Tab key gets to it.
+    edges: Vec<(usize, f32)>,
     /// What was written where, and the names of what shows no text, with whether the mouse shows them too.
     texts: RefCell<Vec<(R, String)>>,
     names: HashMap<usize, (String, bool)>,
@@ -602,8 +604,12 @@ impl Ui<'_> {
         *scroll = scroll.clamp(0., (all - h).max(0.));
         self.clip(r);
         self.clipped = Some(r);
-        for i in (*scroll / row) as usize..len.min(((*scroll + h) / row).ceil() as usize) {
+        let (from, to) = ((*scroll / row) as usize, len.min(((*scroll + h) / row).ceil() as usize));
+        for i in from..to {
+            let first = self.st.hits.len();
             draw(self, i, (x, y + i as f32 * row - *scroll, w, row));
+            let on = if i + 1 == to && to < len { -1. } else if i == from && from > 0 { 1. } else { continue };
+            self.st.edges.extend(self.st.hits[first..].iter().map(|x| (x.1, on)));
         }
         if all > h {
             self.fill((x + w - 3., y + h * *scroll / all, 3., h * h / all), a(WHITE, 0.25), 1.5);
@@ -980,6 +986,7 @@ fn render(h: HWND, host: &Host) {
         g.rt.BeginDraw();
         g.rt.Clear(None);
         st.hits.clear();
+        st.edges.clear();
         st.names.clear();
         st.sliders.clear();
         st.texts.borrow_mut().clear();
@@ -1132,6 +1139,7 @@ pub fn window(title: &str, floating: bool, (x, y, w, h): (i32, i32, i32, i32), v
             st: RefCell::new(State {
                 surface: None,
                 hits: vec![],
+                edges: vec![],
                 texts: Default::default(),
                 names: HashMap::new(),
                 sliders: HashMap::new(),
@@ -1412,8 +1420,12 @@ extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                             None => ids[if back { n - 1 } else { 0 }],
                         };
                         st.focus = focus;
+                        let edge = st.edges.iter().find(|x| x.0 == focus).map(|x| x.1);
                         drop(st);
-                        redraw(h);
+                        if let Some(d) = edge {
+                            send(Ev::Wheel(focus, d));
+                        }
+                        render(h, host);
                         crate::access::focused(h, focus);
                         return LRESULT(0);
                     }

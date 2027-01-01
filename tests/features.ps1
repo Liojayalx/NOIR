@@ -78,9 +78,9 @@ public static class F {
   public static List<string> Told = new List<string>();
   static List<NotifyIcon> icons = new List<NotifyIcon>();
   public static void Tray(int n) {
-    for (int i = 0; i < n; i++) {
-      var b = new Bitmap(16, 16); using (var g = Graphics.FromImage(b)) { g.Clear(Color.Transparent); g.FillEllipse(Brushes.White, 1, 1, 14, 14); g.DrawString(((char)('A' + i % 26)).ToString(), new Font("Arial", 7), Brushes.Black, 3, 2); }
-      var t = new NotifyIcon { Icon = Icon.FromHandle(b.GetHicon()), Text = "Probe " + i, Visible = true }; int k = i;
+    for (; n > 0; n--) {
+      int k = icons.Count; var b = new Bitmap(16, 16); using (var g = Graphics.FromImage(b)) { g.Clear(Color.Transparent); g.FillEllipse(Brushes.White, 1, 1, 14, 14); g.DrawString(((char)('A' + k % 26)).ToString(), new Font("Arial", 7), Brushes.Black, 3, 2); }
+      var t = new NotifyIcon { Icon = Icon.FromHandle(b.GetHicon()), Text = "Probe " + k, Visible = true };
       t.MouseClick += (s, e) => Told.Add("click " + k + " " + e.Button); t.MouseDoubleClick += (s, e) => Told.Add("double " + k); t.MouseMove += (s, e) => { if (!Told.Contains("move " + k)) Told.Add("move " + k); };
       icons.Add(t);
     }
@@ -298,7 +298,11 @@ if ($Part -eq "notes") {
   Check "one right after one that was dismissed shows once, in NOIR's style: Windows' own too $twice, the old one again $again" ($seen -and -not $twice -and -not $again)
   Check "the bell counts them: $((Thing 'NOIR Bar' '*otification*').Name)" (Until 8 { $b = Thing "NOIR Bar" "*otification*"; $b.Name -match "^\d+$" -and $b.Help -eq "$($b.Name) notifications" })
   [void](Press "NOIR Bar" "*otification*"); Check "the list: $(if (Until 4 { [F]::Shown('NOIR Notifications') }) { Start-Sleep 1; Names 'NOIR Notifications' })" ((Names "NOIR Notifications") -like "*Four*Clear all*" -or (Names "NOIR Notifications") -like "*Clear all*Four*")
-  $n = @(Things "NOIR Notifications" | Where-Object Name -eq "Dismiss").Count; [void](Press "NOIR Notifications" "Dismiss"); Check "one can be removed" (Until 6 { @(Things "NOIR Notifications" | Where-Object Name -eq "Dismiss").Count -eq $n - 1 })
+  # The list shows five of them and a half at a time.
+  function Count { [int](Thing "NOIR Bar" "*otification*").Name }
+  $n = Count; $at = @(1..(3 * $n + 12) | ForEach-Object { [F]::Keys(0x28); [F]::Pump(40); Things "NOIR Notifications" | Where-Object { $_.Focus -and $_.Name -like "*A line*" } | ForEach-Object { ($_.Name -split ", ")[1] } } | Select-Object -Unique)
+  Check "the arrow keys get to each of them: $($at -join ', '), of $n" ($at.Count -eq $n)
+  [void](Press "NOIR Notifications" "Dismiss"); Check "one can be removed" (Until 6 { (Count) -eq $n - 1 })
   [void](Press "NOIR Notifications" "Clear all"); Check "or all: $(if (Until 6 { (Names 'NOIR Notifications') -like '*Nothing new*' }) { 'none left' } else { Names 'NOIR Notifications' })" ((Names "NOIR Notifications") -like "*Nothing new*"); [F]::Keys(0x1B)
   # The switches above the list. This PC may have none of them, so one is made for the test: how Windows keeps the night light, off.
   $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default`$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate"; $was = (Get-ItemProperty $k -ErrorAction Ignore).Data
