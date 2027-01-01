@@ -1180,7 +1180,7 @@ fn keyboard_thread() {
             // would take keys from a remote desktop window, which hooks the keyboard after NOIR.
             // Every key, as asking resets it.
             let pressed = (0x08..0xff).filter(|&k| GetAsyncKeyState(k) & 1 != 0).count() > 0;
-            // Another program can have asked before, so after a pause, such as sleep, the hook is set again in any case.
+            // Windows tells only the first program that asks. After a pause, such as sleep, the hook is set again in any case.
             let now = GetTickCount64();
             let paused = now - std::mem::replace(&mut last, now) > 3000;
             if (paused || pressed && !HEARD.get())
