@@ -1,0 +1,16 @@
+name: "Temporary: the official Seelen UI on a test machine"
+on: [push]
+permissions:
+  contents: read
+jobs:
+  look:
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: tests\probe.ps1
+        shell: powershell
