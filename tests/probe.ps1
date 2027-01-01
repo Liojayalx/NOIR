@@ -33,6 +33,9 @@ public static class S {
   public static void Click(int x, int y, bool right) { Move(x, y); int d = right ? 8 : 2; mouse_event(d, 0, 0, 0, IntPtr.Zero); Thread.Sleep(50); mouse_event(d * 2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(50); }
   public static void Keys(params byte[] ks) { foreach (var k in ks) { keybd_event(k, 0, 0, IntPtr.Zero); Thread.Sleep(20); } Array.Reverse(ks); foreach (var k in ks) { keybd_event(k, 0, 2, IntPtr.Zero); Thread.Sleep(20); } }
   public static void Hold(byte k, bool down) { keybd_event(k, 0, down ? 0 : 2, IntPtr.Zero); Thread.Sleep(30); }
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+  public static bool Close(string title) { var h = FindWindow("#32770", title); if (h == IntPtr.Zero) return false; PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); return true; }
   public static string[] Windows(string process) {
     var l = new List<string>(); EnumWindows((h, x) => { int p; GetWindowThreadProcessId(h, out p); string n = ""; try { n = System.Diagnostics.Process.GetProcessById(p).ProcessName; } catch { } if (n != process) return true; var s = new StringBuilder(200); GetWindowText(h, s, 200); RECT r; GetWindowRect(h, out r); if (s.Length > 0) l.Add((IsWindowVisible(h) ? "shown " : "hidden ") + s + " " + r.L + "," + r.T + " " + (r.R - r.L) + "x" + (r.B - r.T)); return true; }, IntPtr.Zero); return l.ToArray();
   }
@@ -56,7 +59,7 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Runtime.Win
 function Shown($like) { [S]::Windows("seelen-ui") | Where-Object { $_ -like "shown *$like*" } | Select-Object -Last 1 }
 function Slu([string]$say) { $p = Start-Process $slu $say -PassThru -WindowStyle Hidden; if (-not $p.WaitForExit(5000)) { Say "slu $say does not answer"; $p.Kill() } elseif ($p.ExitCode) { Say "slu $say ended with $($p.ExitCode)" } }
 # After a start: the bar, and the box that says it runs as administrator, which only test machines see.
-function Ready($what) { $up = Until 40 { Shown "Toolbar" }; $box = Until 9 { Shown "Running as" }; [S]::Keys(0x0D); [void](Until 5 { -not (Shown "Running as") }); Say "$what`: bar $up, box $box"; Start-Sleep 2 }
+function Ready($what) { $up = Until 40 { Shown "Toolbar" }; $box = Until 9 { [S]::Close("Running as Administrator") }; [void][S]::Close("System Properties"); Say "$what`: bar $up, box $box"; Start-Sleep 2 }
 # The window of a part, or the whole screen, with something around it.
 function Shot($name, $title) {
   $w = if ($title) { [void](Until 5 { Shown $title }); Start-Sleep -Milliseconds 900; Shown $title }
@@ -71,6 +74,10 @@ function Press($window, $name) {
 function Json { [IO.File]::ReadAllText("$data\settings.json") | ConvertFrom-Json }
 
 if ($Look -notin "default", "noir") { [void](New-Item $data -ItemType Directory -Force); [IO.File]::WriteAllText("$data\settings.json", "{`"byTheme`":{`"@noir/theme`":{`"--noir-theme`":`"$Look`"}}}") }
+# What a PC has and these machines do not: a night light, and the permission to read notifications.
+$k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default`$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate"
+[void](New-Item $k -Force); Set-ItemProperty $k Data ([byte[]](0x43, 0x42, 0x01, 0, 0x0A, 0x02, 0x01, 0, 0x2A, 0x06, 0xB1, 0xC1, 0xE2, 0xA7, 0x06, 0x2A, 0x2B, 0x0E, 0x13, 0x43, 0x42, 0x01, 0, 0xD0, 0x0A, 0x02, 0xC6, 0x14, 0xAC, 0xE7, 0x82, 0xAF, 0xE1, 0xB5, 0xE9, 0xEC, 0x01, 0, 0, 0, 0)) -Type Binary
+$k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener"; [void](New-Item $k -Force); Set-ItemProperty $k Value Allow
 Start-Process $exe.FullName; Ready "first start"
 if ($Look -ne "default") {
   Copy-Item $data "$env:TEMP\first" -Recurse -ErrorAction Ignore; $id = (Get-Process seelen-ui).Id -join ","
@@ -87,9 +94,11 @@ foreach ($id in $Parts.Split(",")) {
     "windows" { Set-Content "$env:TEMP\one.txt" "one"; [void](Start-Process notepad "$env:TEMP\one.txt" -PassThru); [void](Start-Process mspaint -PassThru); Start-Sleep 3 }
     "dock" { [S]::Move(960, 1040); Start-Sleep 2; Shot "dockhover"; foreach ($x in 860, 900, 940, 980, 1020, 1060) { [S]::Move($x, 1045); Start-Sleep -Milliseconds 1300; if (Shown "review") { break } }; Shot "dockpreview"; [S]::Click(960, 1045, $true); Start-Sleep 2; Shot "dockmenu"; [S]::Keys(0x1B) }
     "switcher" { Slu "task-switcher select-next-task"; Start-Sleep 2; Shot $n; [S]::Keys(0x1B) }
+    { $_ -in "power-menu", "workspaces-viewer" } { Slu "widget trigger @seelen/$id"; Start-Sleep 3; Shot $n; [S]::Keys(0x1B); Start-Sleep 1 }
+    "shortcut" { Slu 'popup internal-set-shortcut "[\"Win\",\"K\"]"'; Start-Sleep 3; Shot "dialog"; [S]::Windows("seelen-ui") | Where-Object { $_ -like "shown*" } }
     "search" { Slu "widget trigger @seelen/apps-menu"; [void](Until 5 { Shown "Apps Menu" }); Start-Sleep 1; [S]::Keys(0x4E); [S]::Keys(0x4F); [S]::Keys(0x54); Start-Sleep 1; Shot $n "Apps Menu"; [S]::Keys(0x1B) }
     "clicks" { [S]::Click(960, 14, $false); Start-Sleep 2; [S]::Pic("clickclock", 620, 0, 680, 400); [S]::Keys(0x1B); Start-Sleep 1; [S]::Click(1905, 14, $false); Start-Sleep 3; [S]::Pic("clickquick", 1300, 0, 620, 420); [S]::Keys(0x1B); Start-Sleep 1; [S]::Move(1905, 14); Start-Sleep 2; [S]::Pic("tip", 1300, 0, 620, 100); [S]::Click(700, 14, $true); Start-Sleep 2; [S]::Pic("barmenu", 560, 0, 520, 420); [S]::Keys(0x1B) }
-    "load" { $A = [Windows.Automation.AutomationElement]; Press "Fancy Toolbar" "nothing"; foreach ($x in 1500, 1540, 1580, 1620, 1660, 1460) { [S]::Click($x, 14, $false); if (Until 3 { Get-Process Taskmgr -ErrorAction Ignore }) { break }; [S]::Keys(0x1B) }; Say "Task Manager opens from $x`: $([bool](Get-Process Taskmgr -ErrorAction Ignore))"; Get-Process Taskmgr -ErrorAction Ignore | Stop-Process -Force }
+    "load" { foreach ($x in 1680, 1640, 1700) { [S]::Click($x, 14, $false); if (Until 3 { Get-Process Taskmgr -ErrorAction Ignore }) { break }; [S]::Keys(0x1B) }; Say "Task Manager opens from $x`: $([bool](Get-Process Taskmgr -ErrorAction Ignore))"; Get-Process Taskmgr -ErrorAction Ignore | Stop-Process -Force }
     "desktops" { Slu "virtual-desk create-new-workspace"; Start-Sleep 1; [S]::Pic("twodesktops", 0, 0, 640, 44); [S]::Click(50, 14, $false); Start-Sleep -Milliseconds 700; Shot "flyout"; [S]::Pic("seconddesktop", 0, 0, 640, 44) }
     "playing" {
       $p = [Windows.Media.Playback.MediaPlayer, Windows.Media.Playback, ContentType = WindowsRuntime]::new(); $p.CommandManager.IsEnabled = $false; $c = $p.SystemMediaTransportControls; $c.IsEnabled = $true; $c.IsPlayEnabled = $true; $c.IsPauseEnabled = $true; $c.IsNextEnabled = $true; $c.IsPreviousEnabled = $true
@@ -99,12 +108,11 @@ foreach ($id in $Parts.Split(",")) {
       [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
       foreach ($t in "One", "Two") { $x = New-Object Windows.Data.Xml.Dom.XmlDocument; $x.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$t</text><text>A line that is long enough to need more than one line in the pop-up, so that it wraps</text></binding></visual><actions><action content='Open' arguments='a'/><action content='Later' arguments='b'/></actions></toast>"); [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show((New-Object Windows.UI.Notifications.ToastNotification $x)) }
       Start-Sleep 3; Shot "toast" }
-    "dialog" { [IO.File]::WriteAllText("$env:TEMP\d.json", '{"width":420,"height":220,"title":[{"type":"text","value":"Title"}],"content":[{"type":"text","value":"What it says"}],"footer":[{"type":"button","inner":[{"type":"text","value":"No"}],"onClick":"exit"},{"type":"button","skin":"solid","inner":[{"type":"text","value":"Yes"}],"onClick":"exit"}]}'); & $slu popup --help 2>&1 | Out-String | Write-Host }
-    "settings" { Slu "settings"; [void](Until 9 { Shown "Settings" }); Start-Sleep 2; Press "Seelen UI Settings" "Let's start!"; Press "Seelen UI Settings" "Resources"; Shot "settingsresources"; Press "Seelen UI Settings" "Themes"; Shot "settingsthemes" }
+    "settings" { Slu "settings"; [void](Until 9 { Shown "Settings" }); Start-Sleep 2; Press "Seelen UI Settings" "Let's start!"; Press "Seelen UI Settings" "Resources"; Shot "settingsresources"; Press "Seelen UI Settings" "Themes"; Shot "settingsthemes"; [S]::Click(1276, 488, $false); Start-Sleep 2; Shot "settingsnoir"; Press "Seelen UI Settings" "Dark Angel Noir"; Shot "settingslist"; Press "Seelen UI Settings" "Neon"; Shot "settingsneon"; Say "saved: $(Json | ForEach-Object { $_.byTheme | ConvertTo-Json -Compress })"; Press "Seelen UI Settings" "Wallpaper Manager"; Shot "settingswalls" }
     "undo" {
       $was = { param($f) if (Test-Path $f) { (Get-FileHash $f).Hash } else { "none" } }; $b = "data\seelen-fancy-toolbar\state.yml"; Say "before NOIR: settings $(& $was "$env:TEMP\first\settings.json"), bar $(& $was "$env:TEMP\first\$b"). With NOIR: bar $(& $was "$data\$b")"
       $id = (Get-Process seelen-ui).Id -join ","; cmd /c "seelen\Undo.cmd < nul" 2>&1 | ForEach-Object { "  $_" }; Say "restarted: $(Until 20 { ((Get-Process seelen-ui -ErrorAction Ignore).Id -join ",") -notin '', $id })"; Ready "after undo"
-      Say "after: settings $(& $was "$data\settings.json"), bar $(& $was "$data\$b"), themes: $((Get-ChildItem "$data\themes", "$data\wallpapers" -Name) -join ' ')"; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; Shot "undone"; (Json | ConvertTo-Json -Depth 99 -Compress) -replace '(.{1,400})', "  SET `$1`n" }
+      Say "after: settings $(& $was "$data\settings.json"), bar $(& $was "$data\$b"), themes: $((Get-ChildItem "$data\themes", "$data\wallpapers" -Name) -join ' ')"; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; Shot "undone"; Slu "widget trigger @seelen/apps-menu"; Shot "undonestart" "Apps Menu"; [S]::Keys(0x1B); (Json | ConvertTo-Json -Depth 99 -Compress) -replace '(.{1,400})', "  SET `$1`n" }
     default { Slu "widget trigger @seelen/$id"; Shot $n $names[$id]; [S]::Keys(0x1B); Start-Sleep -Milliseconds 600 }
   }
   Say "$id done"

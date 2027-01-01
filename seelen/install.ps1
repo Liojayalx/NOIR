@@ -24,7 +24,8 @@ function Set-Values($noir, $from, $to) {
   foreach ($p in $noir.PSObject.Properties) {
     $name = $p.Name
     if ($p.Value -is [Management.Automation.PSCustomObject]) {
-      if (-not $to.$name) { $to | Add-Member $name ([pscustomobject]@{}) -Force }
+      # A part of Seelen that has settings but not this one counts as switched off, so it also stays on the way back.
+      if (-not $to.$name) { $to | Add-Member $name $(if ($name -like "@*") { [pscustomobject]@{ enabled = $true } } else { [pscustomobject]@{} }) -Force }
       Set-Values $p.Value $from.$name $to.$name
     } elseif ($null -ne $from.$name) { $to | Add-Member $name $from.$name -Force }
     else { $to.PSObject.Properties.Remove($name) }

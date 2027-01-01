@@ -52,8 +52,21 @@ body {
     font-weight: 400;
   }
 
+  /* On dark with a hint of its cover. Seelen sets these colours on the elements themselves. */
   &.media-session-container {
     background: var(--noir-raised);
+    box-shadow: inset 0 0 0 1px var(--noir-line);
+
+    .media-session-blurred-thumbnail-container {
+      background: none !important;
+      opacity: 0.22;
+    }
+
+    .media-session-title,
+    .media-session-actions {
+      color: inherit !important;
+      font-weight: 400;
+    }
   }
 }
 

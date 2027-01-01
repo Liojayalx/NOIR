@@ -52,6 +52,30 @@
   }
 }
 
+/* What is playing: on dark with a hint of its cover. Seelen sets these colours on the elements themselves. */
+.media-session {
+  background: var(--noir-raised) !important;
+  color: inherit !important;
+
+  .media-session-blurred-thumbnail {
+    opacity: 0.22;
+  }
+
+  .media-session-title,
+  .media-session-author,
+  .media-session-time {
+    text-shadow: none;
+  }
+
+  .media-session-progress-bar {
+    background: rgb(255 255 255 / 0.16);
+  }
+}
+
+.user-seelen-option-item-title {
+  text-align: left;
+}
+
 .notification .notification-header {
   border: 0;
   margin: 0;

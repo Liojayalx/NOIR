@@ -8,7 +8,7 @@ function Flat($s) { ConvertTo-Json -InputObject $s -Depth 99 -Compress }
 Check "without Seelen nothing is written" ("$(seelen\install.ps1)" -match "not here yet" -and -not (Test-Path $env:APPDATA))
 
 [void](New-Item (Split-Path $bar), "$data\themes\mine" -ItemType Directory -Force)
-$mine = '{"language":"de","activeThemes":["@default/theme","@mine/theme"],"byWidget":{"@seelen/weg":{"size":50,"position":"Left","pinned":[]},"@mine/clock":{"enabled":true}},"wallpaperCollections":[{"id":"1","name":"Ümläut","wallpapers":["@mine/a"],"hidden":false}],"shortcuts":{"enabled":true,"appCommands":[]},"ratio":1.5,"empty":null}'
+$mine = '{"language":"de","activeThemes":["@default/theme","@mine/theme"],"byWidget":{"@seelen/weg":{"size":50,"position":"Left","pinned":[]},"@mine/clock":{"enabled":true},"@seelen/wallpaper-manager":{"enabled":false}},"wallpaperCollections":[{"id":"1","name":"Ümläut","wallpapers":["@mine/a"],"hidden":false}],"shortcuts":{"enabled":true,"appCommands":[]},"ratio":1.5,"empty":null}'
 [IO.File]::WriteAllText($settings, $mine); [IO.File]::WriteAllText($bar, "left: [mine]")
 foreach ($time in "first", "second") {
   Check "installed, $time time" ("$(seelen\install.ps1)" -match "now looks like NOIR")
@@ -16,6 +16,8 @@ foreach ($time in "first", "second") {
   Check "NOIR is on" ((Flat $s.activeThemes) -eq '["@default/theme","@noir/theme"]' -and $s.byWidget."@seelen/fancy-toolbar".padding -eq 6 -and $s.byWidget."@seelen/weg".size -eq 36)
   Check "its wallpaper is there once" ($s.wallpaperCollections.Count -eq 2 -and $s.wallpaperCollections[1].id -eq $s.byWidget."@seelen/wallpaper-manager".defaultCollection -and (Flat $s.wallpaperCollections[1].wallpapers) -eq '["@noir/halo"]')
   Check "the rest stays" ($s.language -eq "de" -and $s.byWidget."@seelen/weg".position -eq "Left" -and $s.byWidget."@mine/clock".enabled -and $s.wallpaperCollections[0].name -eq "Ümläut" -and $s.ratio -eq 1.5)
+  Check "the start menu shows all apps and is on" ($s.byWidget."@seelen/apps-menu".enabled -eq $true -and $s.byWidget."@seelen/apps-menu".defaultView -eq "all")
+  Check "what is switched off stays off" ($s.byWidget."@seelen/wallpaper-manager".enabled -eq $false)
   Check "theme and wallpapers are copied" ((Test-Path "$data\themes\noir-desktop\metadata.yml") -and @(Get-ChildItem "$data\wallpapers\noir-*\picture.html").Count -eq 6)
   if ($time -eq "first") { Check "NOIR's bar is there" ((Get-FileHash $bar).Hash -eq (Get-FileHash seelen\bar.yml).Hash); [IO.File]::WriteAllText($bar, "left: [changed]") }
   else { Check "a bar that was changed stays" ([IO.File]::ReadAllText($bar) -eq "left: [changed]") }
@@ -27,6 +29,7 @@ Check "undone" ("$(seelen\install.ps1 -Undo)" -match "the way it did before")
 $want = $mine.Replace('"de"', '"fr"') | ConvertFrom-Json; $s = Get-Settings
 foreach ($name in $want.PSObject.Properties.Name | Where-Object { $_ -ne "byWidget" }) { Check "$name is back" ((Flat $s.$name) -eq (Flat $want.$name)) }
 Check "the dock is back" ($s.byWidget."@seelen/weg".size -eq 50 -and $s.byWidget."@seelen/weg".position -eq "Left" -and $null -eq $s.byWidget."@seelen/weg".margin -and $null -eq $s.suspendOnGameMode)
+Check "the start menu is back, and on" ((Flat $s.byWidget."@seelen/apps-menu") -eq '{"enabled":true}')
 Check "the bar is back" ([IO.File]::ReadAllText($bar) -eq "left: [mine]")
 Check "only what was there before is left" ((Get-ChildItem $data, "$data\themes", "$data\wallpapers" -Name) -join " " -eq "data themes wallpapers settings.json mine")
 Check "a second way back does nothing" ("$(seelen\install.ps1 -Undo)" -match "nothing to undo")
