@@ -19,16 +19,44 @@ public abstract class Control : INotifyPropertyChanged
         Changed(null); // WPF moves this to the UI thread itself.
     }
 
-    protected void Write(Action set) => Win.Run(() =>
+    readonly object turn = new();
+    Action? next;
+    bool busy;
+
+    /// <summary>Changes Windows in the background, one change after the other, so that the last one also comes last. Of those that wait only
+    /// the newest counts.</summary>
+    protected void Write(Action set)
     {
-        try
+        lock (turn)
         {
-            set();
-            Error = null;
+            next = set;
+            if (busy) return;
+            busy = true;
         }
-        catch (Exception e) { Error = (e as AggregateException)?.InnerException?.Message ?? e.Message; }
-        Load();
-    });
+        Win.Run(() =>
+        {
+            while (true)
+            {
+                Action now;
+                lock (turn)
+                {
+                    if (next == null)
+                    {
+                        busy = false;
+                        return;
+                    }
+                    (now, next) = (next, null);
+                }
+                try
+                {
+                    now();
+                    Error = null;
+                }
+                catch (Exception e) { Error = (e as AggregateException)?.InnerException?.Message ?? e.Message; }
+                if (next == null) Win.Try(() => { Load(); return true; }); // This loop has to go on whatever happens.
+            }
+        });
+    }
 
     protected void Changed(string? property) => PropertyChanged?.Invoke(this, new(property));
 }
@@ -106,7 +134,10 @@ public sealed class Choice(Func<(List<string> Names, int Index)?> get, Action<in
 }
 
 /// <summary>A button on a row.</summary>
-public sealed record Act(string Glyph, string Name, Action Run);
+public sealed record Act(string Glyph, string Name, Action Run)
+{
+    public override string ToString() => Name; // What a screen reader says.
+}
 
 /// <summary>One setting. Open is "noir:" and the page of this app that has more of it.</summary>
 public sealed record Item(string Glyph, string Name, string Detail, string? Open = null, Control? Control = null, string? Art = null, params Act[] Acts)
@@ -117,6 +148,7 @@ public sealed record Item(string Glyph, string Name, string Detail, string? Open
     public System.Windows.Media.FontFamily? Font { get; init; }
     /// <summary>Set for search results, to say where the setting lives.</summary>
     public string? Where { get; init; }
+    public override string ToString() => Name; // What a screen reader says.
 }
 
 public sealed record Page(string Id, string Name, string Glyph, string Detail, string Summary, Func<List<Item>> Build)
@@ -132,6 +164,7 @@ public sealed record Page(string Id, string Name, string Glyph, string Detail, s
     public string Card => $"/art/{Id}.png";
     public void Renew() => items = Rows();
     List<Item> Rows() => Build().Where(i => i is not null).ToList(); // A row that does not apply to this PC is null.
+    public override string ToString() => Name; // What a screen reader says. By itself it would build the whole page first.
 }
 
 static partial class Pages

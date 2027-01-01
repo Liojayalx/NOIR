@@ -39,7 +39,8 @@ $failed = $false
 $bar = Taskbar
 Check "taskbar visible before NOIR" ([W]::IsWindowVisible($bar))
 $noir = Start-Process $Exe -PassThru
-Start-Sleep 8
+for ($i = 0; $i -lt 300 -and [W]::IsWindowVisible($bar); $i++) { Start-Sleep -Milliseconds 200 } # A slow PC takes its time.
+Start-Sleep 5
 Check "NOIR is running" (-not $noir.HasExited)
 Check "taskbar hidden" (-not [W]::IsWindowVisible($bar))
 [void][W]::SetCursorPos(400, [W]::GetSystemMetrics(1) - 1)
@@ -55,7 +56,7 @@ $before = "$($screen.Bounds) work $($screen.WorkingArea)"
 Check "maximised windows leave room for bar and dock: $before" ($screen.WorkingArea.Top -eq 28 -and $screen.WorkingArea.Bottom -eq $screen.Bounds.Height - 60)
 
 # One app: the desktop, the drawer and the settings know each other.
-$drawer = [W]::FindWindow([NullString]::Value, "NOIR // LAUNCH")
+for ($i = 0; $i -lt 400 -and ($drawer = [W]::FindWindow([NullString]::Value, "NOIR // LAUNCH")) -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 } # A slow PC takes its time.
 Check "drawer waits in the background" ($drawer -ne [IntPtr]::Zero -and -not [W]::IsWindowVisible($drawer))
 [W]::Press(0x5B); Start-Sleep 3
 Check "Win opens the drawer, in front" ([W]::IsWindowVisible($drawer) -and [W]::GetForegroundWindow() -eq $drawer)

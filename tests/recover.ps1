@@ -134,7 +134,7 @@ Stop-Process -Id $pad.Id -Force
 if ($Part -eq "keys") {
 Start-Noir
 # ---- Windows drops a keyboard hook that answers too late ----
-$drawer = [R]::FindWindowEx($none, $none, $any, "NOIR // LAUNCH")
+[void](Until 30 { $script:drawer = [R]::FindWindowEx($none, $none, $any, "NOIR // LAUNCH"); $script:drawer -ne $none })
 $p = Get-Process -Id (Desktop)
 [void][R]::NtSuspendProcess($p.Handle)
 $t = [Diagnostics.Stopwatch]::StartNew()
@@ -142,7 +142,8 @@ $t = [Diagnostics.Stopwatch]::StartNew()
 [void][R]::NtResumeProcess($p.Handle)
 Start-Sleep 2
 [R]::Press(0x5B)
-Check "the Win key works after the desktop was too slow for $([int]$t.Elapsed.TotalSeconds) s" (Until 5 { [R]::IsWindowVisible($drawer) })
+$took = [int]$t.Elapsed.TotalSeconds; $seen = Until 5 { [R]::IsWindowVisible($drawer) }; $id = 0; [void][R]::GetWindowThreadProcessId([R]::GetForegroundWindow(), [ref]$id)
+Check "the Win key works after the desktop was too slow for $took s, in front is $((Get-Process -Id $id -ErrorAction Ignore).ProcessName)" $seen
 }
 
 if ($Part -eq "explorer") {
@@ -151,8 +152,10 @@ Start-Noir
 $old = @(Trays "explorer")[0]
 Stop-Process -Name explorer -Force
 $back = Until 30 { $t = @(Trays "explorer"); $t.Count -gt 0 -and $t[0] -ne $old }
-Check "Explorer comes back" $back
+function Owner { $id = 0; if ($t = @(Trays "explorer")) { [void][R]::GetWindowThreadProcessId($t[0], [ref]$id) }; $id }
+Check "Explorer comes back" $back; $new = Owner
 Start-Sleep 12
+Check "and does not crash" ($new -ne 0 -and (Owner) -eq $new)
 Check "its taskbar is hidden" (-not (TaskbarShown))
 Check "it is the shell" ([R]::GetShellWindow() -ne $none)
 $id = 0; [void][R]::GetWindowThreadProcessId([R]::FindWindowEx($none, $none, "Shell_TrayWnd", $any), [ref]$id)
@@ -163,6 +166,14 @@ Check "a new window is on a virtual desktop: $d" ($d -notmatch "error|^0000")
 Stop-Process -Id $pad2.Id -Force
 Stop-Noir
 Check "the work area is back: $(Work)" ((Work) -eq $work)
+# ---- NOIR starts while Explorer does, as after signing in ----
+$old = @(Trays "explorer")[0]
+Stop-Process -Name explorer -Force; [void](Until 30 { $t = @(Trays "explorer"); $t.Count -gt 0 -and $t[0] -ne $old }); $new = Owner
+Start-Process $Exe; Start-Sleep 12
+Check "both can start at once" ($new -ne 0 -and (Owner) -eq $new -and (Desktop) -and -not (TaskbarShown))
+$id = 0; [void][R]::GetWindowThreadProcessId([R]::FindWindowEx($none, $none, "Shell_TrayWnd", $any), [ref]$id)
+Check "and tray icons go to NOIR then too" ((Get-Process -Id $id).ProcessName -eq "noir-shell")
+Stop-Noir
 }
 
 if ($Part -eq "screen") {
@@ -170,6 +181,7 @@ if ($Part -eq "screen") {
 $before = [R]::Screen()
 Start-Noir
 $r = [R]::Resolution(1280, 720)
+if ($r -ne 0 -and -not $env:CI) { Write-Output "skipped: this screen cannot change its resolution, as in Windows Sandbox"; Stop-Noir; exit }
 Start-Sleep 5
 $now = [R]::Screen()
 Check "the resolution changed ($r): $before to $now" ($r -eq 0 -and $now -eq "1280x720")

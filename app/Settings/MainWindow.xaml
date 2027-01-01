@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:n="clr-namespace:NoirSettings"
         Title="NOIR Settings" Width="1480" Height="860" MinWidth="900" MinHeight="560" WindowStartupLocation="CenterScreen"
-        FontFamily="Segoe UI" FontSize="13.5" Foreground="{StaticResource Text}" Background="{StaticResource Back}"
+        FontFamily="Segoe UI" FontSize="13.5" Foreground="{StaticResource Text}" Background="{DynamicResource Back}"
         WindowStyle="None" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" DataContext="{x:Static n:Live.Now}">
   <WindowChrome.WindowChrome><WindowChrome CaptionHeight="58" GlassFrameThickness="0" CornerRadius="0" ResizeBorderThickness="6" UseAeroCaptionButtons="False" /></WindowChrome.WindowChrome>
   <Window.Resources>
@@ -28,7 +28,7 @@
                 </Style>
               </TextBlock.Style>
             </TextBlock>
-            <TextBlock x:Name="Where" Style="{StaticResource Quiet}" Text="{Binding Where}" Foreground="{StaticResource Accent}" />
+            <TextBlock x:Name="Where" Style="{StaticResource Quiet}" Text="{Binding Where}" Foreground="{DynamicResource Accent}" />
           </StackPanel>
           <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock Text="{Binding Value}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" MaxWidth="420" TextWrapping="Wrap" TextAlignment="Right" />
@@ -72,7 +72,7 @@
 
     <!-- A fact with a picture beside it. -->
     <DataTemplate x:Key="FactTile">
-      <Border Background="{StaticResource Raised}" BorderBrush="#34343A" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,8,0">
+      <Border Background="{DynamicResource Raised}" BorderBrush="#34343A" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,8,0">
         <StackPanel>
           <TextBlock Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="22" HorizontalAlignment="Center" />
           <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,8,0,1" />
@@ -105,7 +105,7 @@
       <EventSetter Event="Click" Handler="Open_Click" />
     </Style>
     <Style x:Key="Spark" TargetType="Polyline">
-      <Setter Property="Stroke" Value="{StaticResource Accent}" />
+      <Setter Property="Stroke" Value="{DynamicResource Accent}" />
       <Setter Property="StrokeThickness" Value="1.5" />
       <Setter Property="StrokeLineJoin" Value="Round" />
       <Setter Property="Width" Value="100" />
@@ -163,7 +163,7 @@
                 <ProgressBar Value="{Binding StorageUsed, Mode=OneWay}" Height="7" Margin="0,12,0,10" AutomationProperties.Name="Storage used">
                   <ProgressBar.Template>
                     <ControlTemplate TargetType="ProgressBar">
-                      <Grid><Border x:Name="PART_Track" Background="#34343A" CornerRadius="3.5" /><Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{StaticResource Accent}" CornerRadius="3.5" /></Grid>
+                      <Grid><Border x:Name="PART_Track" Background="#34343A" CornerRadius="3.5" /><Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{DynamicResource Accent}" CornerRadius="3.5" /></Grid>
                     </ControlTemplate>
                   </ProgressBar.Template>
                 </ProgressBar>
@@ -234,7 +234,7 @@
             </Grid>
           </Border>
           <TextBlock Style="{StaticResource Heading}" Text="Quick themes" Margin="0,18,0,2" />
-          <TextBlock Style="{StaticResource Quiet}" Text="Sets the wallpaper, accent color, and dark mode" TextWrapping="Wrap" Margin="0,0,0,10" />
+          <TextBlock Style="{StaticResource Quiet}" Text="Sets NOIR's colors, the wallpaper, the accent color, and dark mode" TextWrapping="Wrap" Margin="0,0,0,10" />
           <ItemsControl ItemsSource="{Binding Themes}" Focusable="False" Margin="0,0,-8,0">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
@@ -247,10 +247,10 @@
           </ItemsControl>
           <TextBlock Style="{StaticResource Heading}" Text="Accent color" Margin="0,10,0,10" />
           <ItemsControl x:Name="Swatches" ItemsSource="{Binding Themes}" Focusable="False">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Button Padding="3" Margin="0,0,8,0" Click="Accent_Click" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} accent'}">
+                <Button Padding="3" Margin="0,0,8,8" Click="Accent_Click" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} accent'}">
                   <Border Width="26" Height="26" CornerRadius="6"><Border.Background><SolidColorBrush Color="{Binding Accent}" /></Border.Background></Border>
                 </Button>
               </DataTemplate>
@@ -344,7 +344,7 @@
     <DataTemplate x:Key="Top_update">
       <Border Style="{StaticResource Panel}">
         <DockPanel>
-          <Border Width="62" Height="62" CornerRadius="10" Background="{StaticResource Raised}" BorderBrush="#5A5A64" BorderThickness="1" Margin="0,0,20,0">
+          <Border Width="62" Height="62" CornerRadius="10" Background="{DynamicResource Raised}" BorderBrush="#5A5A64" BorderThickness="1" Margin="0,0,20,0">
             <TextBlock Style="{StaticResource Glyph}" Text="{Binding UpdateGlyph}" FontSize="26" HorizontalAlignment="Center" />
           </Border>
           <Button DockPanel.Dock="Right" VerticalAlignment="Center" Padding="20,11" Click="Check_Click" Content="Check for updates" />
@@ -385,12 +385,12 @@
         <Border.Style>
           <Style TargetType="Border">
             <Setter Property="BorderBrush" Value="#3A3A41" />
-            <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger></Style.Triggers>
+            <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Accent}" /></Trigger></Style.Triggers>
           </Style>
         </Border.Style>
         <DockPanel Margin="12,0,8,0">
           <TextBlock Style="{StaticResource Glyph}" Text="&#xE721;" Foreground="{StaticResource Muted}" />
-          <Border DockPanel.Dock="Right" VerticalAlignment="Center" Padding="7,2" CornerRadius="5" Background="{StaticResource Raised}"><TextBlock Text="Alt + S" FontSize="11" Foreground="{StaticResource Muted}" /></Border>
+          <Border DockPanel.Dock="Right" VerticalAlignment="Center" Padding="7,2" CornerRadius="5" Background="{DynamicResource Raised}"><TextBlock Text="Alt + S" FontSize="11" Foreground="{StaticResource Muted}" /></Border>
           <Grid Margin="10,0">
             <TextBlock Text="Find a setting..." Foreground="{StaticResource Muted}" VerticalAlignment="Center" IsHitTestVisible="False">
               <TextBlock.Style>
@@ -400,14 +400,14 @@
                 </Style>
               </TextBlock.Style>
             </TextBlock>
-            <TextBox x:Name="Find" AutomationProperties.Name="Find a setting" Background="Transparent" BorderThickness="0" Padding="-2,0" Foreground="White" CaretBrush="{StaticResource Accent}" VerticalContentAlignment="Center" TextChanged="Find_TextChanged" />
+            <TextBox x:Name="Find" AutomationProperties.Name="Find a setting" Background="Transparent" BorderThickness="0" Padding="-2,0" Foreground="White" CaretBrush="{DynamicResource Accent}" VerticalContentAlignment="Center" TextChanged="Find_TextChanged" />
           </Grid>
         </DockPanel>
       </Border>
     </DockPanel>
 
     <!-- Sidebar -->
-    <Border Grid.Row="1" Margin="14,0,8,14" CornerRadius="12" Background="{StaticResource Pane}" BorderBrush="{StaticResource Line}" BorderThickness="1">
+    <Border Grid.Row="1" Margin="14,0,8,14" CornerRadius="12" Background="{DynamicResource Pane}" BorderBrush="{StaticResource Line}" BorderThickness="1">
       <Grid>
         <Image x:Name="Feathers" Source="/art/feathers.png" VerticalAlignment="Bottom" Margin="12" Opacity="0.55" IsHitTestVisible="False" />
         <DockPanel>
@@ -421,7 +421,7 @@
               <StackPanel VerticalAlignment="Center">
                 <TextBlock Style="{StaticResource Heading}" Text="{Binding UserName}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Style="{StaticResource Quiet}" FontSize="12" Text="{Binding Email}" ToolTip="{Binding Email}" />
-                <TextBlock Text="{Binding AccountKind}" FontSize="12" Foreground="{StaticResource Accent}" />
+                <TextBlock Text="{Binding AccountKind}" FontSize="12" Foreground="{DynamicResource Accent}" />
               </StackPanel>
             </DockPanel>
           </Button>
@@ -438,7 +438,7 @@
     </Border>
 
     <!-- Page -->
-    <Border Grid.Row="1" Grid.Column="1" Margin="4,0,14,14" CornerRadius="12" Background="{StaticResource Pane}" BorderBrush="{StaticResource Line}" BorderThickness="1">
+    <Border Grid.Row="1" Grid.Column="1" Margin="4,0,14,14" CornerRadius="12" Background="{DynamicResource Pane}" BorderBrush="{StaticResource Line}" BorderThickness="1">
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="112" /><RowDefinition /></Grid.RowDefinitions>
         <Border CornerRadius="12,12,0,0" ClipToBounds="True">

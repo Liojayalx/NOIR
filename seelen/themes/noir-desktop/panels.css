@@ -1,0 +1,116 @@
+/* The panels of the bar: headings in small capitals, rows that light up, switches as dark tiles. */
+.media-control-label,
+.network-section-title,
+.bt-list-title,
+.user-label,
+.hotspot-info-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #b4b4bd;
+}
+
+.network-section,
+.bt-list,
+.media-device-footer,
+.power-menu-separator {
+  border-color: var(--noir-line);
+}
+
+.quick-settings .radio-button,
+.network-radio-control,
+.bluetooth-radio-control,
+.hotspot-info,
+.notification,
+.media-session {
+  border-radius: 9px;
+  background: var(--noir-raised);
+  box-shadow: inset 0 0 0 1px var(--noir-line);
+}
+
+/* A switch that is on, as in NOIR: tinted, not filled. */
+.quick-settings .radio-button {
+  min-height: 68px;
+
+  .svg-icon {
+    height: 1.25rem;
+  }
+
+  .radio-button-label {
+    font-size: 11.5px;
+    font-weight: 400;
+  }
+
+  &[data-skin="solid"] {
+    color: var(--noir-accent);
+    background: var(--slu-std-ui-selected-overlay);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--noir-accent) 55%, transparent);
+
+    &:hover:enabled {
+      background: color-mix(in srgb, var(--noir-accent) 28%, transparent);
+    }
+  }
+}
+
+/* What is playing: on dark with a hint of its cover. Seelen sets these colours on the elements themselves. */
+.media-session {
+  background: var(--noir-raised) !important;
+  color: inherit !important;
+
+  .media-session-blurred-thumbnail {
+    opacity: 0.22;
+  }
+
+  .media-session-title,
+  .media-session-author,
+  .media-session-time {
+    text-shadow: none;
+  }
+
+  .media-session-progress-bar {
+    background: rgb(255 255 255 / 0.16);
+  }
+}
+
+.user-seelen-option-item-title {
+  text-align: left;
+}
+
+.calendar-popup {
+  .calendar-weekday {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--slu-std-fg-muted-color);
+  }
+
+  .calendar-cell-off-month {
+    color: var(--slu-std-fg-disabled-color);
+  }
+}
+
+.context-menu {
+  gap: 1px;
+  padding: 6px;
+
+  .menu-item {
+    padding: 7px 9px;
+    border-radius: var(--radius-s);
+
+    .menu-item-label {
+      font-weight: 400;
+    }
+  }
+}
+
+.tooltip {
+  border-radius: var(--radius-s);
+  font-size: 11.5px;
+}
+
+.system-tray .system-tray-item-label,
+.keyboard-selector .layout-lang,
+.wlan-entry-ssid,
+.bt-device-name,
+.media-device-name {
+  font-weight: 400;
+}

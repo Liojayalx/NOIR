@@ -15,14 +15,16 @@ function Check($what, $ok) {
 }
 $A = [Windows.Automation.AutomationElement]
 function All($type) { $script:w.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, $type))) }
-function Named($name) { $script:w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name))) }
+# A row's place in the list has the same name, but cannot be pressed.
+$place = New-Object Windows.Automation.PropertyCondition($A::ControlTypeProperty, [Windows.Automation.ControlType]::DataItem)
+function Named($name) { $script:w.FindFirst("Descendants", (New-Object Windows.Automation.AndCondition((New-Object Windows.Automation.PropertyCondition($A::NameProperty, $name)), (New-Object Windows.Automation.NotCondition($place))))) }
 function Press($e) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function State($e) { $e.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
 
 # Every icon has to be in Windows' icon font, or a small box shows up in its place.
 Add-Type -AssemblyName PresentationCore
 $font = (New-Object Windows.Media.GlyphTypeface ([Uri]"$env:windir\Fonts\segmdl2.ttf")).CharacterToGlyphMap
-$used = [regex]::Matches((Get-Content app\*.xaml, app\*\*.xaml, app\*\*.cs, app\Launch\apps.json, src\*.rs, src\views\*.rs -Raw), '(?i)(?:\\u\{?|&#x|glyph:)([ef][0-9a-f]{3})\b') | ForEach-Object { $_.Groups[1].Value.ToUpper() } | Sort-Object -Unique
+$used = [regex]::Matches((Get-Content app\*.xaml, app\*\*.xaml, app\*\*.cs, app\Launch\apps.json, src\*.rs, src\views\*.rs -Raw), '(?i)(?:\\u\{?|&#x|glyph:)(e[0-9a-f]{3}|f[0-8][0-9a-f]{2})\b') | ForEach-Object { $_.Groups[1].Value.ToUpper() } | Sort-Object -Unique
 $boxes = $used | Where-Object { -not $font.ContainsKey([Convert]::ToInt32($_, 16)) }
 Check "all $($used.Count) icons exist, missing: $($boxes -join ', ')" (-not $boxes)
 
@@ -58,12 +60,13 @@ foreach ($page in "System","Devices","Mobile devices","Network & Internet","Pers
     $real = 0; [void][N]::SystemParametersInfoW(0x70, 0, [ref]$real, 0); Check "pointer speed reaches Windows: $real" ($real -eq 14); $v.SetValue($was); Start-Sleep 1
   }
   if ($page -eq "Personalization") {
-    Press (Named "Crimson"); Start-Sleep 5
+    Press (Named "Blood Moon"); Start-Sleep 5
     $sb = New-Object Text.StringBuilder 520; [void][N]::SystemParametersInfoW(0x73, 520, $sb, 0)
-    Check "quick theme sets the wallpaper" ($sb.ToString() -like "*Crimson.png")
+    Check "quick theme sets the wallpaper" ($sb.ToString() -like "*Blood Moon Halo.png")
     [void][Windows.UI.ViewManagement.UISettings, Windows.UI.ViewManagement, ContentType = WindowsRuntime]
     $c = (New-Object Windows.UI.ViewManagement.UISettings).GetColorValue([Windows.UI.ViewManagement.UIColorType]::Accent)
-    Check "quick theme sets the accent Windows reports: $($c.R) $($c.G) $($c.B)" ($c.R -eq 0xB8 -and $c.G -eq 0x32 -and $c.B -eq 0x3C)
+    Check "quick theme sets the accent Windows reports: $($c.R) $($c.G) $($c.B)" ($c.R -eq 0xE5 -and $c.G -eq 0x64 -and $c.B -eq 0x6E)
+    Check "and NOIR's own colors" ((Get-ItemProperty HKCU:\Software\NOIR).Theme -eq 1)
   }
   if ($page -eq "Accessibility") {
     Press (Named "On-Screen Keyboard"); Start-Sleep 3; $on = [bool](Get-Process osk -ErrorAction Ignore)

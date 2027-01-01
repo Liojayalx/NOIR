@@ -7,11 +7,18 @@ use windows::core::HSTRING;
 pub const KEY: &str = r"Software\NOIR";
 
 /// (name, accent, glass tint)
-pub const THEMES: [(&str, u32, u32); 3] =
-    [("Dark Angel Noir", 0x9a97e8, 0x161616), ("Blood Moon", 0xe5646e, 0x181112), ("Halo", 0xe4e4e4, 0x101010)];
+pub static THEMES: LazyLock<Vec<(&str, u32, u32)>> = LazyLock::new(|| {
+    let one = |l: &'static str| {
+        let mut parts = l.split('\t');
+        let name = parts.next()?;
+        let mut colour = || u32::from_str_radix(parts.next()?, 16).ok();
+        Some((name, colour()?, colour()?))
+    };
+    include_str!("../themes.txt").lines().filter_map(one).collect()
+});
 pub const FONTS: [&str; 5] = ["Segoe UI", "Bahnschrift", "Calibri", "Trebuchet MS", "Consolas"];
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Config {
     pub font: String,
     pub theme: usize,
@@ -21,24 +28,43 @@ pub struct Config {
     pub dock: bool,
     /// Dark title bars and accent colour for every other app.
     pub theming: bool,
+    /// Notifications pop up in NOIR's style.
+    pub notes: bool,
+    /// What the bar shows of it: what is playing, processor and memory, seconds.
+    pub playing: bool,
+    pub load: bool,
+    pub seconds: bool,
     /// `None` until the user changes the dock; then a `|`-separated list of launch keys.
     pub pins: Option<Vec<String>>,
 }
 
+pub type Flag = fn(&mut Config) -> &mut bool;
+/// What is on or off, by its name in the registry, and how it starts.
+const FLAGS: [(&str, bool, Flag); 9] = [
+    ("Blur", true, |c| &mut c.blur),
+    ("Borders", true, |c| &mut c.borders),
+    ("Bar", true, |c| &mut c.bar),
+    ("Dock", true, |c| &mut c.dock),
+    ("Theming", true, |c| &mut c.theming),
+    ("Notes", true, |c| &mut c.notes),
+    ("Playing", true, |c| &mut c.playing),
+    ("Load", true, |c| &mut c.load),
+    ("Seconds", false, |c| &mut c.seconds),
+];
+
 static CFG: LazyLock<RwLock<Config>> = LazyLock::new(|| RwLock::new(load()));
 
 fn load() -> Config {
-    let on = |n| get_dword(KEY, n) != Some(0);
-    Config {
+    let mut c = Config {
         font: get_str(KEY, "Font").unwrap_or_else(|| FONTS[0].into()),
         theme: (get_dword(KEY, "Theme").unwrap_or(0) as usize).min(THEMES.len() - 1),
-        blur: on("Blur"),
-        borders: on("Borders"),
-        bar: on("Bar"),
-        dock: on("Dock"),
-        theming: on("Theming"),
         pins: get_str(KEY, "Pins").map(|s| s.split('|').filter(|p| !p.is_empty()).map(String::from).collect()),
+        ..Default::default()
+    };
+    for (name, start, flag) in FLAGS {
+        *flag(&mut c) = get_dword(KEY, name).map_or(start, |v| v != 0);
     }
+    c
 }
 
 pub fn cfg() -> Config {
@@ -54,8 +80,8 @@ pub fn update(f: impl FnOnce(&mut Config)) {
     f(&mut c);
     set_str(KEY, "Font", &c.font);
     set_dword(KEY, "Theme", Some(c.theme as u32));
-    for (n, v) in [("Blur", c.blur), ("Borders", c.borders), ("Bar", c.bar), ("Dock", c.dock), ("Theming", c.theming)] {
-        set_dword(KEY, n, Some(v as u32));
+    for (name, _, flag) in FLAGS {
+        set_dword(KEY, name, Some(*flag(&mut c) as u32));
     }
     if let Some(p) = &c.pins {
         set_str(KEY, "Pins", &p.join("|"));
@@ -114,4 +140,30 @@ pub fn set_str(key: &str, name: &str, v: &str) {
 
 pub fn delete(key: &str, name: &str) {
     unsafe { _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from(name)) }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn themes_are_complete() {
+        let themes = &*super::THEMES;
+        assert_eq!(themes.len(), include_str!("../themes.txt").lines().filter(|l| !l.starts_with('#')).count());
+        // The first three are what earlier versions saved by number.
+        assert_eq!(themes[..3].iter().map(|t| t.0).collect::<Vec<_>>(), ["Dark Angel Noir", "Blood Moon", "Halo"]);
+        for (name, accent, tint) in themes {
+            let light = |c: u32| [16, 8, 0].map(|s| c >> s & 255).into_iter().max().unwrap();
+            assert!(light(*accent) >= 150 && light(*tint) <= 40, "{name}: the accent has to stand out on the glass");
+        }
+    }
+
+    #[test]
+    fn seelen_has_the_same_themes() {
+        let (css, options) = (include_str!("../seelen/themes/noir-desktop/shared.css"), include_str!("../seelen/themes/noir-desktop/metadata.yml"));
+        for (i, (name, accent, tint)) in super::THEMES.iter().enumerate() {
+            let colours = format!("--noir-accent: #{accent:06x};{}--noir-tint: #{tint:06x};", if i == 0 { "\n  " } else { " " });
+            let chosen = if i == 0 { "body {".into() } else { format!("style(--noir-theme: {name}) {{ body {{ {colours}") };
+            assert!(css.replace("\r\n", "\n").contains(&colours) && css.contains(&chosen), "{name} has other colours there");
+            assert!(options.lines().any(|l| l.trim() == format!("- {name}")), "{name} cannot be chosen there");
+        }
+    }
 }

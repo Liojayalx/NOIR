@@ -25,7 +25,7 @@ Remove-Item $proof, "$dir\apps*.json" -ErrorAction Ignore
 '{ "categories": [ { "name": "FROM BEFORE", "apps": [ { "name": "Old" } ] } ] }' | Set-Content "$dir\apps.json" # The first version's format.
 
 $app = Start-Process $Exe launcher -PassThru
-for ($i = 0; $i -lt 40 -and -not (Test-Path "$dir\apps.old-*.json"); $i++) { Start-Sleep 1 } # The first start on a new machine is slow.
+for ($i = 0; $i -lt 100 -and -not (Test-Path "$dir\apps.old-*.json"); $i++) { Start-Sleep 1 } # The first start on a new machine is slow.
 Start-Sleep 10
 Check "running" (-not $app.HasExited)
 Check "fixed list from before is kept and replaced" ((Get-Content "$dir\apps.old-*.json" -Raw) -match "FROM BEFORE" -and (Get-Content "$dir\apps.json" -Raw) -match '"scan": true')
@@ -36,7 +36,9 @@ Check "no taskbar or Alt+Tab entry" (([K]::GetWindowLong($h, -20) -band 0x80) -n
 
 function Tile($name) {
   $w = [Windows.Automation.AutomationElement]::FromHandle($h)
-  $w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $name)))
+  # Its place in the list has the same name, but cannot be pressed.
+  $place = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::DataItem)
+  $w.FindFirst("Descendants", (New-Object Windows.Automation.AndCondition((New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $name)), (New-Object Windows.Automation.NotCondition($place)))))
 }
 function Press($name) { (Tile $name).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function Listing {
@@ -44,7 +46,7 @@ function Listing {
   ($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq "ControlType.Button" -or ($_.Current.Name -ceq $_.Current.Name.ToUpper()) } | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join " | "
 }
 Write-Output "::notice title=scan::$(Listing)"
-Check "scan found an installed app nobody listed" ($null -ne (Tile "Google Chrome"))
+Check "scan found an installed app nobody listed" ($null -ne (Tile "Microsoft Edge"))
 Check "scan found a desktop shortcut" ($null -ne (Tile "Test Shortcut"))
 [K]::AltSpace(); Start-Sleep 1; for ($i = 0; $i -lt 20 -and [K]::IsWindowVisible($h); $i++) { Start-Sleep -Milliseconds 200 }
 Check "Alt+Space hides it" (-not [K]::IsWindowVisible($h))
@@ -71,7 +73,7 @@ Press "Windows Settings"
 for ($i = 0; $i -lt 100 -and [K]::FindWindow([NullString]::Value, "NOIR Settings") -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200 }
 Check "the tile of Windows' Settings opens NOIR's own, after $($i / 5) s" ($i -lt 100 -and -not [K]::IsWindowVisible($h))
 Check "Windows' own Settings stays closed" (-not (Get-Process SystemSettings -ErrorAction Ignore))
-[K]::AltSpace(); Start-Sleep 2
+Start-Sleep 1; [K]::AltSpace(); Start-Sleep 2 # Within a quarter of a second of closing, the drawer stays closed.
 Press "Test Shortcut"; Start-Sleep 3
 Check "tile launches its app" ($null -ne (Get-Process charmap -ErrorAction Ignore))
 Check "drawer hides after launching" (-not [K]::IsWindowVisible($h))

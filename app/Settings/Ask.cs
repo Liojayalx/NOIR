@@ -95,13 +95,17 @@ static class Ask
                 new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 20, 0, 0), Children = { yes, no } },
             },
         };
+        // Over the settings if they ask. The drawer is on its way out when it asks, so that question goes in the middle of the screen.
+        var owner = Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(w => w.IsActive);
         var window = new Window
         {
-            Title = title, Owner = Application.Current.MainWindow, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, WindowStyle = WindowStyle.None, ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brush("Pane"), Foreground = Brush("Text"), FontFamily = new("Segoe UI"), FontSize = 13.5,
+            Title = title, Owner = owner, Topmost = owner == null, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, WindowStyle = WindowStyle.None, ShowInTaskbar = false,
+            WindowStartupLocation = owner == null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner, Background = Brush("Pane"), Foreground = Brush("Text"), FontFamily = new("Segoe UI"), FontSize = 13.5,
             Content = new Border { BorderBrush = Brush("Muted"), BorderThickness = new(1), Child = all },
         };
         yes.Click += (_, _) => window.DialogResult = true;
+        // An Enter that is still held from before is no answer.
+        window.PreviewKeyDown += (_, e) => e.Handled = e.IsRepeat && e.Key == Key.Enter;
         window.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) window.DragMove(); };
         return window;
     }

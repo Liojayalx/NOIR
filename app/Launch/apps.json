@@ -3,7 +3,8 @@
   // Edit and save; changes show the next time it opens.
   //
   // Categories
-  //   match     words that put an app here, looked for in its name first and then in the folder it is in.
+  //   match     words that put an app here, looked for in its name first and then in the folder it is in. In between,
+  //             NOIR knows about 1,600 more apps and games by name; Elden Ring, for example, goes where Roblox goes.
   //             "@games" is anything Windows, Steam or Epic knows to be a game, "@windows" is what comes with
   //             Windows, "*" is everything that fits nowhere else. The first category that matches wins.
   //   mostUsed  also show this many of the apps you start most
@@ -24,6 +25,9 @@
 
   "hotkey": "Alt+Space",
   "hideOnLaunch": true,
+
+  // What "Search the web" opens, with what you typed added to it.
+  "web": "https://www.google.com/search?q=",
 
   // false shows only the tiles added by hand.
   "scan": true,

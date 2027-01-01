@@ -1,0 +1,57 @@
+/* Alt+Tab, all desktops, the previews of the dock and the power menu: large panels with cards on them. */
+.task-switcher,
+.workspaces,
+.power-popup,
+.weg-item-preview-container {
+  border-radius: 14px;
+  background: var(--noir-solid);
+  box-shadow: inset 0 0 0 1px var(--noir-edge), var(--shadow-l);
+}
+
+/* Its window ends close to it, so the shadow has to as well. */
+.weg-item-preview-container {
+  box-shadow: inset 0 0 0 1px var(--noir-edge), var(--shadow-m);
+}
+
+.task,
+.workspace,
+.window,
+.weg-item-preview,
+.add-workspace-column,
+.add-workspace-row,
+.power-menu-item {
+  border-radius: 9px;
+  background: var(--noir-raised);
+  box-shadow: inset 0 0 0 1px var(--noir-line);
+  transition: background-color 0.14s ease, box-shadow 0.14s ease;
+
+  &:hover {
+    background: var(--slu-std-ui-hover-overlay);
+  }
+}
+
+.task:focus {
+  --system-accent-color: transparent; /* For Seelen's own, thicker outline. */
+  background: var(--slu-std-ui-hover-overlay);
+  box-shadow: inset 0 0 0 1.5px var(--noir-accent);
+}
+
+.task-title,
+.window-title,
+.weg-item-preview-title {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.window-header {
+  border-color: var(--noir-line);
+}
+
+.power-menu-item:hover {
+  transform: none;
+  box-shadow: inset 0 0 0 1px var(--noir-accent);
+}
+
+.power-menu-separator {
+  background: var(--noir-line);
+}

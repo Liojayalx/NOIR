@@ -11,11 +11,17 @@ jobs:
       - run: cargo test --locked
       - run: dotnet run --project tests/launch
       - run: dotnet run --project tests/settings
+      - run: tests\seelen.ps1
+        shell: powershell # What Install.cmd uses.
       - run: dotnet publish app -c Release -o out
       - uses: actions/upload-artifact@v7
         with:
           name: noir
           path: out/NOIR.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: noir-for-seelen
+          path: seelen
   standalone: # The same program with .NET inside.
     runs-on: windows-2022
     steps:
@@ -55,6 +61,53 @@ jobs:
           - tests\settings\pages.ps1 -Part 3 -Parts 6
           - tests\settings\pages.ps1 -Part 4 -Parts 6
           - tests\settings\pages.ps1 -Part 5 -Parts 6
+          - tests\features.ps1 bar
+          - tests\features.ps1 layout
+          - tests\features.ps1 sound
+          - tests\features.ps1 media
+          - tests\features.ps1 tray
+          - tests\features.ps1 notes
+          - tests\features.ps1 dock
+          - tests\features.ps1 crowd
+          - tests\features.ps1 menu
+          - tests\features.ps1 band
+          - tests\features.ps1 keys
+          - tests\features.ps1 clip
+          - tests\features.ps1 emoji
+          - tests\features.ps1 drawer
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: noir
+          path: out
+      - run: ${{ matrix.run }}
+        shell: powershell
+  newer: # The Windows 11 desktop, where Explorer defends its work area.
+    needs: build
+    timeout-minutes: 6
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - tests\smoke.ps1
+          - tests\recover.ps1 keys
+          - tests\recover.ps1 explorer
+          - tests\recover.ps1 screen
+          - tests\game.ps1 busy
+          - tests\game.ps1 cover
+          - tests\features.ps1 bar
+          - tests\features.ps1 media
+          - tests\features.ps1 tray
+          - tests\features.ps1 notes
+          - tests\features.ps1 dock
+          - tests\features.ps1 menu
+          - tests\features.ps1 band
+          - tests\features.ps1 keys
+          - tests\features.ps1 clip
+          - tests\features.ps1 emoji
+          - tests\features.ps1 drawer
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8

@@ -89,12 +89,13 @@ static class Shell
     }
 
     /// <summary>Starts a target without blocking the caller. Throws if Windows refuses.</summary>
-    public static Task Launch(string target, string? args) => Task.Run(() =>
+    public static Task Launch(string target, string? args, bool admin = false) => Task.Run(() =>
     {
         ProcessStartInfo start = target.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)
             ? new("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{target}\" {args}")
             : new(target, args ?? "");
         start.UseShellExecute = true; // Lets shortcuts, URLs, Store apps and UAC prompts work.
+        if (admin) start.Verb = "runas";
         if (File.Exists(target)) start.WorkingDirectory = Path.GetDirectoryName(target);
         RefreshEnvironment();
         Process.Start(start)?.Dispose();
@@ -110,6 +111,43 @@ static class Shell
             if (line.IndexOf('=') is > 0 and var eq) // Names like "=C:" are a console's current folders.
                 Environment.SetEnvironmentVariable(line[..eq], line[(eq + 1)..]);
         DestroyEnvironmentBlock(block);
+    }
+
+    /// <summary>The program and arguments in what was typed, if there is such a program, file or address. Anything can be typed, such as a
+    /// name that is too long for Windows to look up.</summary>
+    public static (string File, string? Args)? Program(string typed) => NoirSettings.Win.Try(() => Known(typed));
+
+    static (string File, string? Args)? Known(string typed)
+    {
+        typed = Environment.ExpandEnvironmentVariables(typed.Trim());
+        if (typed == "") return null;
+        if (typed.Contains("://") || Path.IsPathRooted(typed) && Path.Exists(typed)) return (typed, null);
+        var quoted = typed[0] == '"' && typed.IndexOf('"', 1) is > 0 and var end ? end : 0;
+        var (file, args) = quoted > 0 ? (typed[1..quoted], typed[(quoted + 1)..].Trim())
+            : typed.Split(' ', 2) is [var first, var rest] ? (first, rest.Trim()) : (typed, "");
+        var name = Path.HasExtension(file) ? file : file + ".exe";
+        bool known = Path.IsPathRooted(file) ? File.Exists(file) : file.IndexOfAny(['\\', '/', ':', '"']) < 0
+            && (SearchPath(null, name, null, 0, null, 0) > 0 || Microsoft.Win32.Registry.GetValue($@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{name}", "", null) != null);
+        return known ? (file, args == "" ? null : args) : null;
+    }
+
+    /// <summary>Files and folders by name, from the index that Windows keeps. None while that is switched off.</summary>
+    public static List<string> Files(string text)
+    {
+        var found = new List<string>();
+        var words = System.Text.RegularExpressions.Regex.Matches(text, @"[\p{L}\p{N}]+").Select(m => $"\"{m.Value}*\"").ToList(); // Nothing that means something in a query.
+        if (words.Count == 0) return found;
+        try
+        {
+            dynamic index = Activator.CreateInstance(Type.GetTypeFromProgID("ADODB.Connection")!)!;
+            index.Open("Provider=Search.CollatorDSO;Extended Properties='Application=Windows';");
+            dynamic rows = index.Execute($"SELECT TOP 24 System.ItemPathDisplay FROM SystemIndex WHERE SCOPE='file:' AND CONTAINS(System.FileName, '{string.Join(" AND ", words)}') ORDER BY System.DateModified DESC");
+            for (; !rows.EOF && found.Count < 8; rows.MoveNext()) // Shortcuts are among the apps.
+                if (rows.Fields.Item(0).Value is string path && !path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) found.Add(path);
+            index.Close();
+        }
+        catch (Exception e) { Debug.WriteLine(e); }
+        return found;
     }
 
     public static string RecycleBinStatus()
@@ -133,6 +171,8 @@ static class Shell
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "PrivateExtractIconsW")]
     static extern uint PrivateExtractIcons(string file, int index, int w, int h, IntPtr[] icons, uint[]? ids, uint count, uint flags);
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "SearchPathW")]
+    static extern int SearchPath(string? path, string file, string? extension, int size, char[]? found, IntPtr part);
     [DllImport("userenv.dll")] static extern bool CreateEnvironmentBlock(out IntPtr block, IntPtr token, bool inherit);
     [DllImport("userenv.dll")] static extern bool DestroyEnvironmentBlock(IntPtr block);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);

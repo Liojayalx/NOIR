@@ -1,0 +1,6 @@
+id: "@noir/grid"
+type: layered
+metadata:
+  displayName: NOIR Grid
+  description: Takes its color from the NOIR theme.
+html: !include picture.html

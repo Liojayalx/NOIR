@@ -1,0 +1,97 @@
+/* The dock: glass with a thin edge, and plain icons on it that light up. */
+body {
+  --weg-item-attention-color: color-mix(in srgb, var(--noir-accent) 45%, transparent);
+}
+
+.taskbar {
+  background: var(--noir-glass);
+  box-shadow: inset 0 0 0 1px var(--noir-edge);
+
+  &[data-has-margin="true"],
+  &[data-size="min-content"] {
+    border-radius: 13px;
+
+    > .weg-items-container {
+      border-radius: 13px;
+    }
+  }
+}
+
+.weg-separator {
+  .horizontal & {
+    border-left-color: rgb(255 255 255 / 0.16);
+  }
+
+  .vertical & {
+    border-top-color: rgb(255 255 255 / 0.16);
+  }
+}
+
+.weg-item {
+  --item-inner-spacing: calc(var(--config-item-size) * 0.12);
+
+  background: none;
+  box-shadow: none;
+  border-radius: 9px;
+  transition: background-color 0.14s ease;
+
+  &:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+
+  /* Icons that fill their square go up to the edge of the button in Seelen. */
+  &:has(.weg-item-icon[data-shape="square"]) {
+    padding: var(--item-inner-spacing);
+
+    .weg-item-icon {
+      border-radius: 6px;
+    }
+  }
+
+  .weg-item-title {
+    font-weight: 400;
+  }
+
+  /* On dark with a hint of its cover. Seelen sets these colours on the elements themselves. */
+  &.media-session-container {
+    background: var(--noir-raised);
+    box-shadow: inset 0 0 0 1px var(--noir-line);
+
+    .media-session-blurred-thumbnail-container {
+      background: none !important;
+      opacity: 0.22;
+    }
+
+    .media-session-title,
+    .media-session-actions {
+      color: inherit !important;
+      font-weight: 400;
+    }
+  }
+}
+
+/* "Nothing is playing" needs no place. */
+.weg-item-drag-container:has(.media-session-title-default) {
+  display: none;
+}
+
+.weg-item-overlay {
+  .weg-item-open-sign {
+    background: rgb(255 255 255 / 0.55);
+
+    &.weg-item-open-sign-focused {
+      .horizontal & {
+        width: 30%;
+      }
+
+      .vertical & {
+        height: 30%;
+      }
+    }
+  }
+
+  .weg-item-instance-counter-badge {
+    background: var(--color-gray-200);
+    color: var(--slu-std-fg-color);
+  }
+}

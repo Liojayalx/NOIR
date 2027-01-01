@@ -11,6 +11,11 @@
   <ItemGroup>
     <Compile Include="../../app/Launch/Catalog.cs" />
     <Compile Include="../../app/Launch/Scan.cs" />
+    <Compile Include="../../app/Launch/Sum.cs" />
+    <Compile Include="../../app/Launch/Units.cs" />
+    <Compile Include="../../app/Launch/Places.cs" />
     <EmbeddedResource Include="../../app/Launch/apps.json" LogicalName="apps.json" />
+    <EmbeddedResource Include="../../app/Launch/known.txt" LogicalName="known.txt" />
+    <EmbeddedResource Include="../../app/Launch/places.txt" LogicalName="places.txt" />
   </ItemGroup>
 </Project>

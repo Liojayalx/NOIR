@@ -1,15 +1,17 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Interop;
+using Windows.Devices.Radios;
 using Forms = System.Windows.Forms;
 
 namespace Noir;
 
 /// <summary>
 /// The whole of NOIR in one exe: the desktop (a small Rust program carried inside), the app drawer and the settings.
-/// Only one copy runs. Everyone else, the desktop included, sends it a word: "start", "launcher", "settings [page]" or "exit".
+/// Only one copy runs. Everyone else, the desktop included, sends it a word: "start", "launcher", "settings [page]", "theme" or "exit".
 /// </summary>
 public partial class App : Application
 {
@@ -21,6 +23,7 @@ public partial class App : Application
     Forms.NotifyIcon? tray;
     NoirLaunch.MainWindow? drawer;
     NoirSettings.MainWindow? settings;
+    bool switcher;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -47,6 +50,7 @@ public partial class App : Application
         }
         mail = new HwndSource(new HwndSourceParameters(Name) { ParentWindow = -3, WindowStyle = 0 }); // -3: receives messages, never shows.
         mail.AddHook(Receive);
+        Theme.Show();
         Do(ask);
     }
 
@@ -65,10 +69,46 @@ public partial class App : Application
             case "settings":
                 OpenSettings(words.ElementAtOrDefault(1));
                 break;
+            case "quick":
+                Quick(words.ElementAtOrDefault(1) ?? "");
+                break;
+            case "theme":
+                Theme.Show();
+                break;
             case "exit":
                 Shutdown();
                 break;
         }
+    }
+
+    static readonly BlockingCollection<string> switching = [];
+
+    /// <summary>The switches in the desktop's panel: sets one if asked to, then tells how all of them are. Those this PC lacks are left out.</summary>
+    void Quick(string order)
+    {
+        switching.Add(order);
+        if (switcher) return;
+        switcher = true;
+        (string Name, Func<int?> Get, Action<int> Set)[] all =
+        [
+            ("wifi", () => Bit(NoirSettings.Win.RadioOn(RadioKind.WiFi)), v => NoirSettings.Win.SetRadio(RadioKind.WiFi, v != 0)),
+            ("bluetooth", () => Bit(NoirSettings.Win.RadioOn(RadioKind.Bluetooth)), v => NoirSettings.Win.SetRadio(RadioKind.Bluetooth, v != 0)),
+            ("focus", () => NoirSettings.Win.Focus()?.Item2, NoirSettings.Win.SetFocus),
+            ("night", () => Bit(NoirSettings.Display.NightLight()), v => NoirSettings.Display.SetNightLight(v != 0)),
+            ("brightness", NoirSettings.Win.Brightness, NoirSettings.Win.SetBrightness),
+        ];
+        NoirSettings.Win.Run(() =>
+        {
+            foreach (var next in switching.GetConsumingEnumerable())
+            {
+                // A slider sends more than the screen can follow: only where it is now counts.
+                if (next.StartsWith("brightness") && switching.Any(o => o.StartsWith("brightness"))) continue;
+                if (next.Split(' ') is [var name, var value] && int.TryParse(value, out int v))
+                    NoirSettings.Win.Try(() => { all.Single(q => q.Name == name).Set(v); return true; });
+                if (switching.Count == 0) TellDesktop("quick" + string.Concat(all.Select(q => NoirSettings.Win.Try(q.Get) is { } now ? $" {q.Name}={now}" : "")));
+            }
+        });
+        static int? Bit(bool? on) => on switch { true => 1, false => 0, _ => null };
     }
 
     static void Say(Action work)
@@ -95,7 +135,7 @@ public partial class App : Application
             Visible = true,
         };
         tray.MouseClick += (_, a) => { if (a.Button == Forms.MouseButtons.Left) drawer.Open(); };
-        drawer.Problem += text => tray.ShowBalloonTip(6000, "NOIR", text, Forms.ToolTipIcon.Warning);
+        drawer.Notice += (text, bad) => tray.ShowBalloonTip(6000, "NOIR", text, bad ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.None);
         drawer.Reload();
         return drawer;
     }
@@ -116,6 +156,22 @@ public partial class App : Application
         else if (page != null) settings.Go(page);
         if (settings.WindowState == WindowState.Minimized) settings.WindowState = WindowState.Normal;
         settings.Activate();
+        Front(new WindowInteropHelper(settings).Handle);
+    }
+
+    /// <summary>Brings a window of NOIR to the front. Only the program behind the latest input may do that, and a key of the shortcut
+    /// that asked for the window can go up after it asked. So this adds an input of its own: a mouse that does not move.</summary>
+    public static async void Front(IntPtr h)
+    {
+        for (int i = 0; i < 25; i++) // Windows can still refuse it now and then.
+        {
+            var nudge = new INPUT();
+            SendInput(1, ref nudge, Marshal.SizeOf<INPUT>());
+            SetForegroundWindow(h);
+            if (GetForegroundWindow() == h) return;
+            await Task.Delay(20);
+            if (!IsWindowVisible(h)) return;
+        }
     }
 
     // ---- Desktop ------------------------------------------------------------------------------------------------------
@@ -167,6 +223,9 @@ public partial class App : Application
         Post(h, ask);
     }
 
+    /// <summary>Gives the desktop an order, such as "pin" and what to pin.</summary>
+    public static void TellDesktop(string order) => Post(DesktopWindow(), order);
+
     static void Post(IntPtr h, string ask)
     {
         var text = Marshal.StringToHGlobalUni(ask);
@@ -188,6 +247,12 @@ public partial class App : Application
     [StructLayout(LayoutKind.Sequential)] struct COPYDATA { public IntPtr Kind; public int Size; public IntPtr Text; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "FindWindowExW")] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? kind, string? title);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int process);
+    [StructLayout(LayoutKind.Sequential)] struct INPUT { public int Kind; public MOUSEINPUT Mouse; }
+    [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int X, Y, Data, Flags, Time; public IntPtr Extra; }
+    [DllImport("user32.dll")] static extern int SendInput(int count, ref INPUT input, int size);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll", EntryPoint = "PostMessageW")] public static extern bool PostMessage(IntPtr h, int message, IntPtr w, IntPtr l);
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendMessageTimeout(IntPtr h, int message, IntPtr w, ref COPYDATA l, int flags, int wait, out IntPtr result);
 }

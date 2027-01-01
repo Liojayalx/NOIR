@@ -1,0 +1,66 @@
+id: "@noir/theme"
+metadata:
+  displayName: NOIR
+  description: Dark glass, thin edges and one accent color, as in the NOIR desktop. With 24 color themes.
+  tags: [dark, glass, minimal]
+
+sharedStyles: !include shared.css
+styles:
+  "@seelen/fancy-toolbar": !include bar.css
+  "@seelen/weg": !include dock.css
+  "@seelen/apps-menu": !include start.css
+  "@seelen/flyouts": !include flyouts.css
+  "@seelen/task-switcher": !include switcher.css
+  "@seelen/workspaces-viewer": !include switcher.css
+  "@seelen/power-menu": !include switcher.css
+  "@seelen/weg-preview": !include switcher.css
+  "@seelen/quick-settings": !include panels.css
+  "@seelen/notifications": !include panels.css
+  "@seelen/calendar-popup": !include panels.css
+  "@seelen/media-popup": !include panels.css
+  "@seelen/network-popup": !include panels.css
+  "@seelen/bluetooth-popup": !include panels.css
+  "@seelen/keyboard-selector": !include panels.css
+  "@seelen/user-menu": !include panels.css
+  "@seelen/system-tray": !include panels.css
+  "@seelen/context-menu": !include panels.css
+  "@seelen/tooltip": !include panels.css
+
+settings:
+  - syntax: <string>
+    name: --noir-theme
+    label: Color theme
+    initialValue: Dark Angel Noir
+    options:
+      - Dark Angel Noir
+      - Blood Moon
+      - Halo
+      - Midnight
+      - Emerald
+      - Ember
+      - Sakura
+      - Frost
+      - Toxic
+      - Gold
+      - Violet
+      - Ocean
+      - Rose
+      - Mint
+      - Lava
+      - Lavender
+      - Cyber
+      - Neon
+      - Forest
+      - Sand
+      - Steel
+      - Cherry
+      - Indigo
+      - Sunset
+  - syntax: <number>
+    name: --noir-opacity
+    label: Opacity of the bar and the dock
+    description: The lower, the more of the wallpaper shows through.
+    initialValue: 86
+    min: 40
+    max: 100
+    step: 1
